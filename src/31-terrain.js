@@ -364,7 +364,7 @@ function finalizeBoard(B) {
       const em = new THREE.Mesh(ex.soup.build(), ex.mat); em.renderOrder = ex.order || 0; mesh.add(em);
     }
     B.group.add(mesh);
-    const piece = { mesh, cx, cy, cz, kind, t: 0, delay: 0, spin: new THREE.Vector3(rr(-1, 1), rr(-1, 1), rr(-1, 1)) };
+    const piece = { mesh, cx, cy, cz, kind, t: 0, delay: 0, spin: new THREE.Vector3(vrr(-1, 1), vrr(-1, 1), vrr(-1, 1)) };
     B.pieces.push(piece); return piece;
   };
   { let n = 0; for (const ch of B.chunks) n += ch.soup.P.length; const P = new Float32Array(n); let o = 0;

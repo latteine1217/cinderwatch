@@ -260,8 +260,8 @@ void main(){ float r = length(vUv); float sd = floor(vCol.a) ; float al = fract(
   }
   add(heightAt, x, z, size, r, g, b, alpha, life) {
     const s = this.next; this.next = (this.next + 1) % this.cap; const sl = this.slots[s];
-    sl.life = life; sl.max = life; sl.a = alpha; sl.seed = Math.floor(rnd() * 90) + 1; sl.r = r; sl.g = g; sl.b = b;
-    const P = this.pos.array, rot = rnd() * TAU, cs = Math.cos(rot), sn = Math.sin(rot);
+    sl.life = life; sl.max = life; sl.a = alpha; sl.seed = Math.floor(vrnd() * 90) + 1; sl.r = r; sl.g = g; sl.b = b;
+    const P = this.pos.array, rot = vrnd() * TAU, cs = Math.cos(rot), sn = Math.sin(rot);
     for (let j = 0; j <= this.G; j++) for (let i = 0; i <= this.G; i++) {
       const o = (s * this.vps + j * (this.G + 1) + i) * 3, lx = (i / this.G * 2 - 1) * size, lz = (j / this.G * 2 - 1) * size, wx = x + lx * cs - lz * sn, wz = z + lx * sn + lz * cs;
       P[o] = wx; P[o + 1] = heightAt(wx, wz) + .05; P[o + 2] = wz;
@@ -290,27 +290,27 @@ function initFX() {
 }
 function fxPart(x, y, z, vx, vy, vz, life, size, r, g, b, o) {
   if (FX.parts.length > 1700) return;
-  FX.parts.push({ x, y, z, vx, vy, vz, life, max: life, size, r, g, b, grav: o && o.grav || 0, drag: o && o.drag || 0, streak: o && o.streak || 0, rise: o && o.rise || 0, bounce: o && o.bounce || 0, seed: rnd() * 100, wob: o && o.wob || 0 });
+  FX.parts.push({ x, y, z, vx, vy, vz, life, max: life, size, r, g, b, grav: o && o.grav || 0, drag: o && o.drag || 0, streak: o && o.streak || 0, rise: o && o.rise || 0, bounce: o && o.bounce || 0, seed: vrnd() * 100, wob: o && o.wob || 0 });
 }
 function fxSmoke(x, y, z, vx, vy, vz, life, size, grow, r, g, b, a, o) {
   if (FX.smokes.length > 640) return;
-  FX.smokes.push({ x, y, z, vx, vy, vz, life, max: life, size, grow, r, g, b, a, drag: o && o.drag !== undefined ? o.drag : 1.2, seed: rnd() * 100, rise: o && o.rise || 0 });
+  FX.smokes.push({ x, y, z, vx, vy, vz, life, max: life, size, grow, r, g, b, a, drag: o && o.drag !== undefined ? o.drag : 1.2, seed: vrnd() * 100, rise: o && o.rise || 0 });
 }
 function fxSparks(x, y, z, n, speed, r, g, b, o = {}) {
   for (let i = 0; i < n; i++) {
-    const a = rnd() * TAU, e = rr(o.lo === undefined ? .1 : o.lo, o.hi === undefined ? 1.3 : o.hi), s = speed * rr(.4, 1);
-    fxPart(x, y, z, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s, Math.sin(a) * Math.cos(e) * s, rr(.25, .6) * (o.life || 1), o.size || .07, r, g, b, { grav: o.grav === undefined ? 9 : o.grav, drag: .6, streak: 1, bounce: .35 });
+    const a = vrnd() * TAU, e = vrr(o.lo === undefined ? .1 : o.lo, o.hi === undefined ? 1.3 : o.hi), s = speed * vrr(.4, 1);
+    fxPart(x, y, z, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s, Math.sin(a) * Math.cos(e) * s, vrr(.25, .6) * (o.life || 1), o.size || .07, r, g, b, { grav: o.grav === undefined ? 9 : o.grav, drag: .6, streak: 1, bounce: .35 });
   }
 }
 function fxEmbers(x, y, z, n, spread, r = 1, g = .5, b = .12) {
-  for (let i = 0; i < n; i++) fxPart(x + rr(-spread, spread), y + rr(0, spread), z + rr(-spread, spread), rr(-.25, .25), rr(.7, 1.9), rr(-.25, .25), rr(.9, 2.2), rr(.05, .09), r * rr(1.6, 3), g * rr(1.2, 2.4), b * 2, { drag: .3, wob: 1, rise: .25 });
+  for (let i = 0; i < n; i++) fxPart(x + vrr(-spread, spread), y + vrr(0, spread), z + vrr(-spread, spread), vrr(-.25, .25), vrr(.7, 1.9), vrr(-.25, .25), vrr(.9, 2.2), vrr(.05, .09), r * vrr(1.6, 3), g * vrr(1.2, 2.4), b * 2, { drag: .3, wob: 1, rise: .25 });
 }
 function fxDust(x, y, z, n, size, o = {}) {
   const c = o.c || [.34, .3, .27];
-  for (let i = 0; i < n; i++) { const a = rnd() * TAU, s = rr(.3, 1) * (o.speed || 1.3); fxSmoke(x + Math.cos(a) * size * .3, y + rr(0, .15), z + Math.sin(a) * size * .3, Math.cos(a) * s, rr(.2, .7) * (o.up || 1), Math.sin(a) * s, rr(.5, 1.1) * (o.life || 1), size * rr(.5, .9), size * 1.2, c[0], c[1], c[2], o.a || .5, { drag: 2.4 }); }
+  for (let i = 0; i < n; i++) { const a = vrnd() * TAU, s = vrr(.3, 1) * (o.speed || 1.3); fxSmoke(x + Math.cos(a) * size * .3, y + vrr(0, .15), z + Math.sin(a) * size * .3, Math.cos(a) * s, vrr(.2, .7) * (o.up || 1), Math.sin(a) * s, vrr(.5, 1.1) * (o.life || 1), size * vrr(.5, .9), size * 1.2, c[0], c[1], c[2], o.a || .5, { drag: 2.4 }); }
 }
 function fxTimed(type, x, y, z, w, h, r, g, b, a, life, o = {}) {
-  FX.timed.push({ type, x, y, z, w, h, r, g, b, a, life, max: life, rot: o.rot || 0, ground: o.ground ? 1 : 0, grow: o.grow || 0, seed: rnd() * 50, anchor: o.anchor || 0 });
+  FX.timed.push({ type, x, y, z, w, h, r, g, b, a, life, max: life, rot: o.rot || 0, ground: o.ground ? 1 : 0, grow: o.grow || 0, seed: vrnd() * 50, anchor: o.anchor || 0 });
 }
 function fxExplosion(x, y, z, sc = 1) {
   lightFlash(x, y + 1.1, z, 0xffb060, 520 * sc * sc, .4, 20 + sc * 6);
@@ -318,15 +318,15 @@ function fxExplosion(x, y, z, sc = 1) {
   fxTimed(5, x, y + .4 * sc, z, 4.2 * sc, 4.2 * sc, 3.5, 2.4, 1.2, 1, .12);
   fxTimed(4, x, y + .08, z, 5.4 * sc, 5.4 * sc, 1.6, 1.0, .5, .55, .4, { ground: true });
   fxSparks(x, y + .2, z, Math.round(22 * sc), 7.5 * sc, 3.2, 1.7, .5, { size: .08 });
-  for (let i = 0; i < 9 * sc; i++) { const a = rnd() * TAU, s = rr(.4, 1.6) * sc; fxSmoke(x + Math.cos(a) * .3, y + rr(.2, .7), z + Math.sin(a) * .3, Math.cos(a) * s, rr(.6, 1.7), Math.sin(a) * s, rr(1.6, 3.4), rr(.7, 1.1) * sc, 1.5 * sc, .2, .19, .19, .62, { drag: 1.5, rise: .25 }); }
+  for (let i = 0; i < 9 * sc; i++) { const a = vrnd() * TAU, s = vrr(.4, 1.6) * sc; fxSmoke(x + Math.cos(a) * .3, y + vrr(.2, .7), z + Math.sin(a) * .3, Math.cos(a) * s, vrr(.6, 1.7), Math.sin(a) * s, vrr(1.6, 3.4), vrr(.7, 1.1) * sc, 1.5 * sc, .2, .19, .19, .62, { drag: 1.5, rise: .25 }); }
   fxDust(x, y, z, 6, .9 * sc, { speed: 2.6 });
   FX.shake = Math.min(1.2, FX.shake + .32 * sc);
 }
 function fxBolt(a, b, life = .22, col = [.55, .8, 1.6], width = .09) {
-  FX.bolts.push({ a: a.slice(), b: b.slice(), life, max: life, col, width, seed: Math.floor(rnd() * 1000), re: 0, pts: null });
+  FX.bolts.push({ a: a.slice(), b: b.slice(), life, max: life, col, width, seed: Math.floor(vrnd() * 1000), re: 0, pts: null });
 }
 function addFlame(o) {
-  const f = Object.assign({ size: 1, r: 1, g: 1, b: 1, embers: 1, glow: 1, on: 1, seed: rnd() * 10, acc: rnd(), layers: 1, alive: true, smoke: 0 }, o);
+  const f = Object.assign({ size: 1, r: 1, g: 1, b: 1, embers: 1, glow: 1, on: 1, seed: vrnd() * 10, acc: vrnd(), layers: 1, alive: true, smoke: 0 }, o);
   FX.flames.push(f); return f;
 }
 function removeFlame(f) { if (!f) return; f.alive = false; const i = FX.flames.indexOf(f); if (i >= 0) swapRemove(FX.flames, i); }
@@ -346,9 +346,9 @@ function updateFX(dt, t) {
     f.acc += dt * (2.2 + 5 * s) * f.embers * on;
     while (f.acc >= 1) {
       f.acc -= 1;
-      fxPart(f.x + rr(-.25, .25) * s, f.y + s * rr(.3, 1.1), f.z + rr(-.25, .25) * s, rr(-.3, .3), rr(.8, 2.0) * (0.7 + s * .3), rr(-.3, .3), rr(.8, 2.0) * (.7 + s * .35), rr(.045, .085), f.r * rr(1.8, 3.2), f.g * rr(.7, 1.4), f.b * .25, { drag: .25, wob: 1, rise: .3 });
+      fxPart(f.x + vrr(-.25, .25) * s, f.y + s * vrr(.3, 1.1), f.z + vrr(-.25, .25) * s, vrr(-.3, .3), vrr(.8, 2.0) * (0.7 + s * .3), vrr(-.3, .3), vrr(.8, 2.0) * (.7 + s * .35), vrr(.045, .085), f.r * vrr(1.8, 3.2), f.g * vrr(.7, 1.4), f.b * .25, { drag: .25, wob: 1, rise: .3 });
     }
-    if (f.smoke > 0) { f.sacc = (f.sacc || 0) + dt * f.smoke * on; while (f.sacc >= 1) { f.sacc -= 1; fxSmoke(f.x + rr(-.2, .2) * s, f.y + s * 1.3, f.z + rr(-.2, .2) * s, rr(-.15, .15), rr(.9, 1.5), rr(-.15, .15), rr(2.5, 4.5), s * .7, s * 1.6, .16, .15, .16, .22, { drag: .25, rise: .1 }); } }
+    if (f.smoke > 0) { f.sacc = (f.sacc || 0) + dt * f.smoke * on; while (f.sacc >= 1) { f.sacc -= 1; fxSmoke(f.x + vrr(-.2, .2) * s, f.y + s * 1.3, f.z + vrr(-.2, .2) * s, vrr(-.15, .15), vrr(.9, 1.5), vrr(-.15, .15), vrr(2.5, 4.5), s * .7, s * 1.6, .16, .15, .16, .22, { drag: .25, rise: .1 }); } }
   }
   const P = FX.parts;
   for (let i = P.length - 1; i >= 0; i--) {
@@ -383,8 +383,8 @@ function updateFX(dt, t) {
     b.re -= dt;
     if (!b.pts || b.re <= 0) {
       b.re = .045; const n = Math.max(3, Math.round(Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1], b.b[2] - b.a[2]) / .45)), pts = [];
-      for (let k = 0; k <= n; k++) { const u = k / n, j = Math.sin(u * PI) * .34; pts.push([lerp(b.a[0], b.b[0], u) + rr(-j, j), lerp(b.a[1], b.b[1], u) + rr(-j, j), lerp(b.a[2], b.b[2], u) + rr(-j, j)]); }
-      b.pts = pts; b.fork = rnd() < .7 ? Math.floor(rr(1, n - 1)) : -1; b.fd = [rr(-1, 1), rr(-.2, .8), rr(-1, 1)];
+      for (let k = 0; k <= n; k++) { const u = k / n, j = Math.sin(u * PI) * .34; pts.push([lerp(b.a[0], b.b[0], u) + vrr(-j, j), lerp(b.a[1], b.b[1], u) + vrr(-j, j), lerp(b.a[2], b.b[2], u) + vrr(-j, j)]); }
+      b.pts = pts; b.fork = vrnd() < .7 ? Math.floor(vrr(1, n - 1)) : -1; b.fd = [vrr(-1, 1), vrr(-.2, .8), vrr(-1, 1)];
     }
     const k = b.life / b.max, c = b.col, w = b.width * (.5 + .5 * k);
     for (let j = 0; j < b.pts.length - 1; j++) { const p = b.pts[j], q = b.pts[j + 1]; SG.push(p[0], p[1], p[2], w, q[0], q[1], q[2], w, c[0] * 4, c[1] * 4, c[2] * 4, k); SG.push(p[0], p[1], p[2], w * 3.5, q[0], q[1], q[2], w * 3.5, c[0], c[1], c[2], k * .35); }

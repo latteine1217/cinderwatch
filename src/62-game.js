@@ -148,7 +148,7 @@ function aiThink(dt) {
 function setPhase(p) {
   G.phase = p; G.phaseT = 0;
   if (p === 'clear') { G.advance = true; UI.banner('The pass holds', 3.2, false); UI.closeMenu(); }
-  if (p === 'defeat') { UI.banner('The beacon is out', 4.2, true); UI.closeMenu(); sfx('beaconOut', G.B.beacon.x, G.B.beacon.z, 1.2); fxEmbers(G.B.beacon.x, G.B.beacon.y, G.B.beacon.z, 60, .8); for (let i = 0; i < 14; i++) fxSmoke(G.B.beacon.x + rr(-.4, .4), G.B.beacon.y + rr(0, 1), G.B.beacon.z + rr(-.4, .4), rr(-.3, .3), rr(.8, 2), rr(-.3, .3), rr(2, 4), 1, 2, .2, .2, .22, .6, { drag: .5, rise: .2 }); }
+  if (p === 'defeat') { UI.banner('The beacon is out', 4.2, true); UI.closeMenu(); sfx('beaconOut', G.B.beacon.x, G.B.beacon.z, 1.2); fxEmbers(G.B.beacon.x, G.B.beacon.y, G.B.beacon.z, 60, .8); for (let i = 0; i < 14; i++) fxSmoke(G.B.beacon.x + vrr(-.4, .4), G.B.beacon.y + vrr(0, 1), G.B.beacon.z + vrr(-.4, .4), vrr(-.3, .3), vrr(.8, 2), vrr(-.3, .3), vrr(2, 4), 1, 2, .2, .2, .22, .6, { drag: .5, rise: .2 }); }
   if (p === 'crumble') startCrumble();
   if (p === 'rise') startRise();
 }
@@ -163,7 +163,7 @@ function startCrumble() {
     if (best) best.mesh.attach(t.group);
   }
   for (const f of B.flames) removeFlame(f); B.flames.length = 0;
-  for (const p of B.pieces) { p.t = 0; p.delay = .25 + rnd() * .9 + sat((36 - (p.cx + p.cz)) / 72) * 1.3 + (p.kind !== 'chunk' ? .2 : 0); p.vy = 0; }
+  for (const p of B.pieces) { p.t = 0; p.delay = .25 + vrnd() * .9 + sat((36 - (p.cx + p.cz)) / 72) * 1.3 + (p.kind !== 'chunk' ? .2 : 0); p.vy = 0; }
   FX.groundAt = () => -500; clearFX(); setBoardCasting(B, true);
   sfx('crumble', 0, 0, 1.3); FX.shake = 1.2;
 }
@@ -173,7 +173,7 @@ function startRise() {
   const B = G.B = buildBoard(G.boardSeed++, G.boardIndex++);
   R.scene.add(B.group); activateBoard(B, false);
   setBoardCasting(B, true);
-  for (const p of B.pieces) { p.t = 0; p.delay = sat((p.cx + p.cz + 36) / 72) * 1.7 + rnd() * .25 + (p.kind === 'chunk' ? 0 : 2.0 + rnd() * .3); p.mesh.visible = false; }
+  for (const p of B.pieces) { p.t = 0; p.delay = sat((p.cx + p.cz + 36) / 72) * 1.7 + vrnd() * .25 + (p.kind === 'chunk' ? 0 : 2.0 + vrnd() * .3); p.mesh.visible = false; }
   sfx('rise', 0, 0, 1.2); UI.banner(B.bio.name, 3.6, false);
 }
 function activateBoard(B, lit) {
@@ -208,7 +208,7 @@ function updatePhase(dt) {
     let done = true;
     for (const p of B.pieces) {
       const u = t - p.delay;
-      if (u < 0) { p.mesh.position.set(p.cx + rr(-.03, .03) * sat(t * 2), p.cy, p.cz + rr(-.03, .03) * sat(t * 2)); done = false; continue; }
+      if (u < 0) { p.mesh.position.set(p.cx + vrr(-.03, .03) * sat(t * 2), p.cy, p.cz + vrr(-.03, .03) * sat(t * 2)); done = false; continue; }
       const y = p.cy - 9 * u * u - u * 1.2; p.mesh.position.set(p.cx, y, p.cz); p.mesh.rotation.set(p.spin.x * u * .5, p.spin.y * u * .25, p.spin.z * u * .5);
       if (!p.dusted) { p.dusted = true; fxDust(p.cx, 0, p.cz, 5, 2.2, { speed: 2.5, life: 1.4 }); FX.shake = Math.min(1, FX.shake + .12); }
       if (y > -60) done = false; else p.mesh.visible = false;

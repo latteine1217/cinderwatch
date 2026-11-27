@@ -23,6 +23,9 @@ function makeRng(seed) {
 }
 const rnd = makeRng(0xC1DE5);
 const rr = (a, b) => a + (b - a) * rnd();
+// 純視覺用的亂數串流（粒子、碎片、音高、動畫抖動），讓特效增減不會位移 gameplay 的 rnd。
+const vrnd = makeRng(0xF1A5E);
+const vrr = (a, b) => a + (b - a) * vrnd();
 
 function h2(x, y, s) {
   let h = (Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(s | 0, 0x9e3779b1)) | 0;
