@@ -400,7 +400,7 @@ function finalizeBoard(B) {
   B.chunks.forEach(c => { c.soup = c.water = null; }); B.structs.forEach(s => { s.soup = null; });
 }
 
-// Board data is built in canonical coords; every field holding x/z must be listed in B.mreg so odd boards swap it here. The scan fails fast on unlisted {x,z} fields.
+// 戰場資料一律以標準座標建立；凡是帶 x/z 的欄位都要登記在 B.mreg，奇數戰場才會在這裡交換。掃描到未登記的 {x,z} 欄位會直接 throw（fail fast）。
 function mirrorBoard(B) {
   const reg = new Set(B.mreg.filter(e => e[0] === 'a' || e[0] === 'o').map(e => e[1]));
   for (const k in B) { const v = B[k], o = Array.isArray(v) ? v[0] : v; if (o && typeof o === 'object' && typeof o.x === 'number' && typeof o.z === 'number' && !reg.has(k)) throw new Error('mirrorBoard: B.' + k + ' has x/z but is not in B.mreg'); }
