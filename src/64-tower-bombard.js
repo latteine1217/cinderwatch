@@ -12,6 +12,7 @@ function makeGun(t) {
 defTower('bombard', {
   name: 'Bombard', short: 'Bombard', icon: 'bombard', cost: [120, 130, 190], range: [7.4, 8.0, 8.6], minRange: 2.3, dmg: [36, 60, 98], splash: [1.55, 1.8, 2.1], rate: [2.9, 2.7, 2.5], air: false, ground: true, light: [50, 62, 80], desc: ['Slow shells that burst.', 'Ground targets only.'], fire: true, lightR: 10.5, debris: 'rubble',
   ai: { ideal: .22, need: c => c.armor * .08 + c.swarm * .06 + (c.N >= 2 && c.cnt.bombard === 0 ? .5 : 0) },
+  info: rangeInfo,
   model(P, lvl) {
     const { piece, corners, mounts, w, st, sdk, sl, iron, rng } = P;
     const Rr = [1.0, 1.08, 1.15][lvl], H = [1.1, 1.5, 1.9][lvl];

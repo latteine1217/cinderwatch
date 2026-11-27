@@ -2,6 +2,7 @@ defTower('archer', {
   name: 'Archer tower', short: 'Archers', icon: 'archer', cost: [70, 90, 140], range: [6.2, 6.8, 7.4], dmg: [9, 11, 14], rate: [.85, .78, .7], n: [1, 2, 3], air: true, ground: true, light: [80, 105, 140], desc: ['Fast flaming arrows.', 'Can hit flyers.'],
   fire: true, lightR: 12, debris: 'plank',
   ai: { ideal: .36, need: c => c.air * .2 + (c.N === 0 ? 1 : 0), upMul: c => 1 + c.air * .06 },
+  info: rangeInfo,
   model(P, lvl) {
     const { piece, brazier, corners, mounts, w, wd, wl, st, sdk, sl, rng } = P;
     const bH = [.25, 1.0, 1.9][lvl], H = [2.0, 2.7, 3.35][lvl], W = [.75, .85, .93][lvl], bs = [.5, .62, .8][lvl];

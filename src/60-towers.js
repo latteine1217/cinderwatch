@@ -6,6 +6,7 @@ const G = {
 const TOWER = {
 };
 const TOWER_KINDS = ['archer', 'bombard', 'spire', 'guard'];
+function rangeInfo(d, l, nx) { return nx ? 'Next: range ' + d.range[l].toFixed(1) + ' · damage ' + d.dmg[l] : 'Range ' + d.range[l].toFixed(1) + ' · Damage ' + d.dmg[l]; }
 function defTower(kind, M) { if (!TOWER_KINDS.includes(kind)) TOWER_KINDS.push(kind); TOWER[kind] = M; return M; }
 
 function blueprint(kind, lvl) {
