@@ -3,3 +3,7 @@ tools/shots/
 *.video.mp4
 *.wav
 clips/
+CLAUDE.md
+AGENTS.md
+STATUS.md
+issues/
