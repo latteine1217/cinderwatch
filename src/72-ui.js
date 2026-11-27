@@ -186,7 +186,7 @@ const UI = (() => {
     st.t -= dt;
     if ((ax || ay) && st.t <= 0) {
       st.t = .22; st.active = true; touchInput(); audioGesture();
-      if (U.menu) { const n = U.btns.length || 1; U.menu.focus = ((U.menu.focus + (ax || ay)) % n + n) % n; sfx('uiHover', CAM.x, CAM.z, .6); }
+      if (U.menu) { const n = U.btns.length || 1, cw = U.menu.cols, f = U.menu.focus, nr = cw ? Math.floor(f / cw) + ay : 0; U.menu.focus = cw && ay && !ax ? (nr >= 0 && nr * cw < n ? Math.min(n - 1, f + ay * cw) : f) : ((f + (ax || ay)) % n + n) % n; sfx('uiHover', CAM.x, CAM.z, .6); }
       else {
         const P = G.B.pads; if (st.sel < 0) st.sel = 0; const cur = proj(P[st.sel].x, P[st.sel].y, P[st.sel].z); let best = -1, bs = 1e9;
         P.forEach((p, i) => { if (i === st.sel) return; const q = proj(p.x, p.y, p.z), dx = q.x - cur.x, dy = q.y - cur.y, along = dx * ax + dy * ay; if (along <= 4) return; const off = Math.abs(-dx * ay + dy * ax), sc = along + off * 2.2; if (sc < bs) { bs = sc; best = i; } });
@@ -341,11 +341,11 @@ const UI = (() => {
         return { lit, dy: down ? s : 0 };
       };
       const place = (wP, hP) => { const below = p.y - hP - 7 * s < y0 + topH + 2 * s && p.y + 26 * s + hP < Hb - 4 * s; return [clamp(Math.round(p.x - wP / 2), 4 * s + iL, Wr - wP - 4 * s), below ? Math.round(p.y + 26 * s) : clamp(Math.round(p.y - hP - 7 * s), Math.min(y0 + topH + 4 * s, Hb - hP - 4 * s), Hb - hP - 4 * s)]; };
-      c.globalAlpha = a;
+      c.globalAlpha = a; m.cols = 0;
       if (!m.tower) {
         // 一行放不下時換行，各行平均分配（N=7、一行上限 6 → 4+3）；一行放得下時與原版面逐像素相同
         const nK = TOWER_KINDS.length, bwid = 31 * s, bh = 35 * s, gapb = 3 * s, maxC = Math.max(1, Math.floor(((Wr - iL) / s - 20 + 3) / 34)), rows = Math.ceil(nK / maxC), cols = Math.ceil(nK / rows), rowW = cols * bwid + (cols - 1) * gapb, gridH = rows * bh + (rows - 1) * gapb;
-        let lit = null; const fk = U.gp.active ? TOWER_KINDS[m.focus % nK] : null;
+        let lit = null; const fk = U.gp.active ? TOWER_KINDS[m.focus % nK] : null; if (rows > 1) m.cols = cols;
         const lines = k => k ? [TOWER[k].name].concat(TOWER[k].desc) : tch ? ['Choose a tower', 'Tap one to see what it does,', 'then tap it again to build.'] : ['Choose a tower', 'Hover or press 1 to ' + Math.min(nK, 9), 'to see what each does.'];
         let textW = tw('Tap again to build'); for (const k of [null].concat(TOWER_KINDS)) for (const l of lines(k)) textW = Math.max(textW, tw(l));
         const wP = Math.max(rowW, textW) + mp * 2, hP = mp * 2 + LH + 3 * s + gridH + 4 * s + LH * 3 + 2 * s + (tch ? LH + s : 0), [px, py] = place(wP, hP);
@@ -356,7 +356,7 @@ const UI = (() => {
           const ro = Math.floor(i / cols), inRow = Math.min(cols, nK - ro * cols), d = TOWER[kind], can = G.gold >= d.cost[0], bx = bx0 + Math.round((cols - inRow) * (bwid + gapb) / 2) + (i % cols) * (bwid + gapb), by = by0 + ro * (bh + gapb);
           const r = button(bx, by, bwid, bh, 'b' + kind, can, () => { if (U.touch && m.sel !== kind) { m.sel = kind; sfx('uiHover', m.pad.x, m.pad.z, .8); } else doBuild(m.pad, kind); }, kind, m.sel === kind);
           const [iw, ih] = PX.iconSize(d.icon); PX.icon(c, d.icon, bx + Math.round((bwid - iw * s) / 2), by + 6 * s + r.dy, s, can ? 1 : .45);
-          if (!tch) text('' + (i + 1), bx + 3 * s, by + 2 * s + r.dy, COLR.dim);
+          if (!tch && i < 9) text('' + (i + 1), bx + 3 * s, by + 2 * s + r.dy, COLR.dim);
           const cw2 = 8 * s + 2 * s + tw('' + d.cost[0]), cx0 = bx + Math.round((bwid - cw2) / 2);
           PX.icon(c, 'coin', cx0, by + bh - LH - 3 * s + r.dy, s, can ? 1 : .5); text('' + d.cost[0], cx0 + 10 * s, by + bh - LH - 3 * s + r.dy, can ? COLR.amber : COLR.red);
           if (r.lit) lit = kind;
