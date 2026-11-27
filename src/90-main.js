@@ -69,53 +69,10 @@ function sfx(name, x, z, gain = 1, p = 0) {
   AU.play(name, clamp(u / ((R.viewW || 40) * .5), -1, 1) * .75, gain * clamp(1.12 - Math.hypot(dx, dz) / 46, .4, 1) * (.72 + .28 * CAM.zoom), p);
 }
 
-const _mm = new THREE.Matrix4(), _mq = new THREE.Quaternion(), _mv = new THREE.Vector3(), _ms = new THREE.Vector3(1, 1, 1), _torch = [];
 function step(rdt) {
   const dt = simStep(rdt);
-  SH.uTime.value = G.t;
-  const B = G.B;
-  beginParts(); G.hbars.length = 0;
-  updateFX(dt, G.t);
-  drainEvents();
-  const live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
-  if (live) {
-    presentTowers(dt); presentProjectiles(dt); presentMonsters(dt);
-    for (const m of G.mons) drawMonster(m, G.t);
-    for (const f of G.men) if (!f.dead) drawFootman(f);
-    if (G.phase === 'play') {
-      const k0 = (G.gold >= 70 ? 1 : .5) * (UI.manual ? 1.25 : 1);
-      for (let i = 0; i < B.pads.length; i++) {
-        const p = B.pads[i]; if (p.tower) continue;
-        _mm.compose(_mv.set(p.x, p.y, p.z), _mq.setFromAxisAngle(_upv, p.face + Math.sin(G.t * 1.3 + i * 2.1) * .3), _ms); KIT.marker.put(_mm, 0, null);
-        const w = .5 + .5 * Math.sin(G.t * 2.1 + i * 1.7), sz = 3.7 + .25 * w, a = (.55 + .45 * w) * k0;
-        FX.add.push(p.x, p.y + .07, p.z, sz, sz, 0, 0, 2.6, 1.6, .55, a, 4, 0, .52, 1);
-      }
-    }
-  }
-  const spray = B.bio.spray;
-  if (live && B.fallAt && spray === 'lava') {
-    const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
-    if (vrnd() < dt * 9) { const tau = vrr(.1, 1.1), o = f.ext + f.v0 * tau, sd = vrr(-.8, .8) * f.w; fxPart(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.2, 1.2) + vrr(-.4, .4), vrr(.2, 1.6), f.oz * vrr(.2, 1.2) + vrr(-.4, .4), vrr(.6, 1.3), vrr(.045, .075), vrr(1.8, 3), vrr(.6, 1.1), .12, { grav: 2.5, drag: .4, wob: 1 }); }
-    if (vrnd() < dt * 5) { const tau = vrr(.5, 1.2), o = f.ext + f.v0 * tau, sd = vrr(-.7, .7) * f.w; fxSmoke(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.1, .4), vrr(.5, 1.3), f.oz * vrr(.1, .4), vrr(1.6, 2.8), vrr(.4, .7), 1.1, .16, .12, .11, .3, { drag: .5, rise: .2 }); }
-  }
-  if (live && B.fallAt && spray === 'water') {
-    const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
-    if (vrnd() < dt * 16) { const tau = vrr(.7, 1.25), o = f.ext + f.v0 * tau, d = 4.5 * tau * tau, sd = vrr(-.8, .8) * f.w; fxSmoke(f.x + f.ox * o + ax * sd, f.y - d, f.z + f.oz * o + az * sd, f.ox * vrr(.1, .5), vrr(-1.6, -.6), f.oz * vrr(.1, .5), vrr(.9, 1.7), vrr(.3, .5), .8, .9, 1.15, 1.5, .14, { drag: .5 }); }
-    if (vrnd() < dt * 16) { const tau = vrr(.05, .5), o = f.ext + f.v0 * tau, sd = vrr(-.9, .9) * f.w; fxPart(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.8, 1.6) + vrr(-.3, .3), vrr(-1, .6) - 9 * tau, f.oz * vrr(.8, 1.6) + vrr(-.3, .3), vrr(.5, .9), vrr(.04, .065), .3, .42, .62, { grav: 9, drag: .2 }); }
-  }
-  updateDebris(dt, FX.groundAt, d => { UI.coinFrom(d.p.x, d.p.y, d.p.z, d.value || 0); fxTimed(5, d.p.x, d.p.y, d.p.z, .5, .5, 2.4, 1.8, .6, .8, .12); });
-  presentPhase(dt);
-  updateCamera(dt);
-  updateLights(dt, G.t, CAM.x, CAM.z);
-  _torch.length = 0;
-  for (const m of G.mons) if ((m.torch || m.glowL) && !m.dead && m.vis) _torch.push(m);
-  for (const f of G.men) if (f.torch && !f.dead) _torch.push(f);
-  for (const a of G.arrows) _torch.push(a);
-  updateTorchLights(dt, _torch, CAM.x, CAM.z);
-  collectMistLights();
-  endParts(); endFX();
-  UI.update(rdt);
-  if (AU.ready) { const lit = litTowerCount(); AU.setAmbience(sat((.3 + lit * .06) * LT.beaconOn + .05), sat((G.phase === 'play' ? .5 : .85) * B.bio.wind), G.bossAlive && G.phase === 'play' ? 1 : 0); AU.update(rdt); }
+  presentStep(dt, rdt);
+  presentDraw(dt);
 }
 
 let _last = 0, _acc = 0, _frames = 0, _slow = 0, _fast = 0, _hold = 0, _back = 12;
@@ -123,7 +80,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (now - _last < 10.5) return;
   const raw = (now - _last) / 1000, rdt = Math.min(.05, Math.max(.001, raw)); _last = now; R.frameDt = rdt;
-  if (G.paused) { drainEvents(); updateCamera(rdt); UI.update(rdt); } else for (let i = 0; i < G.speed; i++) step(rdt);
+  if (G.paused) { drainEvents(); updateCamera(rdt); UI.update(rdt); }
+  else { let dtSum = 0; for (let i = 0; i < G.speed; i++) { const dt = simStep(rdt); presentStep(dt, rdt); dtSum += dt; } presentDraw(dtSum); }
   R.fade = Math.min(1, R.fade + rdt * 1.6);
   applyCamera(); renderFrame(); UI.draw();
   if (document.hidden || raw > .25) { _acc = 0; _frames = 0; return; }

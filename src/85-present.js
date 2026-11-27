@@ -1,5 +1,6 @@
 // 戰鬥表現層：消化模擬事件佇列 EV，並負責角色、塔模型、特效、光源、音效與轉場動畫。
 const TOWER_V = new Map(), STUCK = [];
+const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pv = new THREE.Vector3(), _ps = new THREE.Vector3(1, 1, 1), _ptorch = [];
 
 function scaffoldGeo(w, h) {
   const S = new Soup(), c = mulC(COL.woodL, .9), c2 = COL.wood;
@@ -70,7 +71,7 @@ function clearStuck() { STUCK.length = 0; }
 
 const TOWER_VIS = {
   archer: {
-    update(t) {
+    draw(t) {
       for (const a of t.archers) {
         const p = t.w(a.l, _ap), e = a.e;
         e.x = p.x; e.y = p.y - (1 - easeOut(t.appear)) * .5; e.z = p.z; e.scale = .82 * (.3 + .7 * t.appear);
@@ -100,9 +101,11 @@ const TOWER_VIS = {
       if (v.ringG) v.ringG.rotation.y = -v.spin * .25;
       const k = (.9 + 4.5 * c * c) * pulse * t.appear; v.cmat.color.setRGB(.28 * k, .62 * k, 1.15 * k);
       v.em.I = (d.light[lvl] + 70 * c * c) * pulse;
-      const cp = t.w(t.mounts.crystal, _ap);
+      if (c > .5 && vrnd() < dt * 14 * c) { const cp = t.w(t.mounts.crystal, _ap), a = vrnd() * TAU; fxBolt([cp.x, cp.y, cp.z], [cp.x + Math.cos(a) * .7, cp.y + vrr(-.5, .5), cp.z + Math.sin(a) * .7], .1, [.45, .7, 1.4], .035); }
+    },
+    draw(t) {
+      const c = t.charge, pulse = .85 + .15 * Math.sin(G.t * (6 + c * 20)), cp = t.w(t.mounts.crystal, _ap);
       FX.add.push(cp.x, cp.y, cp.z, 1.5 + c, 1.5 + c, 0, 0, .25, .55, 1.0, (.1 + .22 * c) * pulse, 2, 0, 0, 0);
-      if (c > .5 && vrnd() < dt * 14 * c) { const a = vrnd() * TAU; fxBolt([cp.x, cp.y, cp.z], [cp.x + Math.cos(a) * .7, cp.y + vrr(-.5, .5), cp.z + Math.sin(a) * .7], .1, [.45, .7, 1.4], .035); }
     },
   },
 };
@@ -128,8 +131,6 @@ function presentTowers(dt) {
     }
     const stunned = t.stun > 0;
     if (stunned) {
-      const k = Math.min(1, t.stun * 2);
-      FX.add.push(t.x, t.y + 1.7, t.z, 4.2, 5.6, 0, 0, .2, .5, 1.2, .3 * k, 2, 0, 0, 0);
       if (vrnd() < dt * 5) { const a = vrnd() * TAU, h = vrr(.6, 3); fxBolt([t.x + Math.cos(a) * .8, t.y + h, t.z + Math.sin(a) * .8], [t.x + Math.cos(a + 1.2) * .8, t.y + h + vrr(-.5, .5), t.z + Math.sin(a + 1.2) * .8], .12, [.5, .85, 1.5], .03); }
       if (vrnd() < dt * 18) fxPart(t.x + vrr(-.7, .7), t.y + vrr(.4, 3.2), t.z + vrr(-.7, .7), 0, vrr(-.5, .1), 0, vrr(.4, .9), vrr(.05, .08), .6, 1.1, 2.0, { drag: .5 });
     }
@@ -138,26 +139,43 @@ function presentTowers(dt) {
     const tv = TOWER_VIS[t.kind]; if (tv && tv.update) tv.update(t, v, dt);
   }
 }
+function drawTowers() {
+  for (const t of G.towers) {
+    if (!t.alive || t.state !== 'active') continue;
+    if (t.stun > 0) FX.add.push(t.x, t.y + 1.7, t.z, 4.2, 5.6, 0, 0, .2, .5, 1.2, .3 * Math.min(1, t.stun * 2), 2, 0, 0, 0);
+    const tv = TOWER_VIS[t.kind]; if (tv && tv.draw) tv.draw(t);
+  }
+}
 
 function presentProjectiles(dt) {
   for (const a of G.arrows) {
     if (a.lseed === undefined) { a.lseed = vrnd() * 9; a.ember = 0; }
-    KIT.arrow.put(arrowMatrix(a.x, a.y, a.z, a.dx, a.dy, a.dz), 0, null);
     const hx = a.x + a.dx * .25, hy = a.y + a.dy * .25, hz = a.z + a.dz * .25;
-    FX.segs.push(hx, hy, hz, .055, hx - a.dx * .95, hy - a.dy * .95, hz - a.dz * .95, .0, 2.6, 1.05, .25, .85);
-    FX.add.push(hx, hy, hz, .3, .3, 0, 0, 3.6, 1.9, .5, 1, 0, 0, 0, 0); FX.add.push(hx, hy, hz, 1.0, 1.0, 0, 0, 1, .45, .12, .22, 2, 0, 0, 0);
     a.ember += dt * 26; while (a.ember > 1) { a.ember -= 1; fxPart(hx, hy, hz, vrr(-.4, .4), vrr(-.1, .6), vrr(-.4, .4), vrr(.25, .6), .05, 2.6, 1.1, .2, { drag: 1.5, rise: .6 }); }
   }
   for (let i = STUCK.length - 1; i >= 0; i--) {
     const s = STUCK[i]; s.life -= dt; if (s.life <= 0) { swapRemove(STUCK, i); continue; }
-    KIT.arrow.put(arrowMatrix(s.x, s.y - Math.max(0, .5 - s.life) * .5, s.z, s.dx, s.dy, s.dz), 0, null);
-    if (s.life > 1.4) { FX.add.push(s.x - s.dx * .25, s.y - s.dy * .25 + .04, s.z - s.dz * .25, .2, .2, 0, 0, 3, 1.4, .3, Math.min(1, s.life - 1.4), 0, 0, 0, 0); if (vrnd() < dt * 5) fxPart(s.x, s.y + .1, s.z, vrr(-.1, .1), vrr(.4, .9), vrr(-.1, .1), .6, .045, 2.4, 1, .2, { drag: .5, wob: 1 }); }
+    if (s.life > 1.4 && vrnd() < dt * 5) fxPart(s.x, s.y + .1, s.z, vrr(-.1, .1), vrr(.4, .9), vrr(-.1, .1), .6, .045, 2.4, 1, .2, { drag: .5, wob: 1 });
   }
   for (const s of G.shells) {
     if (s.sm === undefined) s.sm = 0;
+    s.sm += dt * 30; while (s.sm > 1) { s.sm -= 1; fxSmoke(s.x, s.y, s.z, vrr(-.1, .1), vrr(0, .2), vrr(-.1, .1), vrr(.5, .9), .16, .3, .26, .25, .25, .32, { drag: 1 }); if (vrnd() < .5) fxPart(s.x, s.y, s.z, vrr(-.5, .5), vrr(-.2, .5), vrr(-.5, .5), .4, .05, 2.5, 1.1, .2, { grav: 2 }); }
+  }
+}
+function drawProjectiles() {
+  for (const a of G.arrows) {
+    KIT.arrow.put(arrowMatrix(a.x, a.y, a.z, a.dx, a.dy, a.dz), 0, null);
+    const hx = a.x + a.dx * .25, hy = a.y + a.dy * .25, hz = a.z + a.dz * .25;
+    FX.segs.push(hx, hy, hz, .055, hx - a.dx * .95, hy - a.dy * .95, hz - a.dz * .95, .0, 2.6, 1.05, .25, .85);
+    FX.add.push(hx, hy, hz, .3, .3, 0, 0, 3.6, 1.9, .5, 1, 0, 0, 0, 0); FX.add.push(hx, hy, hz, 1.0, 1.0, 0, 0, 1, .45, .12, .22, 2, 0, 0, 0);
+  }
+  for (const s of STUCK) {
+    KIT.arrow.put(arrowMatrix(s.x, s.y - Math.max(0, .5 - s.life) * .5, s.z, s.dx, s.dy, s.dz), 0, null);
+    if (s.life > 1.4) FX.add.push(s.x - s.dx * .25, s.y - s.dy * .25 + .04, s.z - s.dz * .25, .2, .2, 0, 0, 3, 1.4, .3, Math.min(1, s.life - 1.4), 0, 0, 0, 0);
+  }
+  for (const s of G.shells) {
     _tm.compose(_tv.set(s.x, s.y, s.z), _tq.setFromAxisAngle(_tz, s.t * 9), _ts.set(1, 1, 1)); KIT.shell.put(_tm, 0, null);
     FX.add.push(s.x, s.y + .1, s.z, .3, .3, 0, 0, 3.2, 1.5, .3, 1, 0, 0, 0, 0);
-    s.sm += dt * 30; while (s.sm > 1) { s.sm -= 1; fxSmoke(s.x, s.y, s.z, vrr(-.1, .1), vrr(0, .2), vrr(-.1, .1), vrr(.5, .9), .16, .3, .26, .25, .25, .32, { drag: 1 }); if (vrnd() < .5) fxPart(s.x, s.y, s.z, vrr(-.5, .5), vrr(-.2, .5), vrr(-.5, .5), .4, .05, 2.5, 1.1, .2, { grav: 2 }); }
   }
 }
 
@@ -504,4 +522,59 @@ function drainEvents() {
     if (fn) fn(e);
   }
   EV.length = 0;
+}
+
+function presentStep(dt, rdt) {
+  SH.uTime.value = G.t;
+  const B = G.B;
+  updateFX(dt, G.t);
+  drainEvents();
+  const live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
+  if (live) { presentTowers(dt); presentProjectiles(dt); presentMonsters(dt); }
+  const spray = B.bio.spray;
+  if (live && B.fallAt && spray === 'lava') {
+    const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
+    if (vrnd() < dt * 9) { const tau = vrr(.1, 1.1), o = f.ext + f.v0 * tau, sd = vrr(-.8, .8) * f.w; fxPart(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.2, 1.2) + vrr(-.4, .4), vrr(.2, 1.6), f.oz * vrr(.2, 1.2) + vrr(-.4, .4), vrr(.6, 1.3), vrr(.045, .075), vrr(1.8, 3), vrr(.6, 1.1), .12, { grav: 2.5, drag: .4, wob: 1 }); }
+    if (vrnd() < dt * 5) { const tau = vrr(.5, 1.2), o = f.ext + f.v0 * tau, sd = vrr(-.7, .7) * f.w; fxSmoke(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.1, .4), vrr(.5, 1.3), f.oz * vrr(.1, .4), vrr(1.6, 2.8), vrr(.4, .7), 1.1, .16, .12, .11, .3, { drag: .5, rise: .2 }); }
+  }
+  if (live && B.fallAt && spray === 'water') {
+    const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
+    if (vrnd() < dt * 16) { const tau = vrr(.7, 1.25), o = f.ext + f.v0 * tau, d = 4.5 * tau * tau, sd = vrr(-.8, .8) * f.w; fxSmoke(f.x + f.ox * o + ax * sd, f.y - d, f.z + f.oz * o + az * sd, f.ox * vrr(.1, .5), vrr(-1.6, -.6), f.oz * vrr(.1, .5), vrr(.9, 1.7), vrr(.3, .5), .8, .9, 1.15, 1.5, .14, { drag: .5 }); }
+    if (vrnd() < dt * 16) { const tau = vrr(.05, .5), o = f.ext + f.v0 * tau, sd = vrr(-.9, .9) * f.w; fxPart(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.8, 1.6) + vrr(-.3, .3), vrr(-1, .6) - 9 * tau, f.oz * vrr(.8, 1.6) + vrr(-.3, .3), vrr(.5, .9), vrr(.04, .065), .3, .42, .62, { grav: 9, drag: .2 }); }
+  }
+  updateDebris(dt, FX.groundAt, d => { UI.coinFrom(d.p.x, d.p.y, d.p.z, d.value || 0); fxTimed(5, d.p.x, d.p.y, d.p.z, .5, .5, 2.4, 1.8, .6, .8, .12); });
+  presentPhase(dt);
+  updateCamera(dt);
+  updateLights(dt, G.t, CAM.x, CAM.z);
+  UI.update(rdt);
+  if (AU.ready) { const lit = litTowerCount(); AU.setAmbience(sat((.3 + lit * .06) * LT.beaconOn + .05), sat((G.phase === 'play' ? .5 : .85) * B.bio.wind), G.bossAlive && G.phase === 'play' ? 1 : 0); AU.update(rdt); }
+}
+
+// 每幀在所有模擬 sub-step 完成後執行一次，填入 PartBatch、每幀光暈與血條，再更新火把光源並送出 GPU 緩衝。
+function presentDraw(dt) {
+  const B = G.B, live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
+  beginParts(); G.hbars.length = 0;
+  if (live) {
+    drawTowers();
+    drawProjectiles();
+    for (const m of G.mons) drawMonster(m, G.t);
+    for (const f of G.men) if (!f.dead) drawFootman(f);
+    if (G.phase === 'play') {
+      const k0 = (G.gold >= 70 ? 1 : .5) * (UI.manual ? 1.25 : 1);
+      for (let i = 0; i < B.pads.length; i++) {
+        const p = B.pads[i]; if (p.tower) continue;
+        _pm.compose(_pv.set(p.x, p.y, p.z), _pq.setFromAxisAngle(_upv, p.face + Math.sin(G.t * 1.3 + i * 2.1) * .3), _ps); KIT.marker.put(_pm, 0, null);
+        const w = .5 + .5 * Math.sin(G.t * 2.1 + i * 1.7), sz = 3.7 + .25 * w, a = (.55 + .45 * w) * k0;
+        FX.add.push(p.x, p.y + .07, p.z, sz, sz, 0, 0, 2.6, 1.6, .55, a, 4, 0, .52, 1);
+      }
+    }
+  }
+  drawDebris();
+  _ptorch.length = 0;
+  for (const m of G.mons) if ((m.torch || m.glowL) && !m.dead && m.vis) _ptorch.push(m);
+  for (const f of G.men) if (f.torch && !f.dead) _ptorch.push(f);
+  for (const a of G.arrows) _ptorch.push(a);
+  updateTorchLights(dt, _ptorch, CAM.x, CAM.z);
+  collectMistLights();
+  endParts(); endFX();
 }

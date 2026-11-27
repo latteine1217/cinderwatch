@@ -273,6 +273,10 @@ function updateDebris(dt, groundAt, onCoin) {
       }
     } else if (d.life < .9 && !d.coin) { d.p.y -= dt * .22; }
     if (d.coin && d.max - d.life > d.coin) { onCoin(d); swapRemove(DEB, i); continue; }
+  }
+}
+function drawDebris() {
+  for (const d of DEB) {
     let sc = 1; if (!d.coin && d.life < .5) sc = Math.max(.01, d.life / .5);
     _dm.compose(d.p, d.q, _ds.copy(d.s).multiplyScalar(sc));
     d.batch.put(_dm, d.flash, d.tint);
