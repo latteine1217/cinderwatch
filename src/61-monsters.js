@@ -1,59 +1,44 @@
-
-// 外觀：body.rig 擺出姿勢並回傳模型矩陣，body.eyeAt 是眼睛發光位置 [x, y, z, 大小]（null 為無眼），
-// body.dress 是生成時的外觀裝飾（如火把與配色），body.fx 是每幀的附加特效，body.cast 是 summon 施法光暈的顏色。
-const SKEL_EYE = [.058, .185, .152, .07], OGRE_EYE = [.055, .125, .15, .06], BUG_EYE = [.05, .055, .19, .035];
-function rigGear(kit, spec, gear) {
-  const ks = Object.keys(gear);
-  return m => { for (const k of ks) m[k] = k === 'weapon' || k === 'shield' ? KIT.item[gear[k]] : gear[k]; return rigHuman(KIT[kit], SPEC[spec], m); };
-}
-function wispFx(m, t, tw) { const k = m.tint || [1, 1, 1]; FX.add.push(m.x, m.y, m.z, .26, .26, 0, 0, k[0] * 2.2, k[1] * 2.2, k[2] * 2.2, tw, 0, 0, 0, 0); FX.add.push(m.x, m.y, m.z, 1.5, 1.5, 0, 0, k[0] * .5, k[1] * .5, k[2] * .5, .5 * tw, 2, 0, 0, 0); m.lx = m.x; m.ly = m.y; m.lz = m.z; if (vrnd() < .3) fxPart(m.x + vrr(-.05, .05), m.y + vrr(-.05, .05), m.z + vrr(-.05, .05), -m.vx * .2, vrr(-.2, .2), -m.vz * .2, vrr(.3, .6), .05, k[0] * 1.6, k[1] * 1.6, k[2] * 1.6, { drag: 1 }); }
-function magmaFx(m) { if (vrnd() < (m.rage ? .5 : .12)) fxPart(m.x + vrr(-.7, .7), m.y + vrr(.6, 3), m.z + vrr(-.7, .7), vrr(-.3, .3), vrr(.6, 1.8), vrr(-.3, .3), vrr(.6, 1.2), vrr(.05, .08), 2.6, .9, .15, { drag: .3, wob: 1, rise: .3 }); }
+// 怪物資料與純模擬邏輯；外觀（rig/eyeAt/dress/fx/cast）、死亡樣式與特效在 85-present.js。
 const MON = {
-  skel: { name: 'Skeleton', hp: 34, spd: 1.35, rad: .27, mass: 1, bounty: 6, lives: 1, hitH: .75, top: 1.45, dmg: 6, atkT: .95, eye: [3.4, .9, .2], scale: 1, death: 'bones', blade: true, body: { rig: rigGear('skel', 'skel', { weapon: 'sword', shamble: true }), eyeAt: SKEL_EYE, dress(m) { if (vrnd() < .26) torchOn(m, .36, .45, .8, 30); m.tint = vrnd() < .3 ? [.9, .86, .74] : null; } } },
-  rat: { name: 'Giant rat', tip: 'Fast and frail. Comes in packs.', hp: 13, spd: 2.65, rad: .2, mass: .45, bounty: 3, lives: 1, hitH: .2, top: .5, dmg: 3, atkT: .6, eye: [3.2, .4, .3], scale: 1, death: 'fur', cat: 'swarm', body: { rig: rigRat, eyeAt: [.05, .03, .42, .05] } },
-  slime: { name: 'Slime', tip: 'Splits in two when it dies.', hp: 95, spd: .82, rad: .42, mass: 2.2, bounty: 9, lives: 1, hitH: .3, top: .75, dmg: 8, atkT: 1.2, eye: [1.8, 2.8, .4], scale: 1, death: 'goo', hop: [.95, 2.35], split: ['slimelet', 2], body: { rig: rigSlime, eyeAt: [.13, .2, .44, .08] } },
-  slimelet: { name: 'Slimelet', hp: 30, spd: 1.2, rad: .26, mass: .9, bounty: 3, lives: 1, hitH: .2, top: .48, dmg: 4, atkT: 1.0, eye: [1.8, 2.8, .4], scale: .58, death: 'goo', hop: [1.25, 2.35], cat: 'swarm', body: { rig: rigSlime, eyeAt: [.13, .2, .44, .08] } },
-  knight: { name: 'Skeleton knight', tip: 'Its armor turns most arrows.', hp: 118, spd: 1.0, rad: .3, mass: 2.2, bounty: 15, lives: 1, hitH: .8, top: 1.6, dmg: 11, atkT: 1.05, eye: [.5, 1.7, 3.4], scale: 1.08, armor: .35, death: 'bones', blade: true, cat: 'armor', tint: [.74, .78, .9], body: { rig: rigGear('skel', 'skel', { weapon: 'sword', wScale: 1.2, shield: 'shieldR', helm: true, plate: true }), eyeAt: SKEL_EYE } },
-  bat: { name: 'Bat', tip: 'Flies over the road. Only archers and spires reach it.', hp: 20, spd: 2.3, rad: .22, mass: .3, bounty: 6, lives: 1, hitH: 0, top: .35, dmg: 0, atkT: 1, eye: [3.2, .5, .3], scale: 1.25, fly: true, death: 'bat', cat: 'air', alt: [2.9, 3.8], flap: 21, body: { rig: m => rigBat(m), eyeAt: [.04, .03, .16, .05] } },
-  ghoul: { name: 'Ghoul', tip: 'Runs faster the more it is hurt.', hp: 40, spd: 1.85, rad: .27, mass: .9, bounty: 7, lives: 1, hitH: .5, top: .95, dmg: 9, atkT: .7, eye: [3.2, 2.8, .6], scale: .62, frenzy: .55, death: 'flesh', tint: [1.24, 1.03, 1.9], body: { rig: rigGear('ogre', 'ogre', { claw: true }), eyeAt: OGRE_EYE } },
-  spider: { name: 'Cave spider', tip: 'Slips past your footmen.', hp: 20, spd: 2.25, rad: .24, mass: .4, bounty: 3, lives: 1, hitH: .18, top: .45, dmg: 4, atkT: .6, eye: [3.4, .3, .2], scale: 1, slip: true, death: 'bug', cat: 'swarm', tint: [.6, .55, .6], body: { rig: rigSpider, eyeAt: BUG_EYE } },
-  scarab: { name: 'Scarab', hp: 9, spd: 2.5, rad: .15, mass: .2, bounty: 1, lives: 1, hitH: .1, top: .28, dmg: 2, atkT: .6, eye: [1.2, 3.0, 2.6], scale: .5, slip: true, death: 'bug', cat: 'swarm', tint: [1.5, 1.15, .45], body: { rig: rigSpider, eyeAt: BUG_EYE } },
-  wolf: { name: 'Dire wolf', tip: 'Fast, and it bites hard.', hp: 38, spd: 2.7, rad: .3, mass: .9, bounty: 7, lives: 1, hitH: .4, top: .85, dmg: 12, atkT: .7, eye: [3.4, 2.6, .3], scale: 1, death: 'fur', cat: 'swarm', tint: [.8, .8, .9], body: { rig: rigWolf, eyeAt: [.05, .27, .63, .04] } },
-  bomber: { name: 'Sapper', tip: 'Its powder keg blows up friend and foe.', hp: 38, spd: 1.55, rad: .27, mass: 1, bounty: 8, lives: 2, hitH: .75, top: 1.55, dmg: 0, atkT: 1, eye: [3.6, 1.4, .2], scale: 1, explode: { r: 1.7, dmg: 46, men: 30 }, death: 'bones', tint: [.95, .85, .75], body: { rig: rigGear('skel', 'skel', { keg: true }), eyeAt: SKEL_EYE, dress(m) { torchOn(m, .3, .7, .7, 26); } } },
-  wraith: { name: 'Wraith', tip: 'Arrows and swords miss while it fades.', hp: 58, spd: 1.3, rad: .28, mass: 1, bounty: 11, lives: 1, hitH: .8, top: 1.5, dmg: 0, atkT: 1, eye: [.8, 2.4, 3.6], scale: 1, ghost: [1.7, 3.0], death: 'ghost', body: { rig: rigWraith, eyeAt: [.045, 1.04, .17, .055] } },
-  toad: { name: 'Bog toad', tip: 'Covers ground in long hops.', hp: 78, spd: 1.0, rad: .38, mass: 1.8, bounty: 9, lives: 1, hitH: .3, top: .75, dmg: 9, atkT: 1.0, eye: [3.0, 2.4, .3], scale: 1, hop: [1.2, 2.5], death: 'flesh', body: { rig: rigToad, eyeAt: [.125, .345, .285, .035] } },
-  wisp: { name: 'Wisp', tip: 'A fast flyer. Easy to kill, hard to catch.', hp: 10, spd: 3.0, rad: .14, mass: .1, bounty: 2, lives: 1, hitH: 0, top: .3, dmg: 0, atkT: 1, eye: [1, 1, 1], scale: 1, fly: true, death: 'wisp', cat: 'air', alt: [1.3, 2.3], flap: 6, glow: 8, body: { rig: rigWisp, eyeAt: null, fx: wispFx } },
-  drummer: { name: 'War drummer', tip: 'Speeds up everything near it.', hp: 92, spd: 1.15, rad: .3, mass: 1.6, bounty: 14, lives: 1, hitH: .8, top: 2.35, dmg: 6, atkT: 1, eye: [3.6, .6, .2], scale: 1.05, aura: [3.4, .3], death: 'bones', body: { rig: rigGear('skel', 'skel', { weapon: 'stick', drum: true, standard: true }), eyeAt: SKEL_EYE } },
-  gargoyle: { name: 'Gargoyle', tip: 'A flyer that shrugs off arrows.', hp: 90, spd: 1.6, rad: .32, mass: 1.2, bounty: 13, lives: 1, hitH: 0, top: .6, dmg: 0, atkT: 1, eye: [3.6, 1.2, .2], scale: 1.15, fly: true, armor: .5, death: 'rock', cat: 'air', alt: [2.4, 3.1], flap: 9, body: { rig: m => rigBat(m, KIT.garg, .1, .06), eyeAt: [.045, .15, .28, .045] } },
-  necro: { name: 'Necromancer', tip: 'Raises skeletons as it walks.', hp: 105, spd: .85, rad: .3, mass: 1.6, bounty: 18, lives: 1, hitH: .8, top: 1.8, dmg: 5, atkT: 1.2, eye: [.6, 3.4, 1.0], scale: 1.08, summon: { type: 'skel', n: 2, every: 7.5, max: 3, hp: .6 }, death: 'bones', tint: [.7, .74, .7], body: { rig: rigGear('skel', 'skel', { weapon: 'staff', staff: true, hood: true, robe: true }), eyeAt: SKEL_EYE, cast: [.4, 1.6, .6] } },
-  mummy: { name: 'Mummy', tip: 'Bursts into scarabs when it falls.', hp: 135, spd: .9, rad: .3, mass: 2, bounty: 14, lives: 1, hitH: .8, top: 1.55, dmg: 12, atkT: 1.1, eye: [.6, 3.0, 2.6], scale: 1.1, split: ['scarab', 3], death: 'bones', tint: [1.08, .95, .72], body: { rig: rigGear('skel', 'skel', { shamble: true, wraps: true }), eyeAt: SKEL_EYE } },
-  brute: { name: 'Troll', tip: 'Heals unless you keep hitting it.', hp: 360, spd: .82, rad: .5, mass: 8, bounty: 30, lives: 2, hitH: 1.0, top: 1.95, dmg: 24, atkT: 1.4, eye: [3.4, 2.4, .4], scale: 1.5, regen: .035, death: 'flesh', cat: 'armor', tint: [.83, .8, 2.0], body: { rig: rigGear('ogre', 'ogre', { weapon: 'club', wScale: 1.1, heavy: true }), eyeAt: OGRE_EYE } },
-  golem: { name: 'Golem', tip: 'Shrugs off arrows and is hard to slow.', hp: 470, spd: .62, rad: .5, mass: 9, bounty: 34, lives: 2, hitH: 1.1, top: 2.1, dmg: 26, atkT: 1.5, eye: [3.2, 2.6, 1.6], scale: 1.5, armor: .35, slowRes: .5, death: 'rock', cat: 'armor', body: { rig: rigGear('golem', 'golem', { heavy: true }), eyeAt: [.04, .1, .17, .05] } },
-  brood: { name: 'Brood mother', tip: 'Bursts into spiders when it falls.', hp: 230, spd: .92, rad: .55, mass: 5, bounty: 24, lives: 2, hitH: .45, top: 1.05, dmg: 14, atkT: 1.0, eye: [3.4, .3, .2], scale: 2.3, split: ['spider', 5], death: 'bug', tint: [.7, .5, .6], body: { rig: rigSpider, eyeAt: [.05, .055, .19, .022] } },
-  giant: { name: 'Bone Giant', tip: 'Slow and enormous. Hit it with everything.', hp: 1250, spd: .88, rad: .92, mass: 40, bounty: 200, lives: 5, hitH: 2.2, top: 4.0, dmg: 46, atkT: 1.7, eye: [5, .9, .2], scale: 2.7, boss: true, death: 'bones', blade: true, cat: 'armor', body: { rig: rigGear('giant', 'skel', { weapon: 'greatsword', wScale: 1.1, heavy: true }), eyeAt: [.058, .185, .152, .075] } },
-  ogre: { name: 'Ogre', tip: 'Smashes footmen aside.', hp: 1400, spd: .8, rad: 1.0, mass: 46, bounty: 200, lives: 5, hitH: 1.9, top: 3.4, dmg: 52, atkT: 1.8, eye: [4.5, 2.2, .3], scale: 2.6, boss: true, death: 'flesh', blade: true, cat: 'armor', body: { rig: rigGear('ogre', 'ogre', { weapon: 'club', wScale: 1.2, heavy: true }), eyeAt: OGRE_EYE } },
-  jotun: { name: 'Frost Jotun', tip: 'Its stomp freezes nearby towers.', hp: 1150, spd: .8, rad: 1.0, mass: 46, bounty: 200, lives: 5, hitH: 1.9, top: 3.6, dmg: 52, atkT: 1.8, eye: [.8, 2.4, 4], scale: 2.75, boss: true, stomp: { every: 10, r: 5.2, stun: 1.8 }, death: 'flesh', blade: true, cat: 'armor', tint: [1.0, 1.25, 3.4], body: { rig: rigGear('ogre', 'ogre', { weapon: 'iceclub', wScale: 1.3, heavy: true }), eyeAt: OGRE_EYE } },
-  queen: { name: 'Brood Queen', tip: 'Keeps hatching spiders.', hp: 1150, spd: .85, rad: 1.1, mass: 40, bounty: 200, lives: 5, hitH: 1.0, top: 2.0, dmg: 40, atkT: 1.5, eye: [3.8, .3, .9], scale: 4.2, boss: true, summon: { type: 'spider', n: 2, every: 8, max: 99, hp: 1 }, death: 'bug', cat: 'armor', tint: [.85, .55, 1.0], body: { rig: rigSpider, eyeAt: [.05, .055, .19, .016], cast: [1.2, .5, 1.6] } },
-  colossus: { name: 'Magma Colossus', tip: 'Speeds up when it is nearly dead.', hp: 1250, spd: .7, rad: 1.05, mass: 60, bounty: 200, lives: 5, hitH: 2.2, top: 4.3, dmg: 60, atkT: 2.0, eye: [4, 1.6, .3], scale: 3.0, boss: true, armor: .85, slowRes: .3, enrage: [.3, 1.25], death: 'rock', cat: 'armor', tint: [1.5, .5, .26], body: { rig: rigGear('golem', 'golem', { heavy: true }), eyeAt: [.04, .1, .17, .05], fx: magmaFx } },
-  king: { name: 'The Buried King', tip: 'Summons mummies to walk with him.', hp: 1250, spd: .86, rad: .92, mass: 40, bounty: 200, lives: 5, hitH: 2.2, top: 4.2, dmg: 46, atkT: 1.7, eye: [.6, 3.0, 2.6], scale: 2.7, boss: true, summon: { type: 'mummy', n: 1, every: 9, max: 99, hp: .7 }, death: 'bones', blade: true, cat: 'armor', tint: [1.2, 1.0, .55], body: { rig: rigGear('giant', 'skel', { weapon: 'khopesh', wScale: 1.25, heavy: true, crown: true, wraps: true }), eyeAt: [.058, .185, .152, .075], cast: [.4, 1.5, 1.3] } },
+  skel: { name: 'Skeleton', hp: 34, spd: 1.35, rad: .27, mass: 1, bounty: 6, lives: 1, hitH: .75, top: 1.45, dmg: 6, atkT: .95, eye: [3.4, .9, .2], scale: 1, death: 'bones', blade: true },
+  rat: { name: 'Giant rat', tip: 'Fast and frail. Comes in packs.', hp: 13, spd: 2.65, rad: .2, mass: .45, bounty: 3, lives: 1, hitH: .2, top: .5, dmg: 3, atkT: .6, eye: [3.2, .4, .3], scale: 1, death: 'fur', cat: 'swarm' },
+  slime: { name: 'Slime', tip: 'Splits in two when it dies.', hp: 95, spd: .82, rad: .42, mass: 2.2, bounty: 9, lives: 1, hitH: .3, top: .75, dmg: 8, atkT: 1.2, eye: [1.8, 2.8, .4], scale: 1, death: 'goo', hop: [.95, 2.35], split: ['slimelet', 2] },
+  slimelet: { name: 'Slimelet', hp: 30, spd: 1.2, rad: .26, mass: .9, bounty: 3, lives: 1, hitH: .2, top: .48, dmg: 4, atkT: 1.0, eye: [1.8, 2.8, .4], scale: .58, death: 'goo', hop: [1.25, 2.35], cat: 'swarm' },
+  knight: { name: 'Skeleton knight', tip: 'Its armor turns most arrows.', hp: 118, spd: 1.0, rad: .3, mass: 2.2, bounty: 15, lives: 1, hitH: .8, top: 1.6, dmg: 11, atkT: 1.05, eye: [.5, 1.7, 3.4], scale: 1.08, armor: .35, death: 'bones', blade: true, cat: 'armor', tint: [.74, .78, .9] },
+  bat: { name: 'Bat', tip: 'Flies over the road. Only archers and spires reach it.', hp: 20, spd: 2.3, rad: .22, mass: .3, bounty: 6, lives: 1, hitH: 0, top: .35, dmg: 0, atkT: 1, eye: [3.2, .5, .3], scale: 1.25, fly: true, death: 'bat', cat: 'air', alt: [2.9, 3.8], flap: 21 },
+  ghoul: { name: 'Ghoul', tip: 'Runs faster the more it is hurt.', hp: 40, spd: 1.85, rad: .27, mass: .9, bounty: 7, lives: 1, hitH: .5, top: .95, dmg: 9, atkT: .7, eye: [3.2, 2.8, .6], scale: .62, frenzy: .55, death: 'flesh', tint: [1.24, 1.03, 1.9] },
+  spider: { name: 'Cave spider', tip: 'Slips past your footmen.', hp: 20, spd: 2.25, rad: .24, mass: .4, bounty: 3, lives: 1, hitH: .18, top: .45, dmg: 4, atkT: .6, eye: [3.4, .3, .2], scale: 1, slip: true, death: 'bug', cat: 'swarm', tint: [.6, .55, .6] },
+  scarab: { name: 'Scarab', hp: 9, spd: 2.5, rad: .15, mass: .2, bounty: 1, lives: 1, hitH: .1, top: .28, dmg: 2, atkT: .6, eye: [1.2, 3.0, 2.6], scale: .5, slip: true, death: 'bug', cat: 'swarm', tint: [1.5, 1.15, .45] },
+  wolf: { name: 'Dire wolf', tip: 'Fast, and it bites hard.', hp: 38, spd: 2.7, rad: .3, mass: .9, bounty: 7, lives: 1, hitH: .4, top: .85, dmg: 12, atkT: .7, eye: [3.4, 2.6, .3], scale: 1, death: 'fur', cat: 'swarm', tint: [.8, .8, .9] },
+  bomber: { name: 'Sapper', tip: 'Its powder keg blows up friend and foe.', hp: 38, spd: 1.55, rad: .27, mass: 1, bounty: 8, lives: 2, hitH: .75, top: 1.55, dmg: 0, atkT: 1, eye: [3.6, 1.4, .2], scale: 1, explode: { r: 1.7, dmg: 46, men: 30 }, death: 'bones', tint: [.95, .85, .75] },
+  wraith: { name: 'Wraith', tip: 'Arrows and swords miss while it fades.', hp: 58, spd: 1.3, rad: .28, mass: 1, bounty: 11, lives: 1, hitH: .8, top: 1.5, dmg: 0, atkT: 1, eye: [.8, 2.4, 3.6], scale: 1, ghost: [1.7, 3.0], death: 'ghost' },
+  toad: { name: 'Bog toad', tip: 'Covers ground in long hops.', hp: 78, spd: 1.0, rad: .38, mass: 1.8, bounty: 9, lives: 1, hitH: .3, top: .75, dmg: 9, atkT: 1.0, eye: [3.0, 2.4, .3], scale: 1, hop: [1.2, 2.5], death: 'flesh' },
+  wisp: { name: 'Wisp', tip: 'A fast flyer. Easy to kill, hard to catch.', hp: 10, spd: 3.0, rad: .14, mass: .1, bounty: 2, lives: 1, hitH: 0, top: .3, dmg: 0, atkT: 1, eye: [1, 1, 1], scale: 1, fly: true, death: 'wisp', cat: 'air', alt: [1.3, 2.3], flap: 6, glow: 8 },
+  drummer: { name: 'War drummer', tip: 'Speeds up everything near it.', hp: 92, spd: 1.15, rad: .3, mass: 1.6, bounty: 14, lives: 1, hitH: .8, top: 2.35, dmg: 6, atkT: 1, eye: [3.6, .6, .2], scale: 1.05, aura: [3.4, .3], death: 'bones' },
+  gargoyle: { name: 'Gargoyle', tip: 'A flyer that shrugs off arrows.', hp: 90, spd: 1.6, rad: .32, mass: 1.2, bounty: 13, lives: 1, hitH: 0, top: .6, dmg: 0, atkT: 1, eye: [3.6, 1.2, .2], scale: 1.15, fly: true, armor: .5, death: 'rock', cat: 'air', alt: [2.4, 3.1], flap: 9 },
+  necro: { name: 'Necromancer', tip: 'Raises skeletons as it walks.', hp: 105, spd: .85, rad: .3, mass: 1.6, bounty: 18, lives: 1, hitH: .8, top: 1.8, dmg: 5, atkT: 1.2, eye: [.6, 3.4, 1.0], scale: 1.08, summon: { type: 'skel', n: 2, every: 7.5, max: 3, hp: .6 }, death: 'bones', tint: [.7, .74, .7] },
+  mummy: { name: 'Mummy', tip: 'Bursts into scarabs when it falls.', hp: 135, spd: .9, rad: .3, mass: 2, bounty: 14, lives: 1, hitH: .8, top: 1.55, dmg: 12, atkT: 1.1, eye: [.6, 3.0, 2.6], scale: 1.1, split: ['scarab', 3], death: 'bones', tint: [1.08, .95, .72] },
+  brute: { name: 'Troll', tip: 'Heals unless you keep hitting it.', hp: 360, spd: .82, rad: .5, mass: 8, bounty: 30, lives: 2, hitH: 1.0, top: 1.95, dmg: 24, atkT: 1.4, eye: [3.4, 2.4, .4], scale: 1.5, regen: .035, death: 'flesh', cat: 'armor', tint: [.83, .8, 2.0] },
+  golem: { name: 'Golem', tip: 'Shrugs off arrows and is hard to slow.', hp: 470, spd: .62, rad: .5, mass: 9, bounty: 34, lives: 2, hitH: 1.1, top: 2.1, dmg: 26, atkT: 1.5, eye: [3.2, 2.6, 1.6], scale: 1.5, armor: .35, slowRes: .5, death: 'rock', cat: 'armor' },
+  brood: { name: 'Brood mother', tip: 'Bursts into spiders when it falls.', hp: 230, spd: .92, rad: .55, mass: 5, bounty: 24, lives: 2, hitH: .45, top: 1.05, dmg: 14, atkT: 1.0, eye: [3.4, .3, .2], scale: 2.3, split: ['spider', 5], death: 'bug', tint: [.7, .5, .6] },
+  giant: { name: 'Bone Giant', tip: 'Slow and enormous. Hit it with everything.', hp: 1250, spd: .88, rad: .92, mass: 40, bounty: 200, lives: 5, hitH: 2.2, top: 4.0, dmg: 46, atkT: 1.7, eye: [5, .9, .2], scale: 2.7, boss: true, death: 'bones', blade: true, cat: 'armor' },
+  ogre: { name: 'Ogre', tip: 'Smashes footmen aside.', hp: 1400, spd: .8, rad: 1.0, mass: 46, bounty: 200, lives: 5, hitH: 1.9, top: 3.4, dmg: 52, atkT: 1.8, eye: [4.5, 2.2, .3], scale: 2.6, boss: true, death: 'flesh', blade: true, cat: 'armor' },
+  jotun: { name: 'Frost Jotun', tip: 'Its stomp freezes nearby towers.', hp: 1150, spd: .8, rad: 1.0, mass: 46, bounty: 200, lives: 5, hitH: 1.9, top: 3.6, dmg: 52, atkT: 1.8, eye: [.8, 2.4, 4], scale: 2.75, boss: true, stomp: { every: 10, r: 5.2, stun: 1.8 }, death: 'flesh', blade: true, cat: 'armor', tint: [1.0, 1.25, 3.4] },
+  queen: { name: 'Brood Queen', tip: 'Keeps hatching spiders.', hp: 1150, spd: .85, rad: 1.1, mass: 40, bounty: 200, lives: 5, hitH: 1.0, top: 2.0, dmg: 40, atkT: 1.5, eye: [3.8, .3, .9], scale: 4.2, boss: true, summon: { type: 'spider', n: 2, every: 8, max: 99, hp: 1 }, death: 'bug', cat: 'armor', tint: [.85, .55, 1.0] },
+  colossus: { name: 'Magma Colossus', tip: 'Speeds up when it is nearly dead.', hp: 1250, spd: .7, rad: 1.05, mass: 60, bounty: 200, lives: 5, hitH: 2.2, top: 4.3, dmg: 60, atkT: 2.0, eye: [4, 1.6, .3], scale: 3.0, boss: true, armor: .85, slowRes: .3, enrage: [.3, 1.25], death: 'rock', cat: 'armor', tint: [1.5, .5, .26] },
+  king: { name: 'The Buried King', tip: 'Summons mummies to walk with him.', hp: 1250, spd: .86, rad: .92, mass: 40, bounty: 200, lives: 5, hitH: 2.2, top: 4.2, dmg: 46, atkT: 1.7, eye: [.6, 3.0, 2.6], scale: 2.7, boss: true, summon: { type: 'mummy', n: 1, every: 9, max: 99, hp: .7 }, death: 'bones', blade: true, cat: 'armor', tint: [1.2, 1.0, .55] },
 };
 
 // 能力 trait：key 與 MON 欄位同名，MON[type] 有該欄位就掛載，hook 的 p 是該欄位的值。
 // 各 hook 依本表的 key 順序執行，順序沿用重構前 updateUnits/killMonster 的順序；summon 會消耗 rnd，調換會改變行為指紋。
-// init：spawnMonster 建好物件後立即執行。pre：每 step 在所有怪物移動前執行，用於影響其他怪物。
-// tick：地面怪物每 step 執行，回傳 true 代表已移除；c.want/c.gait 是目標速度與跳躍步幅倍率。
-// onDeath：掉落金幣前執行。onGone：removeMonster 之後執行（爆炸在本體移除後才波及周圍）。look：drawMonster 裡、body.fx 之後執行。
 const TRAITS = {
   explode: { tick(m) { if (!m.foe) return; m.hp = 0; killMonster(m, 'blast', 0, 0, null); return true; }, onGone(m, p) { blastAround(m, p); } },
   split: { onDeath(m, p) { if (G.mons.length >= 90) return; const [ty, n] = p; for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) * 2 - 1 : 0; spawnMonster(ty, { s: Math.max(.5, m.s - .15 - .1 * Math.abs(u)), lat: clamp(m.lat + u * .34, -.95, .95), hpMul: m.maxHp / m.def.hp, pop: 1 }).kl = u * 2.2; } } },
   regen: { tick(m, dt, c, p) { if (m.hp < m.maxHp && G.t - m.hitAt > 2.2) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * p * dt); } },
-  ghost: {
-    intang: true, tick(m, dt, c, p) { m.gT = (m.gT + dt) % (p[0] + p[1]); m.eth = m.gT < p[0]; },
-    look(m, t) { const sc = m.scale, a = m.eth ? .5 + .2 * Math.sin(t * 23) : .16; FX.add.push(m.x, m.y + .75 * sc, m.z, 2.3 * sc, 2.6 * sc, 0, 0, .25, .55, 1.2, a, 2, 0, 0, 0); if (m.eth && vrnd() < .3) fxPart(m.x + vrr(-.25, .25), m.y + vrr(.1, 1.3), m.z + vrr(-.25, .25), 0, vrr(.3, .9), 0, vrr(.3, .6), .05, .5, 1.0, 2.0, { drag: .5 }); },
-  },
+  ghost: { intang: true, tick(m, dt, c, p) { m.gT = (m.gT + dt) % (p[0] + p[1]); m.eth = m.gT < p[0]; } },
   aura: {
     pre(d, mons, p) { if (!d.vis || d.dying) return; for (const m of mons) if (m !== d && !m.dead && !m.fly && !m.def.boss && Math.abs(m.s - d.s) < p[0]) m.haste = p[1]; },
-    tick(m, dt, c, p) { const b0 = m.beat; m.beat += dt * 7.5; if (m.vis && Math.floor(m.beat / TAU) !== Math.floor(b0 / TAU)) fxTimed(4, m.x, m.y + .08, m.z, p[0] * 1.5, p[0] * 1.5, 1.4, .5, .2, .22, .5, { ground: true }); },
+    tick(m, dt, c, p) { const b0 = m.beat; m.beat += dt * 7.5; if (m.vis && Math.floor(m.beat / TAU) !== Math.floor(b0 / TAU)) emit('auraBeat', { m, r: p[0] }); },
   },
   summon: {
     init(m, p) { m.sumT = p.every * rr(.45, .7); },
@@ -61,28 +46,23 @@ const TRAITS = {
       if (m.cast > 0) m.cast = Math.max(0, m.cast - dt * 1.1);
       if (!m.vis) return; m.sumT -= dt;
       if (m.sumT <= 0 && m.sumN < p.max && G.mons.length < 78) {
-        const def = m.def; m.sumT = p.every; m.sumN++; m.cast = 1; sfx('ignite', m.x, m.z, .7, .3);
-        for (let i = 0; i < p.n; i++) { const q = spawnMonster(p.type, { s: Math.max(.5, m.s - .6 - .3 * i - (def.boss ? 1.2 : 0)), lat: clamp(m.lat + (i - (p.n - 1) / 2) * .8 + rr(-.1, .1), -.9, .9), hpMul: (m.maxHp / def.hp) * p.hp, pop: 1 }); fxTimed(4, q.x, q.y + .08, q.z, 1.8, 1.8, .4, 1.6, .7, .6, .5, { ground: true }); fxDust(q.x, q.y + .1, q.z, 4, .6, { a: .4, c: [.2, .34, .24] }); }
+        const def = m.def, kids = []; m.sumT = p.every; m.sumN++; m.cast = 1;
+        for (let i = 0; i < p.n; i++) kids.push(spawnMonster(p.type, { s: Math.max(.5, m.s - .6 - .3 * i - (def.boss ? 1.2 : 0)), lat: clamp(m.lat + (i - (p.n - 1) / 2) * .8 + rr(-.1, .1), -.9, .9), hpMul: (m.maxHp / def.hp) * p.hp, pop: 1 }));
+        emit('summon', { m, kids });
       }
     },
-    look(m) { if (m.cast > 0) { const g = m.def.body.cast || [.4, 1.6, .6], sc = m.scale; FX.add.push(m.x, m.y + m.hitH * 1.6, m.z, 3.2 * m.cast * sc, 3.2 * m.cast * sc, 0, 0, g[0], g[1], g[2], .28 * m.cast, 2, 0, 0, 0); } },
   },
   stomp: {
     init(m, p) { m.stT = p.every * .6; },
     tick(m, dt, c, p) {
       if (!m.vis) return; m.stT -= dt; if (m.stT > 0) return;
-      m.stT = p.every; FX.shake = Math.min(1.2, FX.shake + .8); sfx('bossStep', m.x, m.z, 1.2, 1); sfx('roar', m.x, m.z, .6, .4);
-      fxTimed(4, m.x, m.y + .08, m.z, p.r * 2, p.r * 2, .6, 1.2, 2.2, .8, .7, { ground: true }); fxDust(m.x, m.y + .1, m.z, 16, 1.8, { speed: 4, c: [.6, .7, .85] }); lightFlash(m.x, m.y + 1.5, m.z, 0x8fc8ff, 300, .5, 16);
-      for (const tw of G.towers) if (tw.alive && tw.state === 'active' && dist2(tw.x, tw.z, m.x, m.z) < p.r * p.r) { tw.stun = p.stun; fxTimed(5, tw.x, tw.y + 2, tw.z, 3, 3, .6, 1.2, 2.4, .9, .3); }
+      m.stT = p.every; const stunned = [];
+      for (const tw of G.towers) if (tw.alive && tw.state === 'active' && dist2(tw.x, tw.z, m.x, m.z) < p.r * p.r) { tw.stun = p.stun; stunned.push(tw); }
+      emit('stomp', { m, r: p.r, stunned });
     },
   },
   frenzy: { tick(m, dt, c, p) { c.want *= 1 + p * (1 - m.hp / m.maxHp); } },
-  enrage: {
-    tick(m, dt, c, p) {
-      if (m.hp >= m.maxHp * p[0]) return; c.want *= p[1];
-      if (!m.rage) { m.rage = true; sfx('roar', m.x, m.z, 1, .9); fxEmbers(m.x, m.y + 2, m.z, 40, 1.2); FX.shake = Math.min(1.2, FX.shake + .6); }
-    },
-  },
+  enrage: { tick(m, dt, c, p) { if (m.hp >= m.maxHp * p[0]) return; c.want *= p[1]; if (!m.rage) { m.rage = true; emit('enrage', { m }); } } },
   hop: { tick(m, dt, c, p) { if (!m.foe) m.hop = (m.hop + dt * p[0] * (1 - m.slowF * .6)) % 1; c.gait = (m.hop > .22 && m.hop < .62) ? p[1] : .1; } },
 };
 for (const ty in MON) { const d = MON[ty]; d.traits = Object.keys(TRAITS).filter(k => d[k]); d.intang = d.traits.some(k => TRAITS[k].intang); }
@@ -98,23 +78,21 @@ function spawnMonster(type, o = {}) {
   };
   for (const k of def.traits) { const T = TRAITS[k]; if (T.init) T.init(m, def[k]); }
   m.home = m.lane = m.lat;
-  if (def.body.dress) def.body.dress(m);
   if (def.glow) { m.glowL = true; m.lI = def.glow; m.lCol = B.bio.wispHex || 0xb0a0ff; }
   if (m.fly) {
     const c = B.cave; m.x = c.x + rr(-.5, .5); m.z = c.z + rr(-1, 1); m.y = c.y + 2.2; m.s = c.s + rr(0, .6);
     m.alt = rr(def.alt[0], def.alt[1]); m.side = rr(-1.1, 1.1) * (def.glow ? 1.4 : 1); m.vis = true;
   } else { const p = pathAt(B, m.s, _ap); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat; m.y = p.y; }
-  if (m.vis) UI.sawMonster(type);
+  emit('monSpawn', { m });
   G.mons.push(m); return m;
 }
-function torchOn(m, size, embers, glow, lI) { m.torch = true; m.flame = addFlame({ x: 0, y: -50, z: 0, size, embers, glow }); m.lI = lI; }
-function removeMonster(m) { m.dead = true; m.alive = false; if (m.flame) { removeFlame(m.flame); m.flame = null; } if (m.foe) { m.foe = null; } }
+function removeMonster(m) { m.dead = true; m.alive = false; if (m.foe) m.foe = null; emit('monRemove', { m }); }
 
 function slowMonster(m, f, t) { if (m.def.boss) { f *= .4; t *= .6; } if (m.def.slowRes) f *= 1 - m.def.slowRes; m.slowF = Math.max(m.slowF, f); m.slowT = Math.max(m.slowT, t); }
 function hitMonster(m, dmg, kind, dx, dz, tower) {
   if (m.dead || m.hp <= 0) return false;
-  if (m.eth) { if (kind === 'arrow' || kind === 'sword') { if (vrnd() < .5) fxTimed(0, m.x + vrr(-.2, .2), m.y + m.hitH + vrr(-.2, .3), m.z + vrr(-.2, .2), .5, .5, .5, .9, 1.8, .7, .18); return false; } dmg *= .5; }
-  if (kind === 'arrow' && m.def.armor) { dmg *= m.def.armor; if (vrnd() < .6) { fxSparks(m.x, m.y + m.hitH, m.z, 3, 3, 2.4, 2.2, 1.6, { size: .05 }); } }
+  if (m.eth) { if (kind === 'arrow' || kind === 'sword') { emit('monHit', { m, kind, ethMiss: true }); return false; } dmg *= .5; }
+  if (kind === 'arrow' && m.def.armor) { dmg *= m.def.armor; emit('monHit', { m, kind, armorPing: true }); }
   m.hp -= dmg; m.flash = 1; m.flinch = m.def.boss ? Math.max(m.flinch, .25) : 1; m.hitAt = G.t;
   const kb = (kind === 'blast' ? 2.6 : kind === 'sword' ? 1.3 : kind === 'arrow' ? .7 : .2) / Math.sqrt(m.mass);
   if (!m.fly && (dx || dz)) { const p = pathAt(G.B, m.s, _ap); m.ks += (dx * p.tx + dz * p.tz) * kb; m.kl += (-dx * p.tz + dz * p.tx) * kb; }
@@ -122,74 +100,28 @@ function hitMonster(m, dmg, kind, dx, dz, tower) {
   if (m.hp <= 0) { killMonster(m, kind, dx, dz, tower); return true; }
   return false;
 }
-function dropCoins(x, y, z, bounty, n) {
-  G.gold += bounty; const each = bounty / n;
-  for (let i = 0; i < n; i++) {
-    _tm.compose(_tv.set(x + vrr(-.15, .15), y + .3, z + vrr(-.15, .15)), _tq.set(vrr(-1, 1), vrr(-1, 1), vrr(-1, 1), 1).normalize(), _ts.set(1, 1, 1));
-    const d = addDebris(KIT.coin, _tm, null, vrr(-1.6, 1.6), vrr(3.6, 6.2), vrr(-1.6, 1.6), vrr(8, 16), 3, { coin: vrr(.5, .8), bounce: .5 });
-    if (d) d.value = each; else UI.goldShown += each;
-  }
-}
 function blastAround(m, ex) {
-  fxExplosion(m.x, m.y + .3, m.z, .62); sfx('explode', m.x, m.z, .8, vrnd());
+  emit('monBlast', { x: m.x, y: m.y + .3, z: m.z });
   for (const o of G.mons) { if (o === m || o.dead || o.fly || o.hp <= 0) continue; const d = Math.hypot(o.x - m.x, o.z - m.z); if (d < ex.r + o.rad) hitMonster(o, ex.dmg * (1 - .5 * d / (ex.r + o.rad)), 'blast', (o.x - m.x) / (d || 1), (o.z - m.z) / (d || 1), null); }
   for (const f of G.men) { if (f.dead) continue; const d = Math.hypot(f.x - m.x, f.z - m.z); if (d < ex.r) { f.hp -= ex.men * G.dmgMul * .6; f.flash = 1; f.flinch = 1; if (f.hp <= 0) killFootman(f, (f.x - m.x) / (d || 1), (f.z - m.z) / (d || 1)); } }
 }
-// 死亡樣式：MON[type].death 對應的碎裂與特效。ix/iz 是擊退衝量，up 是爆炸造成的上拋倍率。
-const DEATHS = {
-  bones(m, kind, ix, iz, up) { shatter(e => rigMonster(e), m, [ix, 1.2 * up, iz], { spread: kind === 'blast' ? 2.6 : 1.5, up }); sfx('boneRattle', m.x, m.z, .8, vrnd()); fxDust(m.x, m.y + .1, m.z, 3, .6, { a: .35 }); },
-  fur(m, kind, ix, iz, up) { shatter(e => rigMonster(e), m, [ix, 2.2 * up, iz], { spread: 1.2, life: .6 }); sfx('ratSqueal', m.x, m.z, .55, vrnd()); fxDust(m.x, m.y + .1, m.z, 2, .4, { a: .3 }); },
-  bat(m, kind, ix, iz) { shatter(e => rigMonster(e), m, [ix + m.vx * .5, .5, iz + m.vz * .5], { spread: 1.0, life: .7 }); sfx('batScreech', m.x, m.z, .6, vrnd()); },
-  flesh(m, kind, ix, iz, up) { const sc = m.scale; shatter(e => rigMonster(e), m, [ix, 1.6 * up, iz], { spread: 1.5, life: .7, up }); sfx('squelch', m.x, m.z, .7, .5); fxDust(m.x, m.y + .1, m.z, 3 + Math.round(sc * 2), .5 * sc + .3, { a: .35 }); FX.decals.add(G.B.heightAt, m.x, m.z, .5 * sc + .3, .03, .012, .012, .6, 16); },
-  bug(m, kind, ix, iz, up) { const sc = m.scale; shatter(e => rigMonster(e), m, [ix, 1.8 * up, iz], { spread: 1.6, life: .55 }); sfx('squelch', m.x, m.z, .5, .9); FX.decals.add(G.B.heightAt, m.x, m.z, .35 * sc + .15, .02, .03, .012, .6, 14); for (let i = 0; i < 3; i++) fxSmoke(m.x, m.y + .15, m.z, vrr(-1, 1), vrr(.4, 1), vrr(-1, 1), vrr(.3, .6), .25 * sc, .4, .14, .22, .1, .45, { drag: 3 }); },
-  rock(m, kind, ix, iz, up) {
-    const sc = m.scale; shatter(e => rigMonster(e), m, [ix + m.vx * .4, 1.4 * up, iz + m.vz * .4], { spread: 1.8, life: .9 }); sfx('hammer', m.x, m.z, 1, vrnd()); fxDust(m.x, m.y + .2, m.z, 6 + Math.round(sc * 3), .7 * sc, { speed: 2.4 });
-    for (let i = 0; i < 5; i++) { _tm.compose(_tv.set(m.x + vrr(-.3, .3) * sc, m.y + vrr(.2, 1) * sc, m.z + vrr(-.3, .3) * sc), _tq.identity(), _ts.setScalar(vrr(.6, 1.2))); addDebris(KIT.rubble, _tm, m.tint, vrr(-2.5, 2.5) + ix, vrr(2, 4.5), vrr(-2.5, 2.5) + iz, vrr(3, 9), vrr(2.5, 4)); }
-  },
-  ghost(m, kind, ix, iz) { shatter(e => rigMonster(e), m, [ix * .4, 2.2, iz * .4], { spread: .8, life: .45 }); sfx('batScreech', m.x, m.z, .45, .1); fxTimed(5, m.x, m.y + .8, m.z, 2.4, 2.4, .5, 1.1, 2.2, .9, .3); for (let i = 0; i < 6; i++) fxSmoke(m.x + vrr(-.2, .2), m.y + vrr(.2, 1.2), m.z + vrr(-.2, .2), vrr(-.5, .5), vrr(.6, 1.6), vrr(-.5, .5), vrr(.6, 1.1), .4, .7, .3, .42, .6, .4, { drag: 1.5, rise: .3 }); },
-  wisp(m) { const c = m.tint || [1, 1, 1]; fxTimed(5, m.x, m.y, m.z, 1.5, 1.5, c[0] * 2, c[1] * 2, c[2] * 2, .9, .22); fxSparks(m.x, m.y, m.z, 7, 3.2, c[0] * 2.4, c[1] * 2.4, c[2] * 2.4, { size: .05, grav: 2 }); sfx('ignite', m.x, m.z, .35, vrnd()); },
-  goo(m, kind, ix, iz) {
-    const sc = m.scale, big = m.def.scale >= 1, n = big ? 14 : 7;
-    for (let i = 0; i < n; i++) { _tm.compose(_tv.set(m.x + vrr(-.2, .2) * sc, m.y + vrr(.1, .5) * sc, m.z + vrr(-.2, .2) * sc), _tq.identity(), _ts.setScalar(vrr(.8, 1.8) * sc)); addDebris(KIT.goo, _tm, null, vrr(-3, 3) + ix, vrr(2, 5.5), vrr(-3, 3) + iz, 0, 2, { goo: 1 }); }
-    FX.decals.add(G.B.heightAt, m.x, m.z, .95 * sc + .2, .012, .034, .014, .75, 22);
-    fxTimed(4, m.x, m.y + .08, m.z, 2.6 * sc, 2.6 * sc, .25, .8, .2, .6, .3, { ground: true });
-    for (let i = 0; i < 5; i++) fxSmoke(m.x, m.y + .3, m.z, vrr(-1, 1), vrr(.5, 1.5), vrr(-1, 1), vrr(.4, .8), .35 * sc, .5, .12, .3, .12, .5, { drag: 3 });
-    sfx('squelch', m.x, m.z, .8, big ? .8 : .2);
-  },
-};
 function killMonster(m, kind, dx, dz, tower) {
   const def = m.def; if (tower) tower.kills++;
-  if (def.boss) { m.dying = 1.9; m.hp = 0; m.foe = null; G.slowmo = 1.4; sfx('roar', m.x, m.z, 1, 1); return; }
+  if (def.boss) { m.dying = 1.9; m.hp = 0; m.foe = null; G.slowmo = 1.4; emit('bossDying', { m }); return; }
   G.slain++; G.waveKills++;
-  (DEATHS[def.death] || DEATHS.goo)(m, kind, (dx || 0) * 2.2, (dz || 0) * 2.2, kind === 'blast' ? 1.7 : 1);
+  const bounty = Math.round(def.bounty * G.bountyMul), coins = clamp(Math.round(def.bounty / 3), 1, 6);
+  G.gold += bounty;
+  emit('monKill', { m, kind, dx: dx || 0, dz: dz || 0, bounty, coins });
   for (const k of def.traits) { const T = TRAITS[k]; if (T.onDeath) T.onDeath(m, def[k]); }
-  if (m.torch && m.flame) fxEmbers(m.flame.x, m.flame.y, m.flame.z, 8, .15);
-  dropCoins(m.x, m.y + m.hitH * .6, m.z, Math.round(def.bounty * G.bountyMul), clamp(Math.round(def.bounty / 3), 1, 6));
   removeMonster(m);
   for (const k of def.traits) { const T = TRAITS[k]; if (T.onGone) T.onGone(m, def[k]); }
 }
 function finishBoss(m) {
   G.slain++; G.waveKills++;
-  shatter(e => rigMonster(e), m, [0, 2.5, 0], { spread: 3.4, up: 1.5, life: 1.5, hold: .25 });
-  fxDust(m.x, m.y + .2, m.z, 26, 2.4, { speed: 4.5, life: 1.6 }); fxExplosion(m.x, m.y + 1, m.z, .9); FX.shake = 1.2;
-  FX.decals.add(G.B.heightAt, m.x, m.z, 2.6, .02, .017, .015, .8, 60);
-  sfx('bossDie', m.x, m.z, 1.2, 1);
-  dropCoins(m.x, m.y + 1.4, m.z, Math.round(m.def.bounty * G.bountyMul), 26);
+  const bounty = Math.round(m.def.bounty * G.bountyMul);
+  G.gold += bounty;
+  emit('bossDie', { m, bounty, coins: 26 });
   G.bossDown = true; removeMonster(m);
-}
-
-function rigMonster(m) { return m.def.body.rig(m); }
-function drawMonster(m, t) {
-  const b = m.def.body, M = b.rig(m), ey = b.eyeAt, c = m.def.eye, sc = m.scale, tw = .8 + .2 * Math.sin(t * 9 + m.lseed * 7);
-  if (ey) {
-    for (const sg of [-1, 1]) { _tv.set(sg * ey[0], ey[1], ey[2]).applyMatrix4(M); FX.add.push(_tv.x, _tv.y, _tv.z, ey[3] * sc * 1.5, ey[3] * sc * 1.5, 0, 0, c[0], c[1], c[2], tw, 0, 0, 0, 0); }
-    _tv.set(0, ey[1], ey[2]).applyMatrix4(M); FX.add.push(_tv.x, _tv.y, _tv.z, ey[3] * sc * 9, ey[3] * sc * 9, 0, 0, c[0] * .3, c[1] * .3, c[2] * .3, .5 * tw, 2, 0, 0, 0);
-  }
-  if (b.fx) b.fx(m, t, tw);
-  for (const k of m.def.traits) { const T = TRAITS[k]; if (T.look) T.look(m, t, tw); }
-  if (m.torch && m.flame) { const p = RIGOUT.torch; m.flame.x = p.x; m.flame.y = p.y; m.flame.z = p.z; m.lx = p.x; m.ly = p.y + .2; m.lz = p.z; }
-  if (m.slowT > 0 && vrnd() < .2) { const a = vrnd() * TAU; fxBolt([m.x, m.y + m.hitH, m.z], [m.x + Math.cos(a) * m.rad * 1.4, m.y + m.hitH + vrr(-.3, .4), m.z + Math.sin(a) * m.rad * 1.4], .08, [.4, .65, 1.3], .028); }
-  if (m.vis || m.fly) G.hbars.push({ x: m.x, y: m.y + m.def.top * sc / m.def.scale + .22, z: m.z, f: sat(m.hp / m.maxHp), boss: !!m.def.boss, man: false, name: m.def.boss ? m.def.name : null });
 }
 
 function spawnFootman(tower) {
@@ -200,14 +132,12 @@ function spawnFootman(tower) {
     rad: .26, mass: 7, s: tower.pad.s, lat: 0, onRoad: false, state: 'march', target: null, cd: rr(.2, .6), torch: slot === 0, gone: false, dead: false, vf: 0, scale: .9 + lvl * .05,
     struck: false, alive: true, lI: slot === 0 ? 32 : 0, lx: 0, ly: 0, lz: 0, lseed: vrnd() * 9, flame: null, leave: false, lvlUp: false, weapon: null, shield: null, age: 0, foes: 0,
   };
-  if (f.torch) f.flame = addFlame({ x: door.x, y: -50, z: door.z, size: .34, embers: .45, glow: .8 });
+  emit('manSpawn', { f, door });
   tower.men.push(f); G.men.push(f); return f;
 }
 function killFootman(f, dx, dz) {
-  f.dead = true; f.alive = false; f.gone = true; if (f.flame) { fxEmbers(f.flame.x, f.flame.y, f.flame.z, 6, .1); removeFlame(f.flame); f.flame = null; }
-  f.weapon = KIT.item.blade; if (!f.torch) f.shield = KIT.item.shieldH;
-  shatter(e => rigHuman(KIT.foot, SPEC.foot, e), f, [(dx || 0) * 1.6, .8, (dz || 0) * 1.6], { spread: .9, life: .8 });
-  fxDust(f.x, f.y + .1, f.z, 3, .5, { a: .35 }); sfx('footmanDie', f.x, f.z, .8);
+  f.dead = true; f.alive = false; f.gone = true;
+  emit('manDie', { f, dx: dx || 0, dz: dz || 0 });
 }
 function slotPos(f, out) {
   const B = G.B, n = f.tower.def.n[f.tower.lvl], lat = (n === 2 ? [-.48, .48] : [-.66, 0, .66])[f.slot % n] || 0;
@@ -220,7 +150,7 @@ function footmanThink(f, dt) {
   if (!tw.alive) f.leave = true;
   let gx, gz, face = null, speed = 2.1, fighting = false;
   const rally = slotPos(f, _fp), rs = tw.pad.s;
-  if (f.leave) { f.gone = true; f.alive = false; if (f.flame) { removeFlame(f.flame); f.flame = null; } fxDust(f.x, f.y + .3, f.z, 4, .6); return; }
+  if (f.leave) { f.gone = true; f.alive = false; emit('manLeave', { f }); return; }
   let m = f.target;
   if (m && (m.dead || m.hp <= 0 || Math.abs(m.s - rs) > 3.0 || m.dying)) { if (m.foe === f) m.foe = null; m.men = Math.max(0, m.men - 1); m = f.target = null; }
   if (!m && f.state !== 'march') {
@@ -250,28 +180,18 @@ function footmanThink(f, dt) {
   f.y = f.onRoad ? B.py[q.i] + .03 : B.heightAt(f.x, f.z);
 }
 function strike(a, b, dmg, byMan) {
-  const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, big = !!(a.def && a.def.boss);
-  const my = a.y + (byMan ? .85 : (a.hitH || .7) * (big ? .6 : 1)) + .1;
-  const rx = Math.cos(CAM.yaw), rz = -Math.sin(CAM.yaw), se = Math.sin(CAM.elev), ux = -se * Math.sin(CAM.yaw), uz = -se * Math.cos(CAM.yaw);
-  const rot = Math.atan2(dx * ux + dz * uz, dx * rx + dz * rz);
-  const blade = byMan || (a.def && a.def.blade) || big;
-  if (blade) fxTimed(7, mx, my, mz, big ? 4.2 : 1.55, big ? 4.2 : 1.55, byMan ? 2.2 : 2.0, byMan ? 2.2 : 1.7, byMan ? 2.4 : 1.3, .9, .2, { rot });
-  if (byMan) { const metal = !!b.def.armor || (b.def.death === 'bones' && vrnd() < .4); fxSparks(b.x - dx / l * b.rad, my, b.z - dz / l * b.rad, metal ? 7 : 3, 3.6, 3, 2.3, 1.2, { size: .055, grav: 7 }); sfx(metal ? 'clash' : 'slash', mx, mz, .7, vrnd()); hitMonster(b, dmg, 'sword', dx / l, dz / l, a.tower); a.tower.recent += dmg * .5; }
-  else {
-    if (big) { fxDust(b.x, b.y + .1, b.z, 10, 1.4, { speed: 3 }); FX.shake = Math.min(1.2, FX.shake + .5); sfx('bossStep', b.x, b.z, 1, 1); fxTimed(4, b.x, b.y + .08, b.z, 4.5, 4.5, 1.2, .9, .6, .5, .35, { ground: true }); }
+  const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, big = !!(a.def && a.def.boss);
+  if (byMan) {
+    emit('strike', { a, b, byMan: true, big: false, dx, dz, l });
+    hitMonster(b, dmg, 'sword', dx / l, dz / l, a.tower); a.tower.recent += dmg * .5;
+  } else {
     const hitList = big ? G.men.filter(f => !f.dead && Math.hypot(f.x - b.x, f.z - b.z) < 1.5) : [b];
+    emit('strike', { a, b, byMan: false, big, dx, dz, l, hits: hitList });
     for (const f of hitList) {
       f.hp -= dmg; f.flash = 1; f.flinch = 1;
-      if (!f.torch && vrnd() < .65) { fxSparks(f.x - dx / l * .2, my, f.z - dz / l * .2, 5, 3.2, 3, 2.3, 1.3, { size: .055, grav: 7 }); if (f === b) sfx('clash', mx, mz, .6, vrnd()); } else if (f === b) sfx('slash', mx, mz, .55, vrnd());
       if (f.hp <= 0) killFootman(f, dx / l, dz / l);
     }
   }
-}
-function drawFootman(f) {
-  f.weapon = KIT.item.blade; f.shield = f.torch ? null : KIT.item.shieldH; f.wScale = 1;
-  rigHuman(KIT.foot, SPEC.foot, f);
-  if (f.torch && f.flame) { const p = RIGOUT.torch; f.flame.x = p.x; f.flame.y = p.y; f.flame.z = p.z; f.lx = p.x; f.ly = p.y + .2; f.lz = p.z; }
-  if (f.hp < f.maxHp) G.hbars.push({ x: f.x, y: f.y + 1.55 * f.scale, z: f.z, f: sat(f.hp / f.maxHp), boss: false, man: true });
 }
 
 const _units = [], _trc = { want: 0, gait: 1 };
@@ -291,7 +211,6 @@ function updateUnits(dt) {
     const def = m.def, maxLat = Math.max(0, maxLatBase - m.rad * .7);
     if (m.dying > 0) {
       m.dying -= dt; m.flinch = .5 + .5 * Math.sin(m.dying * 22); m.mv = 0; m.atk = -1; m.y -= dt * .12;
-      if (vrnd() < dt * 14) fxDust(m.x + vrr(-.8, .8), m.y + vrr(.4, 2.6), m.z + vrr(-.8, .8), 1, .7, { a: .4 });
       if (m.dying <= 0) finishBoss(m); continue;
     }
     if (m.foe && (m.foe.dead || m.foe.gone)) m.foe = null;
@@ -331,8 +250,8 @@ function updateUnits(dt) {
       m.atk += dt / def.atkT * 1.7;
       if (m.atk >= .5 && !m.struck) { m.struck = true; const f = m.foe; if (f && !f.dead && Math.hypot(f.x - m.x, f.z - m.z) < m.rad + f.rad + (def.boss ? 1.4 : .8)) strike(m, f, def.dmg * G.dmgMul, false); }
       if (m.atk >= 1) { m.atk = -1; m.cd = def.atkT * rr(.35, .5); }
-    } else if (m.foe && m.cd <= 0) { m.atk = 0; m.struck = false; if (def.boss) sfx('roar', m.x, m.z, .5, .7); }
-    if (def.boss && v > .05) { const st = Math.floor(m.ph / PI); if (st !== m.step) { m.step = st; const p = pathAt(B, m.s, _ap), sd = (st & 1) ? 1 : -1; const fxp = m.x - p.tz * sd * .5, fzp = m.z + p.tx * sd * .5; fxDust(fxp, m.y + .05, fzp, 7, 1.0, { speed: 2.2 }); FX.shake = Math.min(1.1, FX.shake + .4); sfx('bossStep', m.x, m.z, 1, .6); FX.decals.add(B.heightAt, fxp, fzp, .55, .02, .017, .015, .5, 9); } }
+    } else if (m.foe && m.cd <= 0) { m.atk = 0; m.struck = false; if (def.boss) emit('bossAttack', { m }); }
+    if (def.boss && v > .05) { const st = Math.floor(m.ph / PI); if (st !== m.step) { m.step = st; const p = pathAt(B, m.s, _ap), sd = (st & 1) ? 1 : -1; emit('bossStep', { m, x: m.x - p.tz * sd * .5, y: m.y + .05, z: m.z + p.tx * sd * .5 }); } }
     if (m.s >= L - .35) { leak(m); continue; }
   }
   for (const u of U) if (u.isMan) u.foes = 0;
@@ -354,7 +273,7 @@ function updateUnits(dt) {
     const p = pathAt(B, m.s, _ap); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat;
     let yaw = Math.atan2(p.tx, p.tz); if (m.foe) yaw = Math.atan2(m.foe.x - m.x, m.foe.z - m.z);
     m.yaw = angDamp(m.yaw, yaw, m.def.boss ? 4 : 9, dt);
-    m.prog = m.s / L; if (!m.vis && m.s > B.cave.s + 1.7) { m.vis = true; UI.sawMonster(m.type); }
+    m.prog = m.s / L; if (!m.vis && m.s > B.cave.s + 1.7) { m.vis = true; emit('monSeen', { type: m.type }); }
     if (m.pop > 0) m.pop = Math.max(0, m.pop - dt * 3);
   }
 }
@@ -376,12 +295,8 @@ function updateBat(m, dt) {
   if (e >= 1 && (dist2(b.x, b.z, m.x, m.z) < .8 || (m.endT = (m.endT || 0) + dt) > 3)) leak(m);
 }
 function leak(m) {
-  const B = G.B, n = m.def.lives;
+  const n = m.def.lives;
   G.lives = Math.max(0, G.lives - n); G.leaks++; G.waveLeaks++; G.leakTypes[m.type] = (G.leakTypes[m.type] || 0) + n;
-  LT.beaconGutter = 1; UI.hurt = 1;
-  if (m.fly) { fxSparks(m.x, m.y, m.z, 14, 5, 3, 1.4, .4); fxSmoke(m.x, m.y, m.z, 0, 1, 0, 1.2, .5, .8, .2, .2, .2, .6); }
-  else { for (let i = 0; i < 6; i++) fxSmoke(m.x + vrr(-.3, .3), m.y + vrr(.2, 1), m.z + vrr(-.3, .3), vrr(-.4, .4), vrr(.2, .8), vrr(-.4, .4), vrr(.6, 1.2), .5, .7, .05, .05, .07, .7, { drag: 2 }); }
-  fxEmbers(B.beacon.x, B.beacon.y, B.beacon.z, 26, .5);
-  sfx('leak', B.gate.x, B.gate.z, 1);
+  emit('monLeak', { m });
   removeMonster(m);
 }

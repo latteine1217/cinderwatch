@@ -110,7 +110,7 @@ function step(rdt) {
   updateDebris(dt, FX.groundAt, d => { UI.coinFrom(d.p.x, d.p.y, d.p.z, d.value || 0); fxTimed(5, d.p.x, d.p.y, d.p.z, .5, .5, 2.4, 1.8, .6, .8, .12); });
   updatePhase(dt);
   drainEvents();
-  if (live) { presentTowers(dt); presentProjectiles(dt); }
+  if (live) { presentTowers(dt); presentProjectiles(dt); presentMonsters(dt); }
   updateCamera(dt);
   updateLights(dt, G.t, CAM.x, CAM.z);
   _torch.length = 0;
