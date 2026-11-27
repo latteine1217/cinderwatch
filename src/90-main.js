@@ -71,19 +71,15 @@ function sfx(name, x, z, gain = 1, p = 0) {
 
 const _mm = new THREE.Matrix4(), _mq = new THREE.Quaternion(), _mv = new THREE.Vector3(), _ms = new THREE.Vector3(1, 1, 1), _torch = [];
 function step(rdt) {
-  G.slowmo = Math.max(0, G.slowmo - rdt);
-  const dt = rdt * (G.slowmo > 0 ? lerp(1, .32, sat(G.slowmo / .35)) : 1);
-  G.t += dt; SH.uTime.value = G.t;
+  const dt = simStep(rdt);
+  SH.uTime.value = G.t;
   const B = G.B;
   beginParts(); G.hbars.length = 0;
   updateFX(dt, G.t);
+  drainEvents();
   const live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
   if (live) {
-    updateWaves(dt); aiThink(dt);
-    for (const t of G.towers) if (t.alive) t.update(dt);
-    updateUnits(dt);
-    for (let i = G.mons.length - 1; i >= 0; i--) if (G.mons[i].dead) swapRemove(G.mons, i);
-    updateProjectiles(dt);
+    presentTowers(dt); presentProjectiles(dt); presentMonsters(dt);
     for (const m of G.mons) drawMonster(m, G.t);
     for (const f of G.men) if (!f.dead) drawFootman(f);
     if (G.phase === 'play') {
@@ -108,9 +104,7 @@ function step(rdt) {
     if (vrnd() < dt * 16) { const tau = vrr(.05, .5), o = f.ext + f.v0 * tau, sd = vrr(-.9, .9) * f.w; fxPart(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.8, 1.6) + vrr(-.3, .3), vrr(-1, .6) - 9 * tau, f.oz * vrr(.8, 1.6) + vrr(-.3, .3), vrr(.5, .9), vrr(.04, .065), .3, .42, .62, { grav: 9, drag: .2 }); }
   }
   updateDebris(dt, FX.groundAt, d => { UI.coinFrom(d.p.x, d.p.y, d.p.z, d.value || 0); fxTimed(5, d.p.x, d.p.y, d.p.z, .5, .5, 2.4, 1.8, .6, .8, .12); });
-  updatePhase(dt);
-  drainEvents();
-  if (live) { presentTowers(dt); presentProjectiles(dt); presentMonsters(dt); }
+  presentPhase(dt);
   updateCamera(dt);
   updateLights(dt, G.t, CAM.x, CAM.z);
   _torch.length = 0;
@@ -163,7 +157,7 @@ function boot() {
   { const bi = HASH.biome === undefined ? -1 : BIOMES.findIndex(b => b.key === HASH.biome || b.name.toLowerCase() === String(HASH.biome).toLowerCase()); BIOME.start = (bi >= 0 ? bi : HASH.biome !== undefined && isFinite(+HASH.biome) ? +HASH.biome : HASH.seed ? 0 : Math.floor(Math.random() * BIOMES.length)) - G.boardIndex; }
   const B = G.B = buildBoard(G.boardSeed++, G.boardIndex++);
   R.scene.add(B.group); activateBoard(B, true);
-  beginBattle(true);
+  beginBattle(true); drainEvents();
   window.addEventListener('resize', resizeRenderer);
   window.addEventListener('orientationchange', () => setTimeout(resizeRenderer, 120));
   if (window.visualViewport) window.visualViewport.addEventListener('resize', resizeRenderer);
