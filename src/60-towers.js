@@ -3,11 +3,10 @@ const G = {
   B: null, t: 0, gold: 0, lives: 20, maxLives: 20, wave: 0, slain: 0, level: 0, run: 1,
   towers: [], mons: [], men: [], arrows: [], shells: [], stuck: [], hbars: [], phase: 'play',
 };
-const TOWER = {
-};
-const TOWER_KINDS = ['archer', 'bombard', 'spire', 'guard'];
+// 塔種由 63-66 的 module 以 defTower 註冊；檔名數字決定 TOWER_KINDS 順序（選單與 AI 都依此順序）
+const TOWER = {}, TOWER_KINDS = [];
 function rangeInfo(d, l, nx) { return nx ? 'Next: range ' + d.range[l].toFixed(1) + ' · damage ' + d.dmg[l] : 'Range ' + d.range[l].toFixed(1) + ' · Damage ' + d.dmg[l]; }
-function defTower(kind, M) { if (!TOWER_KINDS.includes(kind)) TOWER_KINDS.push(kind); TOWER[kind] = M; return M; }
+function defTower(kind, M) { if (TOWER[kind]) throw new Error('duplicate tower kind ' + kind); TOWER[kind] = M; TOWER_KINDS.push(kind); return M; }
 
 function blueprint(kind, lvl) {
   const pieces = [], mounts = {};
@@ -22,8 +21,7 @@ function blueprint(kind, lvl) {
     S.cyl(bs * .3, bs * .22, x, y + bs * .56, z, iron, { n: 8, l: L_METAL, rt: 1.5, rough: .6 });
     S.cyl(bs * .4, .04, x, y + bs * .68, z, COL.ember, { n: 8, emis: .55, jit: 0 });
   };
-  const P = { piece, brazier, corners, mounts, w, wd, wl, st, sdk, sl, iron, rng };
-  if (TOWER[kind].model) TOWER[kind].model(P, lvl);
+  TOWER[kind].model({ piece, brazier, corners, mounts, w, wd, wl, st, sdk, sl, iron, rng }, lvl);
   pieces.sort((a, b) => a.order - b.order);
   return { pieces, mounts };
 }
@@ -135,7 +133,7 @@ class Tower {
     this.em.on = damp(this.em.on, TOWER_STUN ? .12 : 1, TOWER_STUN ? 8 : 3, dt);
     if (this.flame) this.flame.on = this.em.on; if (this.flame2) this.flame2.on = this.em.on;
     this.cool -= dt;
-    if (d.update) d.update(this, dt, d, lvl);
+    d.update(this, dt, d, lvl);
     TOWER_STUN = false;
   }
   dispose() { this.alive = false; this.em.alive = false; LT.emitters[this.idx] = null; this.clearModel(false); R.scene.remove(this.group); this.pad.tower = null; }
