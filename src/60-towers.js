@@ -4,7 +4,7 @@ const EV = [];
 function emit(type, d) { EV.push(d ? Object.assign({ type }, d) : { type }); }
 const G = {
   B: null, t: 0, gold: 0, lives: 20, maxLives: 20, wave: 0, slain: 0, level: 0, run: 1,
-  towers: [], mons: [], men: [], arrows: [], shells: [], stuck: [], hbars: [], phase: 'play',
+  towers: [], mons: [], men: [], arrows: [], shells: [], hbars: [], phase: 'play',
 };
 // 塔種由 63-66 的 module 以 defTower 註冊；檔名數字決定 TOWER_KINDS 順序（選單與 AI 都依此順序）
 const TOWER = {}, TOWER_KINDS = [];
@@ -46,7 +46,7 @@ function aimPoint(m, dt, out) {
   pathAt(B, s2, out); out.x += -out.tz * m.lat; out.z += out.tx * m.lat; out.y += m.hitH; return out;
 }
 
-const _tv = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tm = new THREE.Matrix4(), _tz = new THREE.Vector3(0, 0, 1), _ts = new THREE.Vector3(1, 1, 1), _ap = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
+const _ap = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
 
 class Tower {
   constructor(pad, kind, idx) {
