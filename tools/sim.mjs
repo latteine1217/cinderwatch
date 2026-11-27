@@ -37,6 +37,7 @@ function fxPart(){} function fxSmoke(){} function fxSparks(){} function fxEmbers
 function addFlame(o){ return Object.assign({ x: 0, y: 0, z: 0, on: 1 }, o); }
 function removeFlame(){} function lightFlash(){} function addDebris(){ return {}; } function clearDebris(){} function clearFX(){}
 function sfx(){} function shatter(){} function setWeather(){}
+function presentCrumbleTower(){} function disposeTowerVis(){} function dimTowers(){} function clearStuck(){}
 function rigHuman(){ return new THREE.Matrix4(); }
 function rigRat(){ return new THREE.Matrix4(); }
 function rigSlime(){ return new THREE.Matrix4(); }
