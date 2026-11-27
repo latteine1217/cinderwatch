@@ -319,6 +319,8 @@ function buildBoard(seed, index) {
     dRoadAt: (x, z) => dfAt(dRoad, x, z), dStrAt: (x, z) => dfAt(dStr, x, z), cross: lay.cross, ci0, wlc, swl, SP, fallAt, mirrored: (index % 2) === 1,
     put(T, x, z, o = {}) { const y = o.y === undefined ? heightAt(x, z) + (o.dy || 0) : o.y; chunkAt(x, z).soup.merge(T, { p: [x, y, z], ry: o.ry || 0, r: o.r, s: o.s, tint: o.tint, ao: o.ao === undefined ? [0, .55, .6] : o.ao }); },
   };
+  B.mreg = [['a', 'pads'], ['a', 'fires'], ['a', 'glows'], ['a', 'ponds'], ['a', 'env'], ['o', 'beacon'], ['o', 'gate'], ['o', 'cave'], ['o', 'bridge'], ['o', 'cross'], ['o', 'fallAt', ['ox', 'oz']],
+    ['p', 'px', 'pz'], ['p', 'tx', 'tz'], ['t', 'SP'], ['f', 'heightAt'], ['f', 'dRoadAt'], ['f', 'dStrAt'], ['f', 'topAt']];
   buildBridge(B); buildPads(B); buildKeep(B); buildCave(B); scatterProps(B);
   finalizeBoard(B);
   return B;
@@ -342,14 +344,13 @@ function pathNear(B, x, z, s0, win = 14) {
 
 function finalizeBoard(B) {
   const mir = B.mirrored;
-  const sw = o => { const t = o.x; o.x = o.z; o.z = t; };
   B.pieces = [];
   B.group = new THREE.Group();
   { const TN = 72, raw = new Float32Array(TN * TN).fill(-99), top = new Float32Array(TN * TN);
     const mark = S => { const P = S.P; for (let i = 0; i < P.length; i += 3) { const ix = Math.floor((P[i] + BH) * 2), iz = Math.floor((P[i + 2] + BH) * 2); if (ix < 0 || iz < 0 || ix >= TN || iz >= TN) continue; const o = iz * TN + ix; if (P[i + 1] > raw[o]) raw[o] = P[i + 1]; } };
     for (const ch of B.chunks) mark(ch.soup); for (const st of B.structs) mark(st.soup);
     for (let z = 0; z < TN; z++) for (let x = 0; x < TN; x++) { let m = -99; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, zz = z + dz; if (xx >= 0 && zz >= 0 && xx < TN && zz < TN && raw[zz * TN + xx] > m) m = raw[zz * TN + xx]; } top[z * TN + x] = m; }
-    B.topAt = (x, z) => { if (mir) { const t = x; x = z; z = t; } return top[clamp(Math.floor((z + BH) * 2), 0, TN - 1) * TN + clamp(Math.floor((x + BH) * 2), 0, TN - 1)]; }; }
+    B.topAt = (x, z) => top[clamp(Math.floor((z + BH) * 2), 0, TN - 1) * TN + clamp(Math.floor((x + BH) * 2), 0, TN - 1)]; }
   const mkPiece = (soup, cx, cy, cz, kind, water, extras) => {
     if (mir) { soup.mirrorXZ(); if (water) water.mirrorXZ(); const t = cx; cx = cz; cz = t; }
     const P = soup.P; for (let i = 0; i < P.length; i += 3) { P[i] -= cx; P[i + 1] -= cy; P[i + 2] -= cz; }
@@ -380,16 +381,7 @@ function finalizeBoard(B) {
     B.caster = new THREE.Mesh(g, MAT.caster); B.caster.castShadow = true; B.caster.frustumCulled = false; B.group.add(B.caster); }
   for (const ch of B.chunks) mkPiece(ch.soup, ch.cx, 0, ch.cz, 'chunk', ch.water, ch.extras);
   for (const st of B.structs) mkPiece(st.soup, st.cx, st.cy, st.cz, st.kind, null, st.extras);
-  if (mir) {
-    const sa = (a, b) => { for (let i = 0; i < a.length; i++) { const t = a[i]; a[i] = b[i]; b[i] = t; } };
-    sa(B.px, B.pz); sa(B.tx, B.tz);
-    for (const p of B.pads) sw(p); for (const f of B.fires) sw(f); for (const g of B.glows) sw(g); for (const q of B.ponds) sw(q); for (const e of B.env) sw(e);
-    sw(B.beacon); sw(B.gate); sw(B.cave); if (B.fallAt) { sw(B.fallAt); const t = B.fallAt.ox; B.fallAt.ox = B.fallAt.oz; B.fallAt.oz = t; }
-    const h0 = B.heightAt; B.heightAt = (x, z) => h0(z, x);
-    const d0 = B.dRoadAt; B.dRoadAt = (x, z) => d0(z, x);
-    for (const sp of B.SP) { const t = sp[0]; sp[0] = sp[1]; sp[1] = t; }
-    B.cross = Object.assign({}, B.cross, { x: B.cross.z, z: B.cross.x });
-  }
+  mirrorBoard(B);
   if (B.fallAt) {
     const f = B.fallAt, ex = -f.oz, ez = f.ox, w = f.w * 1.05, pc = B.pieces.reduce((a, b) => b.kind === 'chunk' && dist2(b.cx, b.cz, f.x, f.z) < dist2(a.cx, a.cz, f.x, f.z) ? b : a, B.pieces[0]);
     const NR = 14, pos = [], uv = [], idx = [];
@@ -407,6 +399,23 @@ function finalizeBoard(B) {
   B.soupsDone = true; setBoardCasting(B, false);
   B.chunks.forEach(c => { c.soup = c.water = null; }); B.structs.forEach(s => { s.soup = null; });
 }
+
+// Board data is built in canonical coords; every field holding x/z must be listed in B.mreg so odd boards swap it here. The scan fails fast on unlisted {x,z} fields.
+function mirrorBoard(B) {
+  const reg = new Set(B.mreg.filter(e => e[0] === 'a' || e[0] === 'o').map(e => e[1]));
+  for (const k in B) { const v = B[k], o = Array.isArray(v) ? v[0] : v; if (o && typeof o === 'object' && typeof o.x === 'number' && typeof o.z === 'number' && !reg.has(k)) throw new Error('mirrorBoard: B.' + k + ' has x/z but is not in B.mreg'); }
+  if (!B.mirrored) return;
+  const sw = (o, a, b) => { const t = o[a]; o[a] = o[b]; o[b] = t; };
+  for (const [k, f, g] of B.mreg) {
+    const v = B[f]; if (!v) continue;
+    if (k === 'a') for (const o of v) sw(o, 'x', 'z');
+    else if (k === 'o') { sw(v, 'x', 'z'); if (g) sw(v, g[0], g[1]); }
+    else if (k === 'p') { const w = B[g]; for (let i = 0; i < v.length; i++) { const t = v[i]; v[i] = w[i]; w[i] = t; } }
+    else if (k === 't') for (const o of v) sw(o, 0, 1);
+    else if (k === 'f') B[f] = (x, z) => v(z, x);
+  }
+}
+function mirXYZ(B, p) { return B.mirrored ? [p[2], p[1], p[0]] : p; }
 
 function setBoardCasting(B, moving) { B.caster.visible = !moving; for (const p of B.pieces) if (p.kind === 'chunk' || p.kind === 'cave') p.mesh.castShadow = moving; }
 function disposeBoard(B) {
