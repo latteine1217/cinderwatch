@@ -1,4 +1,7 @@
 
+// 模擬向表現層傳遞離散事件的佇列；每 step 結束由 85-present.js 消化並清空。
+const EV = [];
+function emit(type, d) { EV.push(d ? Object.assign({ type }, d) : { type }); }
 const G = {
   B: null, t: 0, gold: 0, lives: 20, maxLives: 20, wave: 0, slain: 0, level: 0, run: 1,
   towers: [], mons: [], men: [], arrows: [], shells: [], stuck: [], hbars: [], phase: 'play',

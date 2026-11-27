@@ -2954,6 +2954,9 @@ function rigToad(e) {
 }
 
 
+// 模擬向表現層傳遞離散事件的佇列；每 step 結束由 85-present.js 消化並清空。
+const EV = [];
+function emit(type, d) { EV.push(d ? Object.assign({ type }, d) : { type }); }
 const G = {
   B: null, t: 0, gold: 0, lives: 20, maxLives: 20, wave: 0, slain: 0, level: 0, run: 1,
   towers: [], mons: [], men: [], arrows: [], shells: [], stuck: [], hbars: [], phase: 'play',
@@ -5492,6 +5495,16 @@ const AU = (function () {
   return api;
 })();
 
+// 戰鬥表現層：消化模擬事件佇列 EV，並負責角色、塔模型、特效、光源、音效與轉場動畫。
+const EV_HANDLERS = {};
+function drainEvents() {
+  for (let i = 0; i < EV.length; i++) {
+    const e = EV[i], fn = EV_HANDLERS[e.type];
+    if (fn) fn(e);
+  }
+  EV.length = 0;
+}
+
 
 const CAM = { yaw: PI / 4, elev: 38 * PI / 180, dist: 90, x: 0, y: 0, z: 0, zoom: 1, fx: 0, fz: 0, sx: 0, sz: 0, man: false, mx: 0, mz: 0, mzoom: 1, base: 27, aspect: 1.6, za: null };
 const _cr = new THREE.Vector3(), _cu = new THREE.Vector3(), _cd = new THREE.Vector3(), _ct = new THREE.Vector3();
@@ -5603,6 +5616,7 @@ function step(rdt) {
   }
   updateDebris(dt, FX.groundAt, d => { UI.coinFrom(d.p.x, d.p.y, d.p.z, d.value || 0); fxTimed(5, d.p.x, d.p.y, d.p.z, .5, .5, 2.4, 1.8, .6, .8, .12); });
   updatePhase(dt);
+  drainEvents();
   updateCamera(dt);
   updateLights(dt, G.t, CAM.x, CAM.z);
   _torch.length = 0;
