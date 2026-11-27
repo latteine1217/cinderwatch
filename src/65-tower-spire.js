@@ -10,6 +10,7 @@ function makeCrystal(t) {
 }
 defTower('spire', {
   name: 'Storm spire', short: 'Spire', icon: 'spire', cost: [110, 120, 180], range: [5.5, 6.0, 6.5], dmg: [17, 25, 35], jumps: [3, 4, 6], rate: [2.3, 2.1, 1.9], slow: [.36, .42, .48], slowT: [1.3, 1.5, 1.7], air: true, ground: true, light: [16, 20, 26], desc: ['Chain lightning that slows.', 'Can hit flyers.'], fire: false, lightR: 10.5, debris: 'rubble',
+  ai: { ideal: .2, need: c => c.air * .12 + c.armor * .1, upMul: c => 1 + c.armor * .05 },
   model(P, lvl) {
     const { piece, corners, mounts } = P;
     const H = [2.7, 3.4, 4.1][lvl], bas = COL.basalt, basL = COL.basaltL, cu = C(0x8a5a3a);

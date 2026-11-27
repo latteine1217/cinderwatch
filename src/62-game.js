@@ -102,15 +102,14 @@ function aiThink(dt) {
   if (G.phase !== 'play' || UI.playerActive()) return;
   AI.think -= dt; if (AI.think > 0) return; AI.think = .5;
   const B = G.B, towers = G.towers.filter(t => t.alive), empty = B.pads.filter(p => !p.tower), N = towers.length;
-  const cnt = { archer: 0, bombard: 0, spire: 0, guard: 0 }; for (const t of towers) cnt[t.kind]++;
-  const ideal = { archer: .36, bombard: .22, spire: .2, guard: .22 };
+  const cnt = {}; for (const k of TOWER_KINDS) cnt[k] = 0; for (const t of towers) cnt[t.kind]++;
   const lt = G.leakTypes; let air = 0, armor = 0, swarm = 0; for (const ty in lt) { const c = MON[ty].cat; if (c === 'air') air += lt[ty]; else if (c === 'armor') armor += lt[ty]; else if (c === 'swarm') swarm += lt[ty]; }
-  const gatePress = sat(G.leaks / 8);
+  const gatePress = sat(G.leaks / 8), ctx = { N, cnt, air, armor, swarm, towers, rel: 0 };
   const opts = [];
   for (const kind of TOWER_KINDS) {
-    const def = TOWER[kind];
-    let need = ideal[kind] * (N + 1.6) - cnt[kind] + .35;
-    if (kind === 'archer') need += air * .2 + (N === 0 ? 1 : 0); if (kind === 'spire') need += air * .12 + armor * .1; if (kind === 'bombard') need += armor * .08 + swarm * .06 + (N >= 2 && cnt.bombard === 0 ? .5 : 0); if (kind === 'guard') need += swarm * .04 + (N >= 1 && cnt.guard === 0 ? .9 : 0);
+    const def = TOWER[kind], ai = def.ai;
+    let need = ai.ideal * (N + 1.6) - cnt[kind] + .35;
+    if (ai.need) need += ai.need(ctx);
     if (need <= 0) continue;
     for (const pad of empty) {
       const cov = padCoverage(pad, def.range[0]) / (def.range[0] * 2);
@@ -119,8 +118,8 @@ function aiThink(dt) {
       if (N < 2) sc *= 1 - Math.abs(rel - .42) * .9;
       sc *= 1 + gatePress * (rel - .5) * .8;
       let syn = 0;
-      for (const t of towers) { const d = Math.hypot(t.x - pad.x, t.z - pad.z); if (kind === 'guard' && t.kind !== 'guard' && d < t.range + 1.5) syn += .16; if (kind !== 'guard' && t.kind === 'guard' && d < def.range[0] + 1) syn += .2; if (t.kind === kind && d < 6) syn -= .12; }
-      if (kind === 'guard') { sc *= .8 + .5 * rel; for (const t of towers) if (t.kind === 'guard' && Math.abs(t.pad.s - pad.s) < 9) syn -= .5; }
+      for (const t of towers) { const d = Math.hypot(t.x - pad.x, t.z - pad.z); if (ai.blocker && !t.def.ai.blocker && d < t.range + 1.5) syn += .16; if (!ai.blocker && t.def.ai.blocker && d < def.range[0] + 1) syn += .2; if (t.kind === kind && d < 6) syn -= .12; }
+      if (ai.site) { ctx.rel = rel; const o = { sc, syn }; ai.site(ctx, pad, o); sc = o.sc; syn = o.syn; }
       sc *= 1 + syn;
       opts.push({ sc, cost: def.cost[0], act: 'build', kind, pad });
     }
@@ -129,7 +128,7 @@ function aiThink(dt) {
     if (t.state !== 'active' || t.lvl >= 2) continue;
     const c = t.def.cost[t.lvl + 1], use = sat(t.recent / 60);
     let sc = (.5 + use * .9 + (t.lvl === 0 ? .12 : 0)) * (N >= 4 ? 1.25 : .7) * (empty.length === 0 ? 1.6 : 1) * (110 / c);
-    if (t.kind === 'archer') sc *= 1 + air * .06; if (t.kind === 'spire') sc *= 1 + armor * .05;
+    if (t.def.ai.upMul) sc *= t.def.ai.upMul(ctx);
     opts.push({ sc, cost: c, act: 'up', t });
   }
   if (!opts.length) return;

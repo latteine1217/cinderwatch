@@ -3650,15 +3650,14 @@ function aiThink(dt) {
   if (G.phase !== 'play' || UI.playerActive()) return;
   AI.think -= dt; if (AI.think > 0) return; AI.think = .5;
   const B = G.B, towers = G.towers.filter(t => t.alive), empty = B.pads.filter(p => !p.tower), N = towers.length;
-  const cnt = { archer: 0, bombard: 0, spire: 0, guard: 0 }; for (const t of towers) cnt[t.kind]++;
-  const ideal = { archer: .36, bombard: .22, spire: .2, guard: .22 };
+  const cnt = {}; for (const k of TOWER_KINDS) cnt[k] = 0; for (const t of towers) cnt[t.kind]++;
   const lt = G.leakTypes; let air = 0, armor = 0, swarm = 0; for (const ty in lt) { const c = MON[ty].cat; if (c === 'air') air += lt[ty]; else if (c === 'armor') armor += lt[ty]; else if (c === 'swarm') swarm += lt[ty]; }
-  const gatePress = sat(G.leaks / 8);
+  const gatePress = sat(G.leaks / 8), ctx = { N, cnt, air, armor, swarm, towers, rel: 0 };
   const opts = [];
   for (const kind of TOWER_KINDS) {
-    const def = TOWER[kind];
-    let need = ideal[kind] * (N + 1.6) - cnt[kind] + .35;
-    if (kind === 'archer') need += air * .2 + (N === 0 ? 1 : 0); if (kind === 'spire') need += air * .12 + armor * .1; if (kind === 'bombard') need += armor * .08 + swarm * .06 + (N >= 2 && cnt.bombard === 0 ? .5 : 0); if (kind === 'guard') need += swarm * .04 + (N >= 1 && cnt.guard === 0 ? .9 : 0);
+    const def = TOWER[kind], ai = def.ai;
+    let need = ai.ideal * (N + 1.6) - cnt[kind] + .35;
+    if (ai.need) need += ai.need(ctx);
     if (need <= 0) continue;
     for (const pad of empty) {
       const cov = padCoverage(pad, def.range[0]) / (def.range[0] * 2);
@@ -3667,8 +3666,8 @@ function aiThink(dt) {
       if (N < 2) sc *= 1 - Math.abs(rel - .42) * .9;
       sc *= 1 + gatePress * (rel - .5) * .8;
       let syn = 0;
-      for (const t of towers) { const d = Math.hypot(t.x - pad.x, t.z - pad.z); if (kind === 'guard' && t.kind !== 'guard' && d < t.range + 1.5) syn += .16; if (kind !== 'guard' && t.kind === 'guard' && d < def.range[0] + 1) syn += .2; if (t.kind === kind && d < 6) syn -= .12; }
-      if (kind === 'guard') { sc *= .8 + .5 * rel; for (const t of towers) if (t.kind === 'guard' && Math.abs(t.pad.s - pad.s) < 9) syn -= .5; }
+      for (const t of towers) { const d = Math.hypot(t.x - pad.x, t.z - pad.z); if (ai.blocker && !t.def.ai.blocker && d < t.range + 1.5) syn += .16; if (!ai.blocker && t.def.ai.blocker && d < def.range[0] + 1) syn += .2; if (t.kind === kind && d < 6) syn -= .12; }
+      if (ai.site) { ctx.rel = rel; const o = { sc, syn }; ai.site(ctx, pad, o); sc = o.sc; syn = o.syn; }
       sc *= 1 + syn;
       opts.push({ sc, cost: def.cost[0], act: 'build', kind, pad });
     }
@@ -3677,7 +3676,7 @@ function aiThink(dt) {
     if (t.state !== 'active' || t.lvl >= 2) continue;
     const c = t.def.cost[t.lvl + 1], use = sat(t.recent / 60);
     let sc = (.5 + use * .9 + (t.lvl === 0 ? .12 : 0)) * (N >= 4 ? 1.25 : .7) * (empty.length === 0 ? 1.6 : 1) * (110 / c);
-    if (t.kind === 'archer') sc *= 1 + air * .06; if (t.kind === 'spire') sc *= 1 + armor * .05;
+    if (t.def.ai.upMul) sc *= t.def.ai.upMul(ctx);
     opts.push({ sc, cost: c, act: 'up', t });
   }
   if (!opts.length) return;
@@ -3782,6 +3781,7 @@ function updatePhase(dt) {
 defTower('archer', {
   name: 'Archer tower', short: 'Archers', icon: 'archer', cost: [70, 90, 140], range: [6.2, 6.8, 7.4], dmg: [9, 11, 14], rate: [.85, .78, .7], n: [1, 2, 3], air: true, ground: true, light: [80, 105, 140], desc: ['Fast flaming arrows.', 'Can hit flyers.'],
   fire: true, lightR: 12, debris: 'plank',
+  ai: { ideal: .36, need: c => c.air * .2 + (c.N === 0 ? 1 : 0), upMul: c => 1 + c.air * .06 },
   model(P, lvl) {
     const { piece, brazier, corners, mounts, w, wd, wl, st, sdk, sl, rng } = P;
     const bH = [.25, 1.0, 1.9][lvl], H = [2.0, 2.7, 3.35][lvl], W = [.75, .85, .93][lvl], bs = [.5, .62, .8][lvl];
@@ -3868,6 +3868,7 @@ function makeGun(t) {
 }
 defTower('bombard', {
   name: 'Bombard', short: 'Bombard', icon: 'bombard', cost: [120, 130, 190], range: [7.4, 8.0, 8.6], minRange: 2.3, dmg: [36, 60, 98], splash: [1.55, 1.8, 2.1], rate: [2.9, 2.7, 2.5], air: false, ground: true, light: [50, 62, 80], desc: ['Slow shells that burst.', 'Ground targets only.'], fire: true, lightR: 10.5, debris: 'rubble',
+  ai: { ideal: .22, need: c => c.armor * .08 + c.swarm * .06 + (c.N >= 2 && c.cnt.bombard === 0 ? .5 : 0) },
   model(P, lvl) {
     const { piece, corners, mounts, w, st, sdk, sl, iron, rng } = P;
     const Rr = [1.0, 1.08, 1.15][lvl], H = [1.1, 1.5, 1.9][lvl];
@@ -3933,6 +3934,7 @@ function makeCrystal(t) {
 }
 defTower('spire', {
   name: 'Storm spire', short: 'Spire', icon: 'spire', cost: [110, 120, 180], range: [5.5, 6.0, 6.5], dmg: [17, 25, 35], jumps: [3, 4, 6], rate: [2.3, 2.1, 1.9], slow: [.36, .42, .48], slowT: [1.3, 1.5, 1.7], air: true, ground: true, light: [16, 20, 26], desc: ['Chain lightning that slows.', 'Can hit flyers.'], fire: false, lightR: 10.5, debris: 'rubble',
+  ai: { ideal: .2, need: c => c.air * .12 + c.armor * .1, upMul: c => 1 + c.armor * .05 },
   model(P, lvl) {
     const { piece, corners, mounts } = P;
     const H = [2.7, 3.4, 4.1][lvl], bas = COL.basalt, basL = COL.basaltL, cu = C(0x8a5a3a);
@@ -3979,6 +3981,7 @@ defTower('spire', {
 
 defTower('guard', {
   name: 'Guard post', short: 'Guards', icon: 'guard', cost: [80, 90, 150], range: [3.4, 3.7, 4.0], n: [2, 3, 3], hp: [62, 90, 135], dmg: [7, 10, 15], rate: [7, 6, 5], air: false, ground: true, light: [55, 70, 90], desc: ['Footmen who block', 'and duel on the road.'], fire: true, lightR: 10.5, debris: 'plank',
+  ai: { ideal: .22, blocker: true, need: c => c.swarm * .04 + (c.N >= 1 && c.cnt.guard === 0 ? .9 : 0), site(c, pad, o) { o.sc *= .8 + .5 * c.rel; for (const t of c.towers) if (t.def.ai.blocker && Math.abs(t.pad.s - pad.s) < 9) o.syn -= .5; } },
   model(P, lvl) {
     const { piece, brazier, corners, mounts, w, wd, wl, st, sdk, sl, iron, rng } = P;
     const W = [1.5, 1.7, 1.9][lvl], D = [1.3, 1.4, 1.5][lvl], wh = [1.05, 1.25, 1.5][lvl], stoneWalls = lvl === 2;
