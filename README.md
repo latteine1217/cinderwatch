@@ -12,7 +12,7 @@ This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwat
 
 ## What is in it
 
-- **A campaign of five lands with five stages each.** Each stage has a fixed battlefield, so losing replays the same ground. Clearing a stage unlocks the next, clearing the fifth moves on to the next unfinished land, and your progress is saved in the browser. The campaign starts in a random unfinished land, and later lands grow harder with the number already cleared.
+- **A campaign of five lands with five stages each.** Each stage has a fixed battlefield, so losing replays the same ground. Pressing Start opens a stage map of every unlocked stage, with a Random pick. Clearing a stage unlocks the next, clearing the fifth moves on to the next unfinished land, and your progress is saved in the browser. Later lands grow harder with the number already cleared. Each clear earns up to three stars: one for holding, two with 12 or more lives left, three with no leaks. A stage where the AI commander built, upgraded or cast anything earns one star less. Losing a stage you command offers Retry or the stage map; under the AI commander it retries on its own.
 - **Endless mode**, the original run: battlefield after battlefield until the beacon goes out.
 - **A title screen** with an intro, and options for sound, AI assist, difficulty (easy, normal or hard) and mode. With AI assist on, the commander plays each battle until you take over.
 - **Four towers, four levels each**, raised piece by piece inside scaffolding: archer tower, bombard, storm spire and guard post. The fourth level is a costly masterwork, marked by a gold plinth and banner, that soaks up late-board gold.
@@ -22,7 +22,7 @@ This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwat
   - war drummers that speed up everything near them, and necromancers that raise more skeletons
   - bog toads, mummies that burst into scarabs, and brood mothers that burst into spiders
   - trolls that heal, stone golems that shrug off arrows, and gargoyles and glowing wisps in the air
-- **Two battle spells** for spare gold, each on a cooldown: a fire volley that burns every monster in sight, and a frost ward that slows them all for six seconds. They cost more on later battlefields. The AI commander casts them when monsters near the gate or a boss gets halfway.
+- **Two battle spells**, drawn as cards at the bottom of the screen, for spare gold and each on a cooldown: a fire volley that burns every monster in sight, and a frost ward that slows them all for six seconds. They cost more on later battlefields. The AI commander casts them when monsters near the gate or a boss gets halfway.
 - **A boss on every fifth wave, one per land**: the Bone Giant, the Frost Jotun that freezes towers, the Brood Queen, the Magma Colossus and the Buried King, with the Ogre waiting on a second visit to Ashen Pass. Each land also favors its own monsters, and tints some of them to match.
 - **Battlefields that rebuild themselves.** After each boss the slab crumbles away and a new one, with a different road, assembles out of the dark.
 - **Five lands.** Ashen Pass, Frostfall (snow, a frozen stream and falling snow), Mirefen (bog pools, willows, glowing mushrooms and fireflies), Emberscar (a lava river, charred trees and ash) and Duskmesa (dunes, palms and an oasis). In endless mode each new battlefield is in the next land.
@@ -37,7 +37,7 @@ This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwat
 
 ## Controls
 
-On the title screen, click or tap Start or Options, or use the arrow keys and `Enter` (`Esc` goes back); a gamepad uses the D-pad, A and B. Any input skips the intro. In battle with AI assist on, your first command puts you in charge, and the AI commander stays out until you hand the battle back.
+On the title screen, click or tap Start or Options (in campaign mode Start opens the stage map), or use the arrow keys and `Enter` (`Esc` goes back); a gamepad uses the D-pad, A and B. Any input skips the intro. In battle with AI assist on, your first command puts you in charge, and the AI commander stays out until you hand the battle back.
 
 | Input | Action |
 | --- | --- |
@@ -48,7 +48,7 @@ On the title screen, click or tap Start or Options, or use the arrow keys and `E
 | `U` | Upgrade the hovered or selected tower |
 | `X` | Sell the selected tower (press twice, or click Sell twice, to confirm) |
 | `Space` | Call the next wave early |
-| `Q`, `E`, or the spell buttons at the bottom | Cast the fire volley or the frost ward |
+| `Q`, `E`, or the spell cards at the bottom | Cast the fire volley or the frost ward |
 | `C`, or click the commander plate | Hand command back to the AI, or take it |
 | `M` | Mute (remembered for next time) |
 | `P` | Pause; you can still look around and build |
@@ -73,7 +73,7 @@ The game plays in portrait and in landscape, and follows the screen when it turn
 | Tap a tower in the menu | Show what it does and its range; tap it again to build |
 | Tap a built tower | Upgrade, or sell (sell asks for a second tap) |
 | Tap the wave plate | Call the next wave early |
-| Tap a spell button at the bottom | Cast it; it shows its cost, and a bar fills while it recharges |
+| Tap a spell card at the bottom | Cast it; the card shows its cost, and a shade lifts off it while it recharges |
 | Tap the commander plate | Hand command back to the AI, or take it |
 | Drag | Move the view |
 | Pinch, or the + and - buttons | Zoom, out to the whole battlefield |
