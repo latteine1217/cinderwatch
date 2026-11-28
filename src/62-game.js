@@ -37,7 +37,7 @@ const STAGE_SPECS = [
 ];
 function buildWave(k, level, maxK = 5) {
   const q = [], boss = k === maxK, lv = 1 + .25 * level;
-  let budget = (34 + 25 * (k - 1)) * lv * G.press * (boss ? .7 : 1), heavy = 0, air = budget * .42;
+  let budget = (34 + 25 * (k - 1)) * lv * G.press * (boss ? .7 : 1) * .9, heavy = 0, air = budget * .42;
   const hpMul = (1 + .13 * (k - 1)) * (1 + .27 * level) * (.85 + .15 * G.press);
   const menu = waveMenu(k, level), tot = menu.reduce((a, b) => a + b[1], 0);
   let t = .6;
