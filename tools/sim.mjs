@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 無瀏覽器戰鬥模擬 harness：以 Node 載入 three 與模擬端 src/*.js，供指紋比對與規則測試使用。
 // 用法：node tools/sim.mjs <seed> <秒數> [--board=N] [--biome=NAME] [--k=N] [--level=N] [--boss] [--ext]
-// 模式選項：--mode= --world= --stage= --diff= --ai=0 --cleared= --retry --trace
+// 模式選項：--mode= --world= --stage= --diff= --ai=0 --cleared= --retry --trace --layout
 // 戰役長局：node tools/sim.mjs 0 900 --mode=campaign --world=2 --stage=3 --trace
 import fs from 'fs';
 import path from 'path';
@@ -36,6 +36,7 @@ function traceEvents(events, prev) {
   for (const e of events) {
     if (e.type === 'stageClear') console.log(JSON.stringify([e, prev]));
     else if (e.type === 'stageRetry') console.log(JSON.stringify([e, traceBoard()]));
+    else if (e.type === 'wave') console.log(JSON.stringify([{ type: e.type, k: G.k, maxK: G.maxK, boss: e.boss, bossName: e.bossName }, traceBoard()]));
     else if (e.type === 'phase') console.log(JSON.stringify([{ type: e.type, phase: e.phase }, traceBoard()]));
   }
 }
@@ -67,7 +68,7 @@ function fingerprint() {
 function bossFingerprint() {
   return JSON.stringify([G.phase, G.lives, G.gold, G.slain, G.mons.filter(m => !m.dead).map(m => m.type).join(','), G.mons.filter(m => m.def.boss).map(m => [m.type, +m.s.toFixed(3), +m.hp.toFixed(2), m.sumN])]);
 }
-return { G, EV, MON, TOWER, TOWER_KINDS, AI, step, run, build, buildTower, upgradeTower, sellTower, callWaveEarly, castSpell, setManual, setPhase, startGame, retryStage, spawnMonster, hitMonster, fingerprint, bossFingerprint };
+return { G, EV, MON, TOWER, TOWER_KINDS, AI, STAGE_SPECS, genLayout, buildBoard, step, run, build, buildTower, upgradeTower, sellTower, callWaveEarly, castSpell, setManual, setPhase, startGame, retryStage, spawnMonster, hitMonster, fingerprint, bossFingerprint };
 `;
 
   const code = `(function(THREE, OPTS){\n'use strict';\n${parts.join('\n')}\n${boot}\n})`;
@@ -88,6 +89,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const sec = pos[1] !== undefined ? +pos[1] : 60;
   const sim = createSim({ seed, board: fl.board, biome: fl.biome, k: fl.k, level: fl.level,
     mode: fl.mode, world: fl.world, stage: fl.stage, diff: fl.diff, ai: fl.ai !== '0', cleared: fl.cleared, retry: fl.retry, trace: fl.trace });
+  if (fl.layout) {
+    const B = sim.G.B, front = B.pads.filter(p => p.s < B.L / 2).length;
+    console.log(JSON.stringify([sim.G.stage, +B.L.toFixed(1), B.pads.length, front, B.pads.length - front]));
+    process.exit(0);
+  }
   sim.run(sec);
   if (fl.ext) {
     sim.build(0, 'archer', 2); sim.build(1, 'spire', 2); sim.build(2, 'bombard', 2); sim.build(3, 'guard', 2);

@@ -554,7 +554,7 @@ const UI = (() => {
       x += iw * s + 2 * s; text(st[1], x, y0 + Math.round((hS - LH) / 2) + s, st[2]); x += Math.max(tw(st[1]), tw('000')) + 6 * s;
     }
     const campaign = G.mode === 'campaign', stageLabel = campaign ? `W${G.world + 1}-${G.stage + 1}` : '';
-    const wn = campaign ? `${stageLabel} · Wave ${Math.max(1, G.k)}/5` : 'Wave ' + Math.max(1, waveNumber());
+    const wn = campaign ? `${stageLabel} · Wave ${Math.max(1, G.k)}/${G.maxK}` : 'Wave ' + Math.max(1, waveNumber());
     const callable = G.phase === 'play' && !G.spawning && !G.bossWave && G.nextIn > .4;
     let sub, frac = -1;
     if (G.phase === 'play') { if (!G.spawning && !G.bossWave && G.nextIn > 0) { sub = callable && (tch || over(U.waveRect ? U.waveRect.x : -1, U.waveRect ? U.waveRect.y : -1, U.waveRect ? U.waveRect.w : 0, U.waveRect ? U.waveRect.h : 0)) ? (tch ? 'Tap to call · +' : 'Call now · +') + Math.round(G.nextIn * 3) : 'Next wave in ' + Math.ceil(G.nextIn); frac = 1 - G.nextIn / 6.5; } else { const n = G.mons.length + G.queue.length; sub = n + ' on the road'; } }

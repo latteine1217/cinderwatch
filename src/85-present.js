@@ -479,7 +479,7 @@ const EV_HANDLERS = {
   wave(e) {
     try { if (G.mode === 'endless' && e.best) localStorage.setItem('cinderwatch.best', '' + e.best); } catch (err) {}
     sfx(e.boss ? 'hornBoss' : 'horn', e.x, e.z, 1.1);
-    const label = G.mode === 'campaign' ? `Wave ${G.k}/5` : 'Wave ' + e.num;
+    const label = G.mode === 'campaign' ? `Wave ${G.k}/${G.maxK}` : 'Wave ' + e.num;
     UI.banner(e.boss ? label + ' · ' + e.bossName : label, e.boss ? 3.6 : 2.2, e.boss);
   },
   spell(e) {

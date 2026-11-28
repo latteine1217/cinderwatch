@@ -54,12 +54,12 @@ function polyMinDist(poly, x, z, i0 = 0, i1 = poly.length - 1) {
   return [best, bi];
 }
 
-function tryRoad(rng) {
+function tryRoad(rng, spec) {
   const zc = rng.range(-6.5, 9), kx = rng.range(0.5, 10.5);
   const way = [[-17.6, zc], [-12.0, zc]];
   const endA = [kx, -6.2], endB = [kx, -11.4];
   let cur = way[1], dir = 0;
-  const nMid = rng.int(4, 7);
+  const nMid = spec ? rng.int(spec.L[0] < 60 ? 3 : 4, spec.L[1] <= 70 ? 5 : spec.L[1] <= 76 ? 6 : 7) : rng.int(4, 7);
   const clearOf = (p, upto) => { for (let i = 0; i < upto; i++) if (segDist(p[0], p[1], way[i][0], way[i][1], way[i + 1][0], way[i + 1][1]) < 6.2) return false; return true; };
   for (let k = 0; k < nMid; k++) {
     let ok = false;
@@ -85,7 +85,7 @@ function tryRoad(rng) {
   poly = resample(poly, PATH_STEP);
   poly[poly.length - 1] = [kx, -11.4];
   const n = poly.length, L = (n - 1) * PATH_STEP;
-  if (L < 58 || L > 92) return null;
+  if (spec ? (L < spec.L[0] || L > spec.L[1]) : (L < 58 || L > 92)) return null;
   const gap = Math.round(10 / PATH_STEP);
   for (let i = 0; i < n; i++) {
     const [x, z] = poly[i], s = i * PATH_STEP;
@@ -141,7 +141,7 @@ function tryStream(rng, road) {
   return null;
 }
 
-function choosePads(rng, road, stream) {
+function choosePads(rng, road, stream, spec) {
   const { poly, L, kx } = road, cand = [];
   const off = ROAD_HALF + 2.0;
   for (let s = 7.5; s < L - 3.5; s += 0.9) {
@@ -152,39 +152,74 @@ function choosePads(rng, road, stream) {
       if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -11.2) continue;
       if (Math.abs(x - kx) < 6.4 && z < -9.6) continue;
       if (z < -12.6 || x + z < -21) continue;
-      if (polyMinDist(poly, x, z)[0] < off - 0.25) continue;
+      const md = polyMinDist(poly, x, z);
+      if (md[0] < off - 0.25) continue;
       if (stream && polyMinDist(stream.pts, x, z)[0] < 2.9) continue;
       let cov = 0; for (let j = 0; j < poly.length; j++) if (dist2(x, z, poly[j][0], poly[j][1]) < 36) cov += PATH_STEP;
-      cand.push({ x, z, s, side, cov });
+      cand.push({ x, z, s: spec ? md[1] * PATH_STEP : s, side, cov });
     }
   }
-  if (cand.length < 8) return null;
+  const pLo = spec ? spec.pads[0] : 8, pHi = spec ? spec.pads[1] : 11;
+  if (cand.length < pLo) return null;
   cand.sort((p, q) => q.cov - p.cov);
   const pads = [], thirds = [0, 0, 0];
   const far = (c, dmin) => pads.every(p => dist2(p.x, p.z, c.x, c.z) > dmin * dmin);
-  for (let pass = 0; pass < 2; pass++) for (let third = 0; third < 3; third++) {
-    const c = cand.find(c => Math.min(2, Math.floor(c.s / L * 3)) === third && far(c, 4.6));
-    if (c) { pads.push(c); thirds[third]++; }
+  if (!spec) {
+    for (let pass = 0; pass < 2; pass++) for (let third = 0; third < 3; third++) {
+      const c = cand.find(c => Math.min(2, Math.floor(c.s / L * 3)) === third && far(c, 4.6));
+      if (c) { pads.push(c); thirds[third]++; }
+    }
+    for (const c of cand) { if (pads.length >= 11) break; if (far(c, 4.6)) pads.push(c); }
+    if (pads.length < 8) return null;
+    pads.sort((p, q) => p.s - q.s);
+    return pads;
   }
-  for (const c of cand) { if (pads.length >= 11) break; if (far(c, 4.6)) pads.push(c); }
-  if (pads.length < 8) return null;
+  // 留 0.4 緩衝避開 finalizeBoard 的 pathNear 跨中點偏移，讓前後半段判定與 spec 一致
+  const mid = L * 0.5, cap = pLo === pHi ? pLo : rng.int(pLo, pHi);
+  const isF = c => c.s < mid - 0.4, isB = c => c.s >= mid + 0.4;
+  let fCnt = 0, bCnt = 0;
+  const take = c => { if (!c) return false; pads.push(c); thirds[Math.min(2, Math.floor(c.s / L * 3))]++; if (isF(c)) fCnt++; else bCnt++; return true; };
+  if (spec.bias === 'front') {
+    take(cand.find(c => c.s >= L * 2 / 3 && isB(c) && far(c, 4.6)));
+    take(cand.find(c => isB(c) && far(c, 4.6)));
+    take(cand.find(c => c.s < L / 3 && isF(c) && far(c, 4.6)));
+    const bMax = Math.floor((cap - 2) / 2);
+    for (const c of cand) { if (pads.length >= cap) break; if (isF(c) && far(c, 4.6)) take(c); }
+    for (const c of cand) { if (pads.length >= cap || bCnt >= bMax) break; if (isB(c) && far(c, 4.6)) take(c); }
+    if (pads.length < pLo || bCnt < 2 || fCnt < bCnt + 2) return null;
+  } else {
+    for (let pass = 0; pass < 2; pass++) for (let third = 0; third < 3; third++) {
+      take(cand.find(c => Math.min(2, Math.floor(c.s / L * 3)) === third && (isF(c) || isB(c)) && far(c, 4.6)));
+    }
+    while (pads.length < cap) {
+      const wantF = fCnt <= bCnt;
+      const c = cand.find(c => (wantF ? isF(c) : isB(c)) && far(c, 4.6)) || (Math.abs(fCnt - bCnt) === 0 ? cand.find(c => (wantF ? isB(c) : isF(c)) && far(c, 4.6)) : null);
+      if (!c) break;
+      take(c);
+    }
+    if (pads.length < pLo || Math.abs(fCnt - bCnt) > 1 || thirds.some(t => t < 2)) return null;
+  }
   pads.sort((p, q) => p.s - q.s);
   return pads;
 }
 
-function genLayout(seed) {
+function genLayout(seed, spec) {
   const rng = makeRng(seed * 7919 + 13);
-  let best = null;
+  let best = null, found = 0;
+  const midL = spec ? (spec.L[0] + spec.L[1]) * 0.5 : 0;
   for (let attempt = 0; attempt < 2500; attempt++) {
-    const road = tryRoad(rng); if (!road) continue;
+    const road = tryRoad(rng, spec); if (!road) continue;
     const stream = tryStream(rng, road); if (!stream) continue;
-    const pads = choosePads(rng, road, stream); if (!pads) continue;
+    const pads = choosePads(rng, road, stream, spec); if (!pads) continue;
     let minx = 99, maxx = -99, minz = 99, maxz = -99;
     for (const p of road.poly) { minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); minz = Math.min(minz, p[1]); maxz = Math.max(maxz, p[1]); }
     let turn = 0; const pp = road.poly;
     for (let i = 6; i < pp.length - 6; i += 3) turn += Math.abs(angDiff(Math.atan2(pp[i][1] - pp[i - 3][1], pp[i][0] - pp[i - 3][0]), Math.atan2(pp[i + 3][1] - pp[i][1], pp[i + 3][0] - pp[i][0])));
-    const score = Math.min(road.L, 84) * 0.55 + turn * 3.2 + pads.length * 2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5;
+    const score = spec
+      ? -Math.abs(road.L - midL) * 0.45 + turn * 3.2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5
+      : Math.min(road.L, 84) * 0.55 + turn * 3.2 + pads.length * 2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5;
     if (!best || score > best.score) best = { road, stream, pads, score, turn };
+    if (spec && ++found >= 12) break;
     if (attempt > 700 && best) break;
   }
   if (!best) return null;

@@ -2,7 +2,7 @@
 Object.assign(G, {
   mode: 'endless', world: 0, stage: 0, diff: 'normal', cleared: Array(BIOMES.length).fill(false), worldsDone: 0,
   press: 1, bountyMul: 1, dmgMul: 1, waveKills: 0, waveLeaks: 0, leaks: 0, leakTypes: {}, slowmo: 0, bossDown: false, spellCd: { volley: 0, frost: 0 },
-  queue: [], waveT: 0, nextIn: 0, spawning: false, bossWave: false, bossAlive: false, k: 0, phaseT: 0, banner: null, started: false, timeScale: 1, trickle: 0, clearT: 0, paused: false, speed: 1, best: 0, seen: {}, manual: false,
+  queue: [], waveT: 0, nextIn: 0, spawning: false, bossWave: false, bossAlive: false, k: 0, maxK: 5, phaseT: 0, banner: null, started: false, timeScale: 1, trickle: 0, clearT: 0, paused: false, speed: 1, best: 0, seen: {}, manual: false,
   aiAssisted: false, clearStars: 0, clearAssisted: false, toTitle: false,
 });
 
@@ -28,8 +28,15 @@ function waveMenu(k, level) {
   return menu;
 }
 function bossType() { const b = G.B.bio.boss; return b[Math.floor(G.level / BIOMES.length) % b.length]; }
-function buildWave(k, level) {
-  const q = [], boss = k === 5, lv = 1 + .25 * level;
+const STAGE_SPECS = [
+  { L: [66, 84], pads: [10, 11], bias: 'even' },
+  { L: [60, 76], pads: [9, 10], bias: 'front' },
+  { L: [56, 72], pads: [8, 9], bias: 'even' },
+  { L: [52, 68], pads: [8, 9], bias: 'front' },
+  { L: [60, 76], pads: [8, 9], bias: 'front' },
+];
+function buildWave(k, level, maxK = 5) {
+  const q = [], boss = k === maxK, lv = 1 + .25 * level;
   let budget = (34 + 25 * (k - 1)) * lv * G.press * (boss ? .7 : 1), heavy = 0, air = budget * .42;
   const hpMul = (1 + .13 * (k - 1)) * (1 + .27 * level) * (.85 + .15 * G.press);
   const menu = waveMenu(k, level), tot = menu.reduce((a, b) => a + b[1], 0);
@@ -48,9 +55,9 @@ function buildWave(k, level) {
   return q;
 }
 function startWave() {
-  G.k = G.k % 5 + 1; G.queue = buildWave(G.k, G.level);
+  G.k = G.k % G.maxK + 1; G.queue = buildWave(G.k, G.level, G.maxK);
   const num = waveNumber(); if (G.mode === 'endless' && num > G.best) G.best = num;
-  G.waveT = 0; G.spawning = true; G.bossWave = G.k === 5; G.waveKills = 0; G.waveLeaks = 0; G.bossDown = false; G.trickle = 6; G.trickleN = 0;
+  G.waveT = 0; G.spawning = true; G.bossWave = G.k === G.maxK; G.waveKills = 0; G.waveLeaks = 0; G.bossDown = false; G.trickle = 6; G.trickleN = 0;
   emit('wave', { num, best: G.best, boss: G.bossWave, bossName: G.bossWave ? MON[bossType()].name : null, x: G.B.cave.x, z: G.B.cave.z });
 }
 function endWave() {
@@ -73,7 +80,7 @@ function updateWaves(dt) {
       G.bossAlive = G.mons.some(m => m.def.boss && !m.dead);
       if (G.bossWave && G.bossAlive) {
         G.trickle -= dt;
-        if (G.trickle <= 0 && G.trickleN < 9) { G.trickleN++; G.trickle = rr(3.2, 4.6); const tm = waveMenu(5, G.level).filter(e => ROSTER[e[0]][0] < 13), ty = tm[Math.floor(rnd() * tm.length)][0], n = Math.max(1, Math.min(5, Math.round(8 / ROSTER[ty][0]))), hpMul = (1 + .5) * (1 + .22 * G.level); for (let i = 0; i < n; i++) G.queue.push({ t: G.waveT + i * .4, type: ty, hpMul }); }
+        if (G.trickle <= 0 && G.trickleN < 9) { G.trickleN++; G.trickle = rr(3.2, 4.6); const tm = waveMenu(G.maxK, G.level).filter(e => ROSTER[e[0]][0] < 13), ty = tm[Math.floor(rnd() * tm.length)][0], n = Math.max(1, Math.min(5, Math.round(8 / ROSTER[ty][0]))), hpMul = (1 + .5) * (1 + .22 * G.level); for (let i = 0; i < n; i++) G.queue.push({ t: G.waveT + i * .4, type: ty, hpMul }); }
       } else { G.spawning = false; endWave(); G.nextIn = G.bossWave ? -1 : 6.5; G.clearT = 0; }
     }
   } else if (G.bossWave) {
@@ -216,7 +223,7 @@ function beginBattle(first) {
   const B = G.B;
   G.lives = G.maxLives; G.gold = 300 + 80 * G.level; G.bountyMul = 1 + .18 * G.level; G.dmgMul = 1; G.press = clampPress(lerp(G.press, 1, .5));
   G.aiAssisted = false; G.clearStars = 0; G.clearAssisted = false;
-  for (const k of SPELL_KINDS) G.spellCd[k] = 0; G.k = 0; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
+  for (const k of SPELL_KINDS) G.spellCd[k] = 0; G.k = 0; G.maxK = G.mode === 'campaign' && G.stage === 4 ? 6 : 5; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
   const n = 4 + Math.min(3, G.level);
   for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.cave.s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
   G.phase = 'play'; G.phaseT = 0;
@@ -280,7 +287,7 @@ function configureMode(o) {
   setManual(o.ai === false);
 }
 function buildNextBoard() {
-  if (G.mode === 'campaign') return buildBoard(101 + 37 * (G.world * 5 + G.stage), G.stage, BIOMES[G.world]);
+  if (G.mode === 'campaign') return buildBoard(101 + 37 * (G.world * 5 + G.stage), G.stage, BIOMES[G.world], STAGE_SPECS[G.stage]);
   return buildBoard(G.boardSeed++, G.boardIndex++);
 }
 function startGame(o = {}) {
