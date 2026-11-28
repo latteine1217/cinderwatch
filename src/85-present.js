@@ -294,9 +294,9 @@ function activateBoard(B, lit) {
 function presentPhase(dt) {
   const B = G.B, t = G.phaseT;
   updateBiomeLook(dt);
-  LT.envK = damp(LT.envK, G.phase === 'crumble' ? 0 : (G.phase === 'rise' && t < 2.4 ? 0 : 1), 2, dt);
+  LT.envK = damp(LT.envK, G.phase === 'crumble' || (G.phase === 'title' && !TITLE.lit) ? 0 : (G.phase === 'rise' && t < 2.4 ? 0 : 1), 2, dt);
   LT.beaconMul = damp(LT.beaconMul, B.bio.beacon || 1, 2, dt);
-  const want = G.phase === 'defeat' ? 0 : (G.phase === 'rise' ? (B.lit ? 1 : 0) : 1);
+  const want = G.phase === 'defeat' ? 0 : (G.phase === 'rise' ? (B.lit ? 1 : 0) : G.phase === 'title' ? (TITLE.lit ? 1 : 0) : 1);
   LT.beaconOn = damp(LT.beaconOn, want, want ? 3 : 1.6, dt);
   LT.beaconLevel = damp(LT.beaconLevel, G.lives / G.maxLives, 3, dt);
   if (B.beaconFlame) { const f = B.beaconFlame, lv = LT.beaconLevel; f.on = LT.beaconOn; f.size = 2.35 * (.42 + .58 * lv) * (1 - .32 * LT.beaconGutter); f.embers = 1 + 2 * lv + 6 * LT.beaconGutter; }
@@ -312,16 +312,15 @@ function presentPhase(dt) {
       if (y <= -60) p.mesh.visible = false;
     }
   } else if (G.phase === 'rise') {
-    for (const p of B.pieces) {
-      const u = (t - p.delay) / (p.kind === 'chunk' ? 1.15 : .8);
-      if (u < 0) continue;
-      p.mesh.visible = true;
-      if (u >= 1) { p.mesh.position.set(p.cx, p.cy, p.cz); p.mesh.rotation.set(0, 0, 0); if (!p.set) { p.set = true; if (p.kind !== 'chunk') { fxDust(p.cx, p.cy + .2, p.cz, 12, 2.2, { speed: 3 }); FX.shake = Math.min(1, FX.shake + .3); sfx('hammer', p.cx, p.cz, 1, .1); } } continue; }
-      const e = easeOut(u), k = 1 - e;
-      if (p.kind === 'chunk') { p.mesh.position.set(p.cx, p.cy - 30 * k, p.cz); p.mesh.rotation.set(p.spin.x * k * .7, p.spin.y * k * .5, p.spin.z * k * .7); }
-      else { const d = 1 - u * u; p.mesh.position.set(p.cx, p.cy + 16 * d, p.cz); p.mesh.rotation.set(0, 0, 0); }
-    }
-  }
+    for (const p of B.pieces) { const u = (t - p.delay) / (p.kind === 'chunk' ? 1.15 : .8); if (u >= 0) risePiece(p, u); }
+  } else if (G.phase === 'title') presentTitle(dt);
+}
+function risePiece(p, u) {
+  p.mesh.visible = true;
+  if (u >= 1) { p.mesh.position.set(p.cx, p.cy, p.cz); p.mesh.rotation.set(0, 0, 0); if (!p.set) { p.set = true; if (p.kind !== 'chunk') { fxDust(p.cx, p.cy + .2, p.cz, 12, 2.2, { speed: 3 }); FX.shake = Math.min(1, FX.shake + .3); sfx('hammer', p.cx, p.cz, 1, .1); } } return; }
+  const e = easeOut(u), k = 1 - e;
+  if (p.kind === 'chunk') { p.mesh.position.set(p.cx, p.cy - 30 * k, p.cz); p.mesh.rotation.set(p.spin.x * k * .7, p.spin.y * k * .5, p.spin.z * k * .7); }
+  else { const d = 1 - u * u; p.mesh.position.set(p.cx, p.cy + 16 * d, p.cz); p.mesh.rotation.set(0, 0, 0); }
 }
 
 const EV_HANDLERS = {
@@ -542,13 +541,13 @@ function presentStep(dt, rdt) {
   drainEvents();
   const live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
   if (live) { presentTowers(dt); presentProjectiles(dt); presentMonsters(dt); }
-  const spray = B.bio.spray;
-  if (live && B.fallAt && spray === 'lava') {
+  const spray = B.bio.spray, amb = live || G.phase === 'title';
+  if (amb && B.fallAt && spray === 'lava') {
     const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
     if (vrnd() < dt * 9) { const tau = vrr(.1, 1.1), o = f.ext + f.v0 * tau, sd = vrr(-.8, .8) * f.w; fxPart(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.2, 1.2) + vrr(-.4, .4), vrr(.2, 1.6), f.oz * vrr(.2, 1.2) + vrr(-.4, .4), vrr(.6, 1.3), vrr(.045, .075), vrr(1.8, 3), vrr(.6, 1.1), .12, { grav: 2.5, drag: .4, wob: 1 }); }
     if (vrnd() < dt * 5) { const tau = vrr(.5, 1.2), o = f.ext + f.v0 * tau, sd = vrr(-.7, .7) * f.w; fxSmoke(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.1, .4), vrr(.5, 1.3), f.oz * vrr(.1, .4), vrr(1.6, 2.8), vrr(.4, .7), 1.1, .16, .12, .11, .3, { drag: .5, rise: .2 }); }
   }
-  if (live && B.fallAt && spray === 'water') {
+  if (amb && B.fallAt && spray === 'water') {
     const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
     if (vrnd() < dt * 16) { const tau = vrr(.7, 1.25), o = f.ext + f.v0 * tau, d = 4.5 * tau * tau, sd = vrr(-.8, .8) * f.w; fxSmoke(f.x + f.ox * o + ax * sd, f.y - d, f.z + f.oz * o + az * sd, f.ox * vrr(.1, .5), vrr(-1.6, -.6), f.oz * vrr(.1, .5), vrr(.9, 1.7), vrr(.3, .5), .8, .9, 1.15, 1.5, .14, { drag: .5 }); }
     if (vrnd() < dt * 16) { const tau = vrr(.05, .5), o = f.ext + f.v0 * tau, sd = vrr(-.9, .9) * f.w; fxPart(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.8, 1.6) + vrr(-.3, .3), vrr(-1, .6) - 9 * tau, f.oz * vrr(.8, 1.6) + vrr(-.3, .3), vrr(.5, .9), vrr(.04, .065), .3, .42, .62, { grav: 9, drag: .2 }); }
@@ -588,4 +587,35 @@ function presentDraw(dt) {
   updateTorchLights(dt, _ptorch, CAM.x, CAM.z);
   collectMistLights();
   endParts(); endFX();
+}
+
+// 起始頁開場：純表現（碎片 delay 用 vrnd，不碰模擬）。t 秒；T 時鏡頭推近結束、標題與按鈕完整出現，之後持續環繞。
+const TITLE = { t: 0, T: 6.3, ign: 0, lit: false };
+function titleBegin(B) {
+  TITLE.t = 0; TITLE.ign = 0; TITLE.lit = false; R.fade = 0; setBoardCasting(B, true);
+  for (const p of B.pieces) { p.td = .5 + sat((p.cx + p.cz + 36) / 72) * 1.5 + vrnd() * .25 + (p.kind === 'chunk' ? 0 : 1.4 + vrnd() * .3); p.set = false; p.mesh.visible = false; }
+  sfx('rise', 0, 0, 1);
+}
+function presentTitle(dt) {
+  const B = G.B, T = TITLE; T.t += dt; const t = T.t;
+  R.fade = easeInOut(t / 1.8);
+  let done = true;
+  for (const p of B.pieces) { const u = (t - p.td) / (p.kind === 'chunk' ? 1.15 : .8); if (u < 1) done = false; if (u >= 0) risePiece(p, u); }
+  if (done && !T.ign) T.ign = t + .25;
+  if (T.ign && !T.lit && t > T.ign) {
+    const b = B.beacon; T.lit = true; setBoardCasting(B, false);
+    sfx('ignite', b.x, b.z, 1.3, 1); lightFlash(b.x, b.y + 1, b.z, 0xffa050, 2600, .7, 60); fxEmbers(b.x, b.y, b.z, 50, .6); FX.shake = .5;
+  }
+}
+function titleSkip() {
+  const T = TITLE, B = G.B; if (T.t >= T.T) return;
+  T.t = T.T; R.fade = 1;
+  for (const p of B.pieces) { p.set = true; p.mesh.visible = true; p.mesh.position.set(p.cx, p.cy, p.cz); p.mesh.rotation.set(0, 0, 0); }
+  if (!T.lit) { T.lit = true; T.ign = T.t; setBoardCasting(B, false); LT.beaconOn = 1; LT.envK = 1; }
+}
+function titleCamera() {
+  const T = TITLE, e = easeInOut(T.t / T.T);
+  CAM.man = false; CAM.za = null;
+  CAM.yaw = PI / 4 + (T.t - T.T) * .045 - 1.2 * (1 - e); CAM.elev = lerp(60, 36, e) * PI / 180; CAM.zoom = lerp(.45, .64, e);
+  CAM.x = CAM.sx = CAM.fx = 0; CAM.z = CAM.sz = CAM.fz = 0; CAM.y = lerp(-3, 1.2, e);
 }

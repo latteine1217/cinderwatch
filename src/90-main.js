@@ -19,6 +19,8 @@ function applyCamera() {
   R.dofD = (BH - _ct.x) * _cd.x - _ct.y * _cd.y + (BH - _ct.z) * _cd.z;
 }
 function updateCamera(dt) {
+  if (G.phase === 'title') { titleCamera(); return; }
+  CAM.yaw = angDamp(CAM.yaw, PI / 4, 1.5, dt); CAM.elev = damp(CAM.elev, 38 * PI / 180, 1.5, dt);
   const B = G.B; let wx = 0, wz = 0, ws = 7, boss = false;
   if (G.phase === 'play' || G.phase === 'defeat') {
     for (const m of G.mons) {
@@ -48,12 +50,12 @@ function updateCamera(dt) {
 function camGrab() { if (!CAM.man) { CAM.man = true; CAM.mx = CAM.x; CAM.mz = CAM.z; CAM.mzoom = CAM.zoom; } }
 function camZoomMin() { return Math.min(1, CAM.base * CAM.aspect / 56, CAM.base / 46); }
 function camPan(dx, dy) {
-  if (G.phase === 'crumble' || G.phase === 'rise' || G.phase === 'clear') return;
+  if (G.phase === 'crumble' || G.phase === 'rise' || G.phase === 'clear' || G.phase === 'title') return;
   camGrab(); const upp = CAM.base * CAM.aspect / CAM.mzoom / R.dw, se = Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw), du = dx * upp, dv = -dy * upp;
   CAM.mx = clamp(CAM.mx - cy * du + sy * dv / se, -17, 17); CAM.mz = clamp(CAM.mz + sy * du + cy * dv / se, -17, 17);
 }
 function camZoomAt(f, px, py) {
-  if (G.phase === 'crumble' || G.phase === 'rise' || G.phase === 'clear') return;
+  if (G.phase === 'crumble' || G.phase === 'rise' || G.phase === 'clear' || G.phase === 'title') return;
   camGrab(); const z0 = CAM.mzoom, z1 = clamp(z0 * f, camZoomMin(), 3), k = 1 - z0 / z1, upp = CAM.base * CAM.aspect / z0 / R.dw;
   const a = (px - R.dw / 2) * upp * k, b = -(py - R.dh / 2) * upp * k / Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
   CAM.mx = clamp(CAM.mx + cy * a - sy * b, -17, 17); CAM.mz = clamp(CAM.mz - sy * a - cy * b, -17, 17); CAM.mzoom = z1;
@@ -82,7 +84,7 @@ function frame(now) {
   const raw = (now - _last) / 1000, rdt = Math.min(.05, Math.max(.001, raw)); _last = now; R.frameDt = rdt;
   if (G.paused) { if (EV.length) { drainEvents(); updateFX(0, G.t); updateLights(0, G.t, CAM.x, CAM.z); presentDraw(0); } updateCamera(rdt); UI.update(rdt); }
   else { let dtSum = 0; for (let i = 0; i < G.speed; i++) { const dt = simStep(rdt); presentStep(dt, rdt); dtSum += dt; } presentDraw(dtSum); }
-  R.fade = Math.min(1, R.fade + rdt * 1.6);
+  if (G.phase !== 'title') R.fade = Math.min(1, R.fade + rdt * 1.6);
   applyCamera(); renderFrame(); UI.draw();
   if (document.hidden || raw > .25) { _acc = 0; _frames = 0; return; }
   _acc += raw; _frames++;
@@ -110,8 +112,10 @@ function boot() {
     for (const [order, nz] of [[[0, 1, 2, 0, 2, 3], 1], [[0, 3, 2, 0, 2, 1], -1]]) { const q = [[.06, 1.1, 0], [.06, .68, 0], [.44, .78, 0], [.62, .89, 0]], cols = [gold, amber, amber, gold]; for (const k of order) S.v(q[k][0], q[k][1], q[k][2], 0, 0, nz, cols[k][0], cols[k][1], cols[k][2], q[k][0] * .5, q[k][1] * .5, L_CLOTH, .9, 0, .05); }
     S.rock(.12, -.2, .04, .15, C(0x767b88), {}); S.rock(.09, .22, .03, -.12, C(0x4c505c), {});
   }, 14, { rad: .1 });
-  const B = simInit({ seed: HASH.seed, board: HASH.board, level: HASH.level, biome: HASH.biome, k: HASH.k, mode: HASH.mode, world: HASH.world, stage: HASH.stage, diff: HASH.diff, ai: HASH.ai !== '0', cleared: HASH.cleared });
-  R.scene.add(B.group); activateBoard(B, true); drainEvents();
+  // 沒帶任何對戰 flag 時進起始頁；title=1 強制進入（可配 seed/biome），title=0 強制直接開打
+  const title = HASH.title ? HASH.title !== '0' : !['seed', 'ff', 'mode', 'board', 'biome', 'level', 'k', 'phase', 'cam', 'manual', 'world', 'stage', 'diff', 'ai', 'cleared'].some(k => k in HASH);
+  const B = simInit({ seed: HASH.seed, board: HASH.board, level: HASH.level, biome: HASH.biome, k: HASH.k, mode: title ? 'title' : HASH.mode, world: HASH.world, stage: HASH.stage, diff: HASH.diff, ai: HASH.ai !== '0', cleared: HASH.cleared });
+  R.scene.add(B.group); activateBoard(B, !title); drainEvents(); if (title) titleBegin(B);
   window.addEventListener('resize', resizeRenderer);
   window.addEventListener('orientationchange', () => setTimeout(resizeRenderer, 120));
   if (window.visualViewport) window.visualViewport.addEventListener('resize', resizeRenderer);
@@ -120,7 +124,7 @@ function boot() {
   document.addEventListener('visibilitychange', () => { AU.setPaused(document.hidden); UI.dropTouches(); if (!document.hidden) { _last = performance.now(); UI.keepAwake(); } });
   window.addEventListener('blur', () => UI.dropTouches());
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => setTimeout(resizeRenderer, 60));
-  window.__cw = { G, R, CAM, UI, LT, FX, AI, PX, MON, EV, step, simStep, startGame, setPhase: p => { setPhase(p); drainEvents(); }, spawnMonster, hitMonster, MAT, tick(dt, render) { R.frameDt = dt; step(dt); R.fade = 1; applyCamera(); if (render) renderFrame(); UI.draw(); }, bench(n = 40) { const gl = R.renderer.getContext(), px = new Uint8Array(4); applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const t0 = performance.now(); for (let i = 0; i < n; i++) { applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - t0) / n).toFixed(2); }, build(i, kind, lvl) { const pad = G.B.pads[i]; if (pad.tower) return; G.gold += 999; const t = buildTower(pad, kind, false); for (let k = 0; k < 90; k++) step(1 / 30); for (let l = 0; l < (lvl || 0); l++) { G.gold += 999; upgradeTower(t); for (let k = 0; k < 90; k++) step(1 / 30); } return t.kind + t.lvl; } };
+  window.__cw = { G, R, CAM, UI, LT, FX, AI, PX, MON, EV, TITLE, titleSkip, step, simStep, startGame, setPhase: p => { setPhase(p); drainEvents(); }, spawnMonster, hitMonster, MAT, tick(dt, render) { R.frameDt = dt; step(dt); R.fade = 1; applyCamera(); if (render) renderFrame(); UI.draw(); }, bench(n = 40) { const gl = R.renderer.getContext(), px = new Uint8Array(4); applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const t0 = performance.now(); for (let i = 0; i < n; i++) { applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - t0) / n).toFixed(2); }, build(i, kind, lvl) { const pad = G.B.pads[i]; if (pad.tower) return; G.gold += 999; const t = buildTower(pad, kind, false); for (let k = 0; k < 90; k++) step(1 / 30); for (let l = 0; l < (lvl || 0); l++) { G.gold += 999; upgradeTower(t); for (let k = 0; k < 90; k++) step(1 / 30); } return t.kind + t.lvl; } };
   if (HASH.ff) { const n = Math.round(+HASH.ff * 30); for (let i = 0; i < n; i++) step(1 / 30); CAM.sx = CAM.fx; CAM.sz = CAM.fz; R.fade = 1; }
   if (HASH.phase) { setPhase(HASH.phase); drainEvents(); }
   if (HASH.cam) { const c = HASH.cam.split(',').map(Number); window.__cw.lock = c; }

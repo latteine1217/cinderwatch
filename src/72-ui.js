@@ -6,6 +6,7 @@ const UI = (() => {
     get manual() { return G.manual; }, set manual(v) { setManual(v); },
     touch: false, ptrs: new Map(), gest: null, lastTap: { t: -9, x: 0, y: 0 }, waveRect: null, followRect: null, menuRect: null, wake: null, panning: false,
     hud: [], tips: [], tip: null, keys: new Set(), sndArmed: false, vvT: 0, vvN: 0,
+    tm: { page: 'main', focus: 0 }, topt: { ai: true, diff: 'normal', mode: 'campaign' }, tOut: -1, fromTitle: false,
   };
   const COLR = { bg: 'rgba(9,11,17,0.86)', bg2: 'rgba(24,27,38,0.94)', bd: '#5d4c35', bdHi: '#e8b04a', tx: '#efe4cd', dim: '#a79e8a', amber: '#e8b04a', ember: '#ff8a3c', cold: '#8fc7ff', red: '#e5553c', dark: '#0b0d14', ok: '#9fd08a' };
   const _pv = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
@@ -45,6 +46,7 @@ const UI = (() => {
       const [x, y] = pos(e); U.touch = e.pointerType !== 'mouse'; U.mx = x; U.my = y; U.inside = true; U.gp.active = false; U.moved = 0;
       U.ptrs.set(e.pointerId, { x, y, x0: x, y0: y });
       audioGesture();
+      if (G.phase === 'title' && TITLE.t < TITLE.T) { titleSkip(); U.gest = null; U.press = null; e.preventDefault(); return; }
       CAM.za = null;
       if (U.ptrs.size === 1) { const b = btnAt(x, y); U.gest = { mode: 'tap', hud: !!b || hudAt(x, y), btn: b }; U.press = b ? b.id : null; }
       else if (U.ptrs.size === 2) { const [a, b] = [...U.ptrs.values()]; U.gest = { mode: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; U.press = null; }
@@ -86,6 +88,7 @@ const UI = (() => {
     window.addEventListener('blur', () => U.keys.clear());
     window.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('keydown', e => {
+      if (G.phase === 'title' || U.tOut >= 0) { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) titleKey(e); return; }
       if (PAN[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) { U.keys.add(e.code); e.preventDefault(); }
       if (e.repeat) return; audioGesture(); U.keepAwake(); U.touch = false;
       const k = e.key;
@@ -164,6 +167,7 @@ const UI = (() => {
   function onTap(x, y, held) {
     const now = performance.now();
     const b = held && inRect(held, x, y, U.touch ? 44 : 8) ? held : btnAt(x, y); if (b) { if (!b.hud) touchInput(); b.fn(); return; }
+    if (G.phase === 'title') return;
     if (inRect(U.menuRect, x, y, 0)) return;
     const h = pickPad(x, y);
     if (h) {
@@ -183,10 +187,20 @@ const UI = (() => {
   }
   function pollGamepad(dt) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : []; let gp = null; for (const p of pads) if (p && p.connected) { gp = p; break; }
-    if (!gp || !G.B || G.phase !== 'play') return;
+    if (!gp || !G.B || (G.phase !== 'play' && G.phase !== 'title')) return;
     const st = U.gp, b = i => !!(gp.buttons[i] && gp.buttons[i].pressed), was = i => !!st.prev[i], hit = i => b(i) && !was(i);
     let ax = (Math.abs(gp.axes[0]) > .5 ? Math.sign(gp.axes[0]) : 0) + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), ay = (Math.abs(gp.axes[1]) > .5 ? Math.sign(gp.axes[1]) : 0) + (b(13) ? 1 : 0) - (b(12) ? 1 : 0);
     st.t -= dt;
+    if (G.phase === 'title') {
+      let any = false; for (let i = 0; i < 16; i++) { if (hit(i)) any = true; st.prev[i] = b(i); }
+      if (any || ax || ay) { audioGesture(); U.touch = false; }
+      if (TITLE.t < TITLE.T) { if (any) titleSkip(); return; }
+      if ((ax || ay) && st.t <= 0) { st.t = .22; st.active = true; titleNav(ay, ay ? 0 : ax); }
+      if (!ax && !ay) st.t = 0;
+      if (any && gp.buttons[0] && gp.buttons[0].pressed) titleNav(0, 0, true);
+      else if (any && gp.buttons[1] && gp.buttons[1].pressed) titleNav(0, 0, false, true);
+      return;
+    }
     if ((ax || ay) && st.t <= 0) {
       st.t = .22; st.active = true; touchInput(); audioGesture();
       if (U.menu) { const n = U.btns.length || 1, cw = U.menu.cols, f = U.menu.focus, nr = cw ? Math.floor(f / cw) + ay : 0; U.menu.focus = cw && ay && !ax ? (nr >= 0 && nr * cw < n ? Math.min(n - 1, f + ay * cw) : f) : ((f + (ax || ay)) % n + n) % n; sfx('uiHover', CAM.x, CAM.z, .6); }
@@ -204,7 +218,92 @@ const UI = (() => {
     for (let i = 0; i < 16; i++) st.prev[i] = b(i);
   }
 
+  const cyc = (arr, v, d) => arr[(arr.indexOf(v) + d + arr.length) % arr.length], cap = w => w[0].toUpperCase() + w.slice(1);
+  function titleItems() {
+    const o = U.topt;
+    if (U.tm.page === 'main') return [{ id: 'tStart', label: 'Start', fn: titleStart }, { id: 'tOptions', label: 'Options', fn: () => titlePage('options', 0) }];
+    return [
+      { id: 'tSound', label: 'Sound', val: AU.muted ? 'Off' : 'On', fn: () => setMute(!AU.muted) },
+      { id: 'tAi', label: 'AI assist', val: o.ai ? 'On' : 'Off', fn: () => { o.ai = !o.ai; } },
+      { id: 'tDiff', label: 'Difficulty', val: cap(o.diff), fn: d => { o.diff = cyc(['easy', 'normal', 'hard'], o.diff, d || 1); } },
+      { id: 'tMode', label: 'Mode', val: cap(o.mode), fn: d => { o.mode = cyc(['campaign', 'endless'], o.mode, d || 1); } },
+      { id: 'tBack', label: 'Back', fn: () => titlePage('main', 1) },
+    ];
+  }
+  function titlePage(p, f) { U.tm.page = p; U.tm.focus = f; sfx('uiClick', CAM.x, CAM.z, .7); }
+  function titleStart() {
+    if (G.phase !== 'title') return;
+    U.tOut = 0; U.fromTitle = true; U.tm.page = 'main'; sfx('uiClick', CAM.x, CAM.z, .9); buzz(14);
+    // TODO: SAVE 合併進來後改成 startGame(SAVE.startOpts())，選項改讀寫 SAVE.data.opts
+    startGame({ mode: U.topt.mode, diff: U.topt.diff, ai: U.topt.ai });
+  }
+  function titleNav(dy, dx, ok, back) {
+    if (G.phase !== 'title') return;
+    const its = titleItems(), n = its.length, it = its[U.tm.focus = clamp(U.tm.focus, 0, n - 1)];
+    if (dy) { U.tm.focus = (U.tm.focus + dy + n) % n; sfx('uiHover', CAM.x, CAM.z, .6); }
+    else if (dx && it.val) { it.fn(dx); sfx('uiClick', CAM.x, CAM.z, .7); }
+    else if (ok) { it.fn(1); if (it.val) sfx('uiClick', CAM.x, CAM.z, .7); }
+    else if (back && U.tm.page === 'options') titlePage('main', 1);
+  }
+  function titleKey(e) {
+    audioGesture(); U.keepAwake(); U.touch = false;
+    if (G.phase !== 'title') return;
+    if (TITLE.t < TITLE.T) { titleSkip(); e.preventDefault(); return; }
+    const k = e.key, K = k.length === 1 ? k.toUpperCase() : k;
+    if (K === 'ArrowUp' || K === 'W') titleNav(-1, 0);
+    else if (K === 'ArrowDown' || K === 'S') titleNav(1, 0);
+    else if (K === 'ArrowLeft' || K === 'A') titleNav(0, -1);
+    else if (K === 'ArrowRight' || K === 'D') titleNav(0, 1);
+    else if (K === 'Enter' || K === ' ') titleNav(0, 0, true);
+    else if (K === 'Escape' || K === 'Backspace') titleNav(0, 0, false, true);
+    else if (K === 'M') setMute(!AU.muted);
+    else return;
+    e.preventDefault();
+  }
+  function drawTitle() {
+    const c = U.ctx, s = U.s, W = R.dw, H = R.dh, LH = PX.LINE * s, pad = 5 * s, mp = 6 * s, g3 = 3 * s, dpr = R.dpr || 1, T = TITLE;
+    const [iL, iT, iR, iB] = R.safe, Wr = W - iR, Hb = H - iB, tch = U.touch, mouse = U.inside && !tch && !U.panning, live = G.phase === 'title';
+    R.hudTop = 0; U.hud.length = 0; U.menuRect = U.waveRect = U.cmdRect = U.followRect = U.soundRect = null; U.hudHot = false; let hot = null;
+    const out = U.tOut >= 0 ? 1 - sat(U.tOut / .6) : 1, aT = sat((T.t - T.T + 1.3) / .8) * out, aB = sat((T.t - T.T + .8) / .8) * out;
+    if (live && T.t > .9 && T.t < T.T - 1.3) text(tch ? 'Tap to skip' : 'Click or press any key to skip', W / 2, Hb - 8 * s - LH, COLR.dim, { align: 'c', alpha: sat(Math.min(T.t - .9, T.T - 1.3 - T.t) * 2) * .8, outline: COLR.dark });
+    const its = titleItems(), opt = U.tm.page === 'options', bh = tch ? Math.max(24 * s, Math.round(44 * dpr)) : 16 * s;
+    let vw = 0; for (const v of ['Campaign', 'Endless', 'Normal', 'Easy', 'Hard', 'On', 'Off']) vw = Math.max(vw, tw('< ' + v + ' >'));
+    const bw = opt ? Math.max(tw('Difficulty') + 10 * s + vw + pad * 2, tw('Options') + mp * 2) : Math.max(84 * s, tw('Options') + pad * 4);
+    const head = opt ? LH + g3 : 0, pw = Math.min(bw + mp * 2, Wr - iL - 8 * s), ph = mp * 2 + head + its.length * bh + (its.length - 1) * g3;
+    const t1 = 'Cinderwatch', sub = G.best > 5 ? 'Best run: wave ' + G.best : '', avail = Hb - iT - 16 * s;
+    let k = s * 4; const thOf = k2 => PX.LINE * k2 + pad * 2 + (sub ? LH + s : 0);
+    while (k > s * 2 && (PX.measure(t1) * k + pad * 4 > Wr - iL - 8 * s || thOf(k) + ph + 8 * s > avail)) k--;
+    const th = thOf(k), tW = Math.max(PX.measure(t1) * k, sub ? tw(sub) : 0) + pad * 4, showT = th + ph + 8 * s <= avail;
+    const yT = iT + Math.max(8 * s, Math.round(H * .08)), yP = Math.max(showT ? yT + th + 8 * s : iT + 8 * s, Math.min(Hb - ph - Math.max(8 * s, Math.round(H * .08)), Math.round(H * .62)));
+    if (showT && aT > 0) {
+      const x = Math.round(W / 2 - tW / 2); c.globalAlpha = aT; plate(x, yT, tW, th);
+      PX.text(c, t1, W / 2, yT + pad, k, '#ffd9a8', { align: 'c', shadow: '#5a2a10' }); if (sub) text(sub, W / 2, yT + pad + PX.LINE * k + s, COLR.dim, { align: 'c' }); c.globalAlpha = 1;
+    }
+    if (aB > 0) {
+      const px = Math.round(W / 2 - pw / 2), iw = pw - mp * 2; c.globalAlpha = aB; plate(px, yP, pw, ph);
+      if (opt) text('Options', px + mp, yP + mp - s, COLR.amber);
+      let y = yP + mp + head;
+      its.forEach((it, i) => {
+        const x = px + mp, ov = mouse && U.mx >= x && U.mx <= x + iw && U.my >= y && U.my <= y + bh, down = U.press === it.id;
+        if (ov && U.moved < .2) U.tm.focus = i;
+        const lit = down || (!tch && U.tm.focus === i), dy = down ? s : 0, ty = y + Math.round((bh - LH) / 2) + s + dy;
+        if (live && aB > .5) { const r = { id: it.id, x, y, w: iw, h: bh, fn: () => { if (it.val) sfx('uiClick', CAM.x, CAM.z, .7); it.fn(1); }, hud: true }; U.btns.push(r); if (ov) hot = r; }
+        plate(x, y + dy, iw, bh, { bg: lit ? COLR.bg2 : 'rgba(16,18,27,0.96)', bd: lit ? COLR.bdHi : COLR.bd, hi: lit ? 'rgba(232,176,74,0.18)' : null });
+        if (it.val === undefined) text(it.label, x + iw / 2, ty, it.id === 'tStart' ? '#ffd9a8' : COLR.tx, { align: 'c' });
+        else { text(it.label, x + pad, ty, COLR.tx); text(lit ? '< ' + it.val + ' >' : it.val, x + iw - pad - (lit ? 0 : tw('> ')), ty, COLR.amber, { align: 'r' }); }
+        y += bh + g3;
+      });
+      c.globalAlpha = 1;
+      if (!tch && live && aB > .5) text(opt ? 'Arrows change · Enter selects · Esc goes back' : 'Arrows choose · Enter selects', W / 2, Math.min(Hb - LH - 4 * s, yP + ph + 4 * s), COLR.dim, { align: 'c', alpha: aB * .8, outline: COLR.dark });
+    }
+    if (hot !== U.hotBtn && hot) sfx('uiHover', CAM.x, CAM.z, .5);
+    U.hotBtn = hot;
+    if (HASH.fps) text(R.fpsText || '', 6 * s + iL, Hb - 30 * s, COLR.ok, { outline: COLR.dark });
+  }
+
   function update(dt) {
+    if (U.tOut >= 0 && (U.tOut += dt) > .6) U.tOut = -1;
+    if (U.fromTitle && G.phase === 'play') { U.fromTitle = false; U.titleT = 0; }
     U.idle += dt; U.moved += dt; U.hurt = Math.max(0, U.hurt - dt * 1.6); U.goldBump = Math.max(0, U.goldBump - dt * 5); U.deny = Math.max(0, U.deny - dt * 3); U.titleT += dt; U.slainBump = Math.max(0, U.slainBump - dt * 4);
     if (G.slain !== U.lastSlain) { U.lastSlain = G.slain; U.slainBump = 1; }
     { const dpr = R.dpr || 1, iw = n => PX.iconSize(n)[0], m3 = PX.measure('000'); let sc = Math.max(2, Math.round(clamp(Math.min(R.cssH / 430, R.cssW / 225), 1.6, 4) * dpr));
@@ -236,6 +335,7 @@ const UI = (() => {
   function draw() {
     const c = U.ctx, s = U.s, W = R.dw, H = R.dh, pad = 5 * s, LH = PX.LINE * s;
     c.clearRect(0, 0, W, H); U.btns.length = 0; let hot = null;
+    if (G.phase === 'title' || U.tOut >= 0) { drawTitle(); return; }
     const pix = Math.max(1, Math.round(R.dh / R.ih));
     for (const b of G.hbars) {
       const p = proj(b.x, b.y, b.z), w = (b.boss ? 34 : b.man ? 8 : 9) * pix, h = (b.boss ? 2 : 1) * pix, x = Math.round(p.x - w / 2), y = Math.round(p.y);

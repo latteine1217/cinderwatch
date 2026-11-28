@@ -4386,6 +4386,7 @@ const UI = (() => {
     get manual() { return G.manual; }, set manual(v) { setManual(v); },
     touch: false, ptrs: new Map(), gest: null, lastTap: { t: -9, x: 0, y: 0 }, waveRect: null, followRect: null, menuRect: null, wake: null, panning: false,
     hud: [], tips: [], tip: null, keys: new Set(), sndArmed: false, vvT: 0, vvN: 0,
+    tm: { page: 'main', focus: 0 }, topt: { ai: true, diff: 'normal', mode: 'campaign' }, tOut: -1, fromTitle: false,
   };
   const COLR = { bg: 'rgba(9,11,17,0.86)', bg2: 'rgba(24,27,38,0.94)', bd: '#5d4c35', bdHi: '#e8b04a', tx: '#efe4cd', dim: '#a79e8a', amber: '#e8b04a', ember: '#ff8a3c', cold: '#8fc7ff', red: '#e5553c', dark: '#0b0d14', ok: '#9fd08a' };
   const _pv = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
@@ -4425,6 +4426,7 @@ const UI = (() => {
       const [x, y] = pos(e); U.touch = e.pointerType !== 'mouse'; U.mx = x; U.my = y; U.inside = true; U.gp.active = false; U.moved = 0;
       U.ptrs.set(e.pointerId, { x, y, x0: x, y0: y });
       audioGesture();
+      if (G.phase === 'title' && TITLE.t < TITLE.T) { titleSkip(); U.gest = null; U.press = null; e.preventDefault(); return; }
       CAM.za = null;
       if (U.ptrs.size === 1) { const b = btnAt(x, y); U.gest = { mode: 'tap', hud: !!b || hudAt(x, y), btn: b }; U.press = b ? b.id : null; }
       else if (U.ptrs.size === 2) { const [a, b] = [...U.ptrs.values()]; U.gest = { mode: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; U.press = null; }
@@ -4466,6 +4468,7 @@ const UI = (() => {
     window.addEventListener('blur', () => U.keys.clear());
     window.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('keydown', e => {
+      if (G.phase === 'title' || U.tOut >= 0) { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) titleKey(e); return; }
       if (PAN[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) { U.keys.add(e.code); e.preventDefault(); }
       if (e.repeat) return; audioGesture(); U.keepAwake(); U.touch = false;
       const k = e.key;
@@ -4544,6 +4547,7 @@ const UI = (() => {
   function onTap(x, y, held) {
     const now = performance.now();
     const b = held && inRect(held, x, y, U.touch ? 44 : 8) ? held : btnAt(x, y); if (b) { if (!b.hud) touchInput(); b.fn(); return; }
+    if (G.phase === 'title') return;
     if (inRect(U.menuRect, x, y, 0)) return;
     const h = pickPad(x, y);
     if (h) {
@@ -4563,10 +4567,20 @@ const UI = (() => {
   }
   function pollGamepad(dt) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : []; let gp = null; for (const p of pads) if (p && p.connected) { gp = p; break; }
-    if (!gp || !G.B || G.phase !== 'play') return;
+    if (!gp || !G.B || (G.phase !== 'play' && G.phase !== 'title')) return;
     const st = U.gp, b = i => !!(gp.buttons[i] && gp.buttons[i].pressed), was = i => !!st.prev[i], hit = i => b(i) && !was(i);
     let ax = (Math.abs(gp.axes[0]) > .5 ? Math.sign(gp.axes[0]) : 0) + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), ay = (Math.abs(gp.axes[1]) > .5 ? Math.sign(gp.axes[1]) : 0) + (b(13) ? 1 : 0) - (b(12) ? 1 : 0);
     st.t -= dt;
+    if (G.phase === 'title') {
+      let any = false; for (let i = 0; i < 16; i++) { if (hit(i)) any = true; st.prev[i] = b(i); }
+      if (any || ax || ay) { audioGesture(); U.touch = false; }
+      if (TITLE.t < TITLE.T) { if (any) titleSkip(); return; }
+      if ((ax || ay) && st.t <= 0) { st.t = .22; st.active = true; titleNav(ay, ay ? 0 : ax); }
+      if (!ax && !ay) st.t = 0;
+      if (any && gp.buttons[0] && gp.buttons[0].pressed) titleNav(0, 0, true);
+      else if (any && gp.buttons[1] && gp.buttons[1].pressed) titleNav(0, 0, false, true);
+      return;
+    }
     if ((ax || ay) && st.t <= 0) {
       st.t = .22; st.active = true; touchInput(); audioGesture();
       if (U.menu) { const n = U.btns.length || 1, cw = U.menu.cols, f = U.menu.focus, nr = cw ? Math.floor(f / cw) + ay : 0; U.menu.focus = cw && ay && !ax ? (nr >= 0 && nr * cw < n ? Math.min(n - 1, f + ay * cw) : f) : ((f + (ax || ay)) % n + n) % n; sfx('uiHover', CAM.x, CAM.z, .6); }
@@ -4584,7 +4598,92 @@ const UI = (() => {
     for (let i = 0; i < 16; i++) st.prev[i] = b(i);
   }
 
+  const cyc = (arr, v, d) => arr[(arr.indexOf(v) + d + arr.length) % arr.length], cap = w => w[0].toUpperCase() + w.slice(1);
+  function titleItems() {
+    const o = U.topt;
+    if (U.tm.page === 'main') return [{ id: 'tStart', label: 'Start', fn: titleStart }, { id: 'tOptions', label: 'Options', fn: () => titlePage('options', 0) }];
+    return [
+      { id: 'tSound', label: 'Sound', val: AU.muted ? 'Off' : 'On', fn: () => setMute(!AU.muted) },
+      { id: 'tAi', label: 'AI assist', val: o.ai ? 'On' : 'Off', fn: () => { o.ai = !o.ai; } },
+      { id: 'tDiff', label: 'Difficulty', val: cap(o.diff), fn: d => { o.diff = cyc(['easy', 'normal', 'hard'], o.diff, d || 1); } },
+      { id: 'tMode', label: 'Mode', val: cap(o.mode), fn: d => { o.mode = cyc(['campaign', 'endless'], o.mode, d || 1); } },
+      { id: 'tBack', label: 'Back', fn: () => titlePage('main', 1) },
+    ];
+  }
+  function titlePage(p, f) { U.tm.page = p; U.tm.focus = f; sfx('uiClick', CAM.x, CAM.z, .7); }
+  function titleStart() {
+    if (G.phase !== 'title') return;
+    U.tOut = 0; U.fromTitle = true; U.tm.page = 'main'; sfx('uiClick', CAM.x, CAM.z, .9); buzz(14);
+    // TODO: SAVE 合併進來後改成 startGame(SAVE.startOpts())，選項改讀寫 SAVE.data.opts
+    startGame({ mode: U.topt.mode, diff: U.topt.diff, ai: U.topt.ai });
+  }
+  function titleNav(dy, dx, ok, back) {
+    if (G.phase !== 'title') return;
+    const its = titleItems(), n = its.length, it = its[U.tm.focus = clamp(U.tm.focus, 0, n - 1)];
+    if (dy) { U.tm.focus = (U.tm.focus + dy + n) % n; sfx('uiHover', CAM.x, CAM.z, .6); }
+    else if (dx && it.val) { it.fn(dx); sfx('uiClick', CAM.x, CAM.z, .7); }
+    else if (ok) { it.fn(1); if (it.val) sfx('uiClick', CAM.x, CAM.z, .7); }
+    else if (back && U.tm.page === 'options') titlePage('main', 1);
+  }
+  function titleKey(e) {
+    audioGesture(); U.keepAwake(); U.touch = false;
+    if (G.phase !== 'title') return;
+    if (TITLE.t < TITLE.T) { titleSkip(); e.preventDefault(); return; }
+    const k = e.key, K = k.length === 1 ? k.toUpperCase() : k;
+    if (K === 'ArrowUp' || K === 'W') titleNav(-1, 0);
+    else if (K === 'ArrowDown' || K === 'S') titleNav(1, 0);
+    else if (K === 'ArrowLeft' || K === 'A') titleNav(0, -1);
+    else if (K === 'ArrowRight' || K === 'D') titleNav(0, 1);
+    else if (K === 'Enter' || K === ' ') titleNav(0, 0, true);
+    else if (K === 'Escape' || K === 'Backspace') titleNav(0, 0, false, true);
+    else if (K === 'M') setMute(!AU.muted);
+    else return;
+    e.preventDefault();
+  }
+  function drawTitle() {
+    const c = U.ctx, s = U.s, W = R.dw, H = R.dh, LH = PX.LINE * s, pad = 5 * s, mp = 6 * s, g3 = 3 * s, dpr = R.dpr || 1, T = TITLE;
+    const [iL, iT, iR, iB] = R.safe, Wr = W - iR, Hb = H - iB, tch = U.touch, mouse = U.inside && !tch && !U.panning, live = G.phase === 'title';
+    R.hudTop = 0; U.hud.length = 0; U.menuRect = U.waveRect = U.cmdRect = U.followRect = U.soundRect = null; U.hudHot = false; let hot = null;
+    const out = U.tOut >= 0 ? 1 - sat(U.tOut / .6) : 1, aT = sat((T.t - T.T + 1.3) / .8) * out, aB = sat((T.t - T.T + .8) / .8) * out;
+    if (live && T.t > .9 && T.t < T.T - 1.3) text(tch ? 'Tap to skip' : 'Click or press any key to skip', W / 2, Hb - 8 * s - LH, COLR.dim, { align: 'c', alpha: sat(Math.min(T.t - .9, T.T - 1.3 - T.t) * 2) * .8, outline: COLR.dark });
+    const its = titleItems(), opt = U.tm.page === 'options', bh = tch ? Math.max(24 * s, Math.round(44 * dpr)) : 16 * s;
+    let vw = 0; for (const v of ['Campaign', 'Endless', 'Normal', 'Easy', 'Hard', 'On', 'Off']) vw = Math.max(vw, tw('< ' + v + ' >'));
+    const bw = opt ? Math.max(tw('Difficulty') + 10 * s + vw + pad * 2, tw('Options') + mp * 2) : Math.max(84 * s, tw('Options') + pad * 4);
+    const head = opt ? LH + g3 : 0, pw = Math.min(bw + mp * 2, Wr - iL - 8 * s), ph = mp * 2 + head + its.length * bh + (its.length - 1) * g3;
+    const t1 = 'Cinderwatch', sub = G.best > 5 ? 'Best run: wave ' + G.best : '', avail = Hb - iT - 16 * s;
+    let k = s * 4; const thOf = k2 => PX.LINE * k2 + pad * 2 + (sub ? LH + s : 0);
+    while (k > s * 2 && (PX.measure(t1) * k + pad * 4 > Wr - iL - 8 * s || thOf(k) + ph + 8 * s > avail)) k--;
+    const th = thOf(k), tW = Math.max(PX.measure(t1) * k, sub ? tw(sub) : 0) + pad * 4, showT = th + ph + 8 * s <= avail;
+    const yT = iT + Math.max(8 * s, Math.round(H * .08)), yP = Math.max(showT ? yT + th + 8 * s : iT + 8 * s, Math.min(Hb - ph - Math.max(8 * s, Math.round(H * .08)), Math.round(H * .62)));
+    if (showT && aT > 0) {
+      const x = Math.round(W / 2 - tW / 2); c.globalAlpha = aT; plate(x, yT, tW, th);
+      PX.text(c, t1, W / 2, yT + pad, k, '#ffd9a8', { align: 'c', shadow: '#5a2a10' }); if (sub) text(sub, W / 2, yT + pad + PX.LINE * k + s, COLR.dim, { align: 'c' }); c.globalAlpha = 1;
+    }
+    if (aB > 0) {
+      const px = Math.round(W / 2 - pw / 2), iw = pw - mp * 2; c.globalAlpha = aB; plate(px, yP, pw, ph);
+      if (opt) text('Options', px + mp, yP + mp - s, COLR.amber);
+      let y = yP + mp + head;
+      its.forEach((it, i) => {
+        const x = px + mp, ov = mouse && U.mx >= x && U.mx <= x + iw && U.my >= y && U.my <= y + bh, down = U.press === it.id;
+        if (ov && U.moved < .2) U.tm.focus = i;
+        const lit = down || (!tch && U.tm.focus === i), dy = down ? s : 0, ty = y + Math.round((bh - LH) / 2) + s + dy;
+        if (live && aB > .5) { const r = { id: it.id, x, y, w: iw, h: bh, fn: () => { if (it.val) sfx('uiClick', CAM.x, CAM.z, .7); it.fn(1); }, hud: true }; U.btns.push(r); if (ov) hot = r; }
+        plate(x, y + dy, iw, bh, { bg: lit ? COLR.bg2 : 'rgba(16,18,27,0.96)', bd: lit ? COLR.bdHi : COLR.bd, hi: lit ? 'rgba(232,176,74,0.18)' : null });
+        if (it.val === undefined) text(it.label, x + iw / 2, ty, it.id === 'tStart' ? '#ffd9a8' : COLR.tx, { align: 'c' });
+        else { text(it.label, x + pad, ty, COLR.tx); text(lit ? '< ' + it.val + ' >' : it.val, x + iw - pad - (lit ? 0 : tw('> ')), ty, COLR.amber, { align: 'r' }); }
+        y += bh + g3;
+      });
+      c.globalAlpha = 1;
+      if (!tch && live && aB > .5) text(opt ? 'Arrows change · Enter selects · Esc goes back' : 'Arrows choose · Enter selects', W / 2, Math.min(Hb - LH - 4 * s, yP + ph + 4 * s), COLR.dim, { align: 'c', alpha: aB * .8, outline: COLR.dark });
+    }
+    if (hot !== U.hotBtn && hot) sfx('uiHover', CAM.x, CAM.z, .5);
+    U.hotBtn = hot;
+    if (HASH.fps) text(R.fpsText || '', 6 * s + iL, Hb - 30 * s, COLR.ok, { outline: COLR.dark });
+  }
+
   function update(dt) {
+    if (U.tOut >= 0 && (U.tOut += dt) > .6) U.tOut = -1;
+    if (U.fromTitle && G.phase === 'play') { U.fromTitle = false; U.titleT = 0; }
     U.idle += dt; U.moved += dt; U.hurt = Math.max(0, U.hurt - dt * 1.6); U.goldBump = Math.max(0, U.goldBump - dt * 5); U.deny = Math.max(0, U.deny - dt * 3); U.titleT += dt; U.slainBump = Math.max(0, U.slainBump - dt * 4);
     if (G.slain !== U.lastSlain) { U.lastSlain = G.slain; U.slainBump = 1; }
     { const dpr = R.dpr || 1, iw = n => PX.iconSize(n)[0], m3 = PX.measure('000'); let sc = Math.max(2, Math.round(clamp(Math.min(R.cssH / 430, R.cssW / 225), 1.6, 4) * dpr));
@@ -4616,6 +4715,7 @@ const UI = (() => {
   function draw() {
     const c = U.ctx, s = U.s, W = R.dw, H = R.dh, pad = 5 * s, LH = PX.LINE * s;
     c.clearRect(0, 0, W, H); U.btns.length = 0; let hot = null;
+    if (G.phase === 'title' || U.tOut >= 0) { drawTitle(); return; }
     const pix = Math.max(1, Math.round(R.dh / R.ih));
     for (const b of G.hbars) {
       const p = proj(b.x, b.y, b.z), w = (b.boss ? 34 : b.man ? 8 : 9) * pix, h = (b.boss ? 2 : 1) * pix, x = Math.round(p.x - w / 2), y = Math.round(p.y);
@@ -5708,9 +5808,9 @@ function activateBoard(B, lit) {
 function presentPhase(dt) {
   const B = G.B, t = G.phaseT;
   updateBiomeLook(dt);
-  LT.envK = damp(LT.envK, G.phase === 'crumble' ? 0 : (G.phase === 'rise' && t < 2.4 ? 0 : 1), 2, dt);
+  LT.envK = damp(LT.envK, G.phase === 'crumble' || (G.phase === 'title' && !TITLE.lit) ? 0 : (G.phase === 'rise' && t < 2.4 ? 0 : 1), 2, dt);
   LT.beaconMul = damp(LT.beaconMul, B.bio.beacon || 1, 2, dt);
-  const want = G.phase === 'defeat' ? 0 : (G.phase === 'rise' ? (B.lit ? 1 : 0) : 1);
+  const want = G.phase === 'defeat' ? 0 : (G.phase === 'rise' ? (B.lit ? 1 : 0) : G.phase === 'title' ? (TITLE.lit ? 1 : 0) : 1);
   LT.beaconOn = damp(LT.beaconOn, want, want ? 3 : 1.6, dt);
   LT.beaconLevel = damp(LT.beaconLevel, G.lives / G.maxLives, 3, dt);
   if (B.beaconFlame) { const f = B.beaconFlame, lv = LT.beaconLevel; f.on = LT.beaconOn; f.size = 2.35 * (.42 + .58 * lv) * (1 - .32 * LT.beaconGutter); f.embers = 1 + 2 * lv + 6 * LT.beaconGutter; }
@@ -5726,16 +5826,15 @@ function presentPhase(dt) {
       if (y <= -60) p.mesh.visible = false;
     }
   } else if (G.phase === 'rise') {
-    for (const p of B.pieces) {
-      const u = (t - p.delay) / (p.kind === 'chunk' ? 1.15 : .8);
-      if (u < 0) continue;
-      p.mesh.visible = true;
-      if (u >= 1) { p.mesh.position.set(p.cx, p.cy, p.cz); p.mesh.rotation.set(0, 0, 0); if (!p.set) { p.set = true; if (p.kind !== 'chunk') { fxDust(p.cx, p.cy + .2, p.cz, 12, 2.2, { speed: 3 }); FX.shake = Math.min(1, FX.shake + .3); sfx('hammer', p.cx, p.cz, 1, .1); } } continue; }
-      const e = easeOut(u), k = 1 - e;
-      if (p.kind === 'chunk') { p.mesh.position.set(p.cx, p.cy - 30 * k, p.cz); p.mesh.rotation.set(p.spin.x * k * .7, p.spin.y * k * .5, p.spin.z * k * .7); }
-      else { const d = 1 - u * u; p.mesh.position.set(p.cx, p.cy + 16 * d, p.cz); p.mesh.rotation.set(0, 0, 0); }
-    }
-  }
+    for (const p of B.pieces) { const u = (t - p.delay) / (p.kind === 'chunk' ? 1.15 : .8); if (u >= 0) risePiece(p, u); }
+  } else if (G.phase === 'title') presentTitle(dt);
+}
+function risePiece(p, u) {
+  p.mesh.visible = true;
+  if (u >= 1) { p.mesh.position.set(p.cx, p.cy, p.cz); p.mesh.rotation.set(0, 0, 0); if (!p.set) { p.set = true; if (p.kind !== 'chunk') { fxDust(p.cx, p.cy + .2, p.cz, 12, 2.2, { speed: 3 }); FX.shake = Math.min(1, FX.shake + .3); sfx('hammer', p.cx, p.cz, 1, .1); } } return; }
+  const e = easeOut(u), k = 1 - e;
+  if (p.kind === 'chunk') { p.mesh.position.set(p.cx, p.cy - 30 * k, p.cz); p.mesh.rotation.set(p.spin.x * k * .7, p.spin.y * k * .5, p.spin.z * k * .7); }
+  else { const d = 1 - u * u; p.mesh.position.set(p.cx, p.cy + 16 * d, p.cz); p.mesh.rotation.set(0, 0, 0); }
 }
 
 const EV_HANDLERS = {
@@ -5956,13 +6055,13 @@ function presentStep(dt, rdt) {
   drainEvents();
   const live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
   if (live) { presentTowers(dt); presentProjectiles(dt); presentMonsters(dt); }
-  const spray = B.bio.spray;
-  if (live && B.fallAt && spray === 'lava') {
+  const spray = B.bio.spray, amb = live || G.phase === 'title';
+  if (amb && B.fallAt && spray === 'lava') {
     const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
     if (vrnd() < dt * 9) { const tau = vrr(.1, 1.1), o = f.ext + f.v0 * tau, sd = vrr(-.8, .8) * f.w; fxPart(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.2, 1.2) + vrr(-.4, .4), vrr(.2, 1.6), f.oz * vrr(.2, 1.2) + vrr(-.4, .4), vrr(.6, 1.3), vrr(.045, .075), vrr(1.8, 3), vrr(.6, 1.1), .12, { grav: 2.5, drag: .4, wob: 1 }); }
     if (vrnd() < dt * 5) { const tau = vrr(.5, 1.2), o = f.ext + f.v0 * tau, sd = vrr(-.7, .7) * f.w; fxSmoke(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.1, .4), vrr(.5, 1.3), f.oz * vrr(.1, .4), vrr(1.6, 2.8), vrr(.4, .7), 1.1, .16, .12, .11, .3, { drag: .5, rise: .2 }); }
   }
-  if (live && B.fallAt && spray === 'water') {
+  if (amb && B.fallAt && spray === 'water') {
     const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
     if (vrnd() < dt * 16) { const tau = vrr(.7, 1.25), o = f.ext + f.v0 * tau, d = 4.5 * tau * tau, sd = vrr(-.8, .8) * f.w; fxSmoke(f.x + f.ox * o + ax * sd, f.y - d, f.z + f.oz * o + az * sd, f.ox * vrr(.1, .5), vrr(-1.6, -.6), f.oz * vrr(.1, .5), vrr(.9, 1.7), vrr(.3, .5), .8, .9, 1.15, 1.5, .14, { drag: .5 }); }
     if (vrnd() < dt * 16) { const tau = vrr(.05, .5), o = f.ext + f.v0 * tau, sd = vrr(-.9, .9) * f.w; fxPart(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.8, 1.6) + vrr(-.3, .3), vrr(-1, .6) - 9 * tau, f.oz * vrr(.8, 1.6) + vrr(-.3, .3), vrr(.5, .9), vrr(.04, .065), .3, .42, .62, { grav: 9, drag: .2 }); }
@@ -6004,6 +6103,37 @@ function presentDraw(dt) {
   endParts(); endFX();
 }
 
+// 起始頁開場：純表現（碎片 delay 用 vrnd，不碰模擬）。t 秒；T 時鏡頭推近結束、標題與按鈕完整出現，之後持續環繞。
+const TITLE = { t: 0, T: 6.3, ign: 0, lit: false };
+function titleBegin(B) {
+  TITLE.t = 0; TITLE.ign = 0; TITLE.lit = false; R.fade = 0; setBoardCasting(B, true);
+  for (const p of B.pieces) { p.td = .5 + sat((p.cx + p.cz + 36) / 72) * 1.5 + vrnd() * .25 + (p.kind === 'chunk' ? 0 : 1.4 + vrnd() * .3); p.set = false; p.mesh.visible = false; }
+  sfx('rise', 0, 0, 1);
+}
+function presentTitle(dt) {
+  const B = G.B, T = TITLE; T.t += dt; const t = T.t;
+  R.fade = easeInOut(t / 1.8);
+  let done = true;
+  for (const p of B.pieces) { const u = (t - p.td) / (p.kind === 'chunk' ? 1.15 : .8); if (u < 1) done = false; if (u >= 0) risePiece(p, u); }
+  if (done && !T.ign) T.ign = t + .25;
+  if (T.ign && !T.lit && t > T.ign) {
+    const b = B.beacon; T.lit = true; setBoardCasting(B, false);
+    sfx('ignite', b.x, b.z, 1.3, 1); lightFlash(b.x, b.y + 1, b.z, 0xffa050, 2600, .7, 60); fxEmbers(b.x, b.y, b.z, 50, .6); FX.shake = .5;
+  }
+}
+function titleSkip() {
+  const T = TITLE, B = G.B; if (T.t >= T.T) return;
+  T.t = T.T; R.fade = 1;
+  for (const p of B.pieces) { p.set = true; p.mesh.visible = true; p.mesh.position.set(p.cx, p.cy, p.cz); p.mesh.rotation.set(0, 0, 0); }
+  if (!T.lit) { T.lit = true; T.ign = T.t; setBoardCasting(B, false); LT.beaconOn = 1; LT.envK = 1; }
+}
+function titleCamera() {
+  const T = TITLE, e = easeInOut(T.t / T.T);
+  CAM.man = false; CAM.za = null;
+  CAM.yaw = PI / 4 + (T.t - T.T) * .045 - 1.2 * (1 - e); CAM.elev = lerp(60, 36, e) * PI / 180; CAM.zoom = lerp(.45, .64, e);
+  CAM.x = CAM.sx = CAM.fx = 0; CAM.z = CAM.sz = CAM.fz = 0; CAM.y = lerp(-3, 1.2, e);
+}
+
 
 const CAM = { yaw: PI / 4, elev: 38 * PI / 180, dist: 90, x: 0, y: 0, z: 0, zoom: 1, fx: 0, fz: 0, sx: 0, sz: 0, man: false, mx: 0, mz: 0, mzoom: 1, base: 27, aspect: 1.6, za: null };
 const _cr = new THREE.Vector3(), _cu = new THREE.Vector3(), _cd = new THREE.Vector3(), _ct = new THREE.Vector3();
@@ -6025,6 +6155,8 @@ function applyCamera() {
   R.dofD = (BH - _ct.x) * _cd.x - _ct.y * _cd.y + (BH - _ct.z) * _cd.z;
 }
 function updateCamera(dt) {
+  if (G.phase === 'title') { titleCamera(); return; }
+  CAM.yaw = angDamp(CAM.yaw, PI / 4, 1.5, dt); CAM.elev = damp(CAM.elev, 38 * PI / 180, 1.5, dt);
   const B = G.B; let wx = 0, wz = 0, ws = 7, boss = false;
   if (G.phase === 'play' || G.phase === 'defeat') {
     for (const m of G.mons) {
@@ -6054,12 +6186,12 @@ function updateCamera(dt) {
 function camGrab() { if (!CAM.man) { CAM.man = true; CAM.mx = CAM.x; CAM.mz = CAM.z; CAM.mzoom = CAM.zoom; } }
 function camZoomMin() { return Math.min(1, CAM.base * CAM.aspect / 56, CAM.base / 46); }
 function camPan(dx, dy) {
-  if (G.phase === 'crumble' || G.phase === 'rise' || G.phase === 'clear') return;
+  if (G.phase === 'crumble' || G.phase === 'rise' || G.phase === 'clear' || G.phase === 'title') return;
   camGrab(); const upp = CAM.base * CAM.aspect / CAM.mzoom / R.dw, se = Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw), du = dx * upp, dv = -dy * upp;
   CAM.mx = clamp(CAM.mx - cy * du + sy * dv / se, -17, 17); CAM.mz = clamp(CAM.mz + sy * du + cy * dv / se, -17, 17);
 }
 function camZoomAt(f, px, py) {
-  if (G.phase === 'crumble' || G.phase === 'rise' || G.phase === 'clear') return;
+  if (G.phase === 'crumble' || G.phase === 'rise' || G.phase === 'clear' || G.phase === 'title') return;
   camGrab(); const z0 = CAM.mzoom, z1 = clamp(z0 * f, camZoomMin(), 3), k = 1 - z0 / z1, upp = CAM.base * CAM.aspect / z0 / R.dw;
   const a = (px - R.dw / 2) * upp * k, b = -(py - R.dh / 2) * upp * k / Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
   CAM.mx = clamp(CAM.mx + cy * a - sy * b, -17, 17); CAM.mz = clamp(CAM.mz - sy * a - cy * b, -17, 17); CAM.mzoom = z1;
@@ -6088,7 +6220,7 @@ function frame(now) {
   const raw = (now - _last) / 1000, rdt = Math.min(.05, Math.max(.001, raw)); _last = now; R.frameDt = rdt;
   if (G.paused) { if (EV.length) { drainEvents(); updateFX(0, G.t); updateLights(0, G.t, CAM.x, CAM.z); presentDraw(0); } updateCamera(rdt); UI.update(rdt); }
   else { let dtSum = 0; for (let i = 0; i < G.speed; i++) { const dt = simStep(rdt); presentStep(dt, rdt); dtSum += dt; } presentDraw(dtSum); }
-  R.fade = Math.min(1, R.fade + rdt * 1.6);
+  if (G.phase !== 'title') R.fade = Math.min(1, R.fade + rdt * 1.6);
   applyCamera(); renderFrame(); UI.draw();
   if (document.hidden || raw > .25) { _acc = 0; _frames = 0; return; }
   _acc += raw; _frames++;
@@ -6116,8 +6248,10 @@ function boot() {
     for (const [order, nz] of [[[0, 1, 2, 0, 2, 3], 1], [[0, 3, 2, 0, 2, 1], -1]]) { const q = [[.06, 1.1, 0], [.06, .68, 0], [.44, .78, 0], [.62, .89, 0]], cols = [gold, amber, amber, gold]; for (const k of order) S.v(q[k][0], q[k][1], q[k][2], 0, 0, nz, cols[k][0], cols[k][1], cols[k][2], q[k][0] * .5, q[k][1] * .5, L_CLOTH, .9, 0, .05); }
     S.rock(.12, -.2, .04, .15, C(0x767b88), {}); S.rock(.09, .22, .03, -.12, C(0x4c505c), {});
   }, 14, { rad: .1 });
-  const B = simInit({ seed: HASH.seed, board: HASH.board, level: HASH.level, biome: HASH.biome, k: HASH.k, mode: HASH.mode, world: HASH.world, stage: HASH.stage, diff: HASH.diff, ai: HASH.ai !== '0', cleared: HASH.cleared });
-  R.scene.add(B.group); activateBoard(B, true); drainEvents();
+  // 沒帶任何對戰 flag 時進起始頁；title=1 強制進入（可配 seed/biome），title=0 強制直接開打
+  const title = HASH.title ? HASH.title !== '0' : !['seed', 'ff', 'mode', 'board', 'biome', 'level', 'k', 'phase', 'cam', 'manual', 'world', 'stage', 'diff', 'ai', 'cleared'].some(k => k in HASH);
+  const B = simInit({ seed: HASH.seed, board: HASH.board, level: HASH.level, biome: HASH.biome, k: HASH.k, mode: title ? 'title' : HASH.mode, world: HASH.world, stage: HASH.stage, diff: HASH.diff, ai: HASH.ai !== '0', cleared: HASH.cleared });
+  R.scene.add(B.group); activateBoard(B, !title); drainEvents(); if (title) titleBegin(B);
   window.addEventListener('resize', resizeRenderer);
   window.addEventListener('orientationchange', () => setTimeout(resizeRenderer, 120));
   if (window.visualViewport) window.visualViewport.addEventListener('resize', resizeRenderer);
@@ -6126,7 +6260,7 @@ function boot() {
   document.addEventListener('visibilitychange', () => { AU.setPaused(document.hidden); UI.dropTouches(); if (!document.hidden) { _last = performance.now(); UI.keepAwake(); } });
   window.addEventListener('blur', () => UI.dropTouches());
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => setTimeout(resizeRenderer, 60));
-  window.__cw = { G, R, CAM, UI, LT, FX, AI, PX, MON, EV, step, simStep, startGame, setPhase: p => { setPhase(p); drainEvents(); }, spawnMonster, hitMonster, MAT, tick(dt, render) { R.frameDt = dt; step(dt); R.fade = 1; applyCamera(); if (render) renderFrame(); UI.draw(); }, bench(n = 40) { const gl = R.renderer.getContext(), px = new Uint8Array(4); applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const t0 = performance.now(); for (let i = 0; i < n; i++) { applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - t0) / n).toFixed(2); }, build(i, kind, lvl) { const pad = G.B.pads[i]; if (pad.tower) return; G.gold += 999; const t = buildTower(pad, kind, false); for (let k = 0; k < 90; k++) step(1 / 30); for (let l = 0; l < (lvl || 0); l++) { G.gold += 999; upgradeTower(t); for (let k = 0; k < 90; k++) step(1 / 30); } return t.kind + t.lvl; } };
+  window.__cw = { G, R, CAM, UI, LT, FX, AI, PX, MON, EV, TITLE, titleSkip, step, simStep, startGame, setPhase: p => { setPhase(p); drainEvents(); }, spawnMonster, hitMonster, MAT, tick(dt, render) { R.frameDt = dt; step(dt); R.fade = 1; applyCamera(); if (render) renderFrame(); UI.draw(); }, bench(n = 40) { const gl = R.renderer.getContext(), px = new Uint8Array(4); applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const t0 = performance.now(); for (let i = 0; i < n; i++) { applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - t0) / n).toFixed(2); }, build(i, kind, lvl) { const pad = G.B.pads[i]; if (pad.tower) return; G.gold += 999; const t = buildTower(pad, kind, false); for (let k = 0; k < 90; k++) step(1 / 30); for (let l = 0; l < (lvl || 0); l++) { G.gold += 999; upgradeTower(t); for (let k = 0; k < 90; k++) step(1 / 30); } return t.kind + t.lvl; } };
   if (HASH.ff) { const n = Math.round(+HASH.ff * 30); for (let i = 0; i < n; i++) step(1 / 30); CAM.sx = CAM.fx; CAM.sz = CAM.fz; R.fade = 1; }
   if (HASH.phase) { setPhase(HASH.phase); drainEvents(); }
   if (HASH.cam) { const c = HASH.cam.split(',').map(Number); window.__cw.lock = c; }
