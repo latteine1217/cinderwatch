@@ -115,7 +115,7 @@ function buildTower(pad, kind, byPlayer) {
   return t;
 }
 function upgradeTower(t, byPlayer) {
-  if (!t || t.lvl >= 2 || t.state !== 'active' || G.phase !== 'play') return false; const c = t.def.cost[t.lvl + 1]; if (G.gold < c) return false;
+  if (!t || t.lvl >= TOWER_MAX || t.state !== 'active' || G.phase !== 'play') return false; const c = t.def.cost[t.lvl + 1]; if (G.gold < c) return false;
   G.gold -= c; t.upgrade();
   emit('goldSpend', { gold: G.gold, x: t.x, y: t.y, z: t.z, byPlayer });
   return true;
@@ -133,7 +133,7 @@ function aiThink(dt) {
   const cnt = {}; for (const k of TOWER_KINDS) cnt[k] = 0; for (const t of towers) cnt[t.kind]++;
   const lt = G.leakTypes; let air = 0, armor = 0, swarm = 0; for (const ty in lt) { const c = MON[ty].cat; if (c === 'air') air += lt[ty]; else if (c === 'armor') armor += lt[ty]; else if (c === 'swarm') swarm += lt[ty]; }
   const gatePress = sat(G.leaks / 8), ctx = { N, cnt, air, armor, swarm, towers, rel: 0 };
-  if (aiSpell(!empty.length && towers.every(t => t.lvl >= 2))) return;
+  if (aiSpell(!empty.length && towers.every(t => t.lvl >= TOWER_MAX))) return;
   const opts = [];
   for (const kind of TOWER_KINDS) {
     const def = TOWER[kind], ai = def.ai;
@@ -154,7 +154,7 @@ function aiThink(dt) {
     }
   }
   for (const t of towers) {
-    if (t.state !== 'active' || t.lvl >= 2) continue;
+    if (t.state !== 'active' || t.lvl >= TOWER_MAX) continue;
     const c = t.def.cost[t.lvl + 1], use = sat(t.recent / 60);
     let sc = (.5 + use * .9 + (t.lvl === 0 ? .12 : 0)) * (N >= 4 ? 1.25 : .7) * (empty.length === 0 ? 1.6 : 1) * (110 / c);
     if (t.def.ai.upMul) sc *= t.def.ai.upMul(ctx);

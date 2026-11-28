@@ -2967,7 +2967,7 @@ const G = {
   towers: [], mons: [], men: [], arrows: [], shells: [], hbars: [], phase: 'play',
 };
 // 塔種由 63-66 的 module 以 defTower 註冊；檔名數字決定 TOWER_KINDS 順序（選單與 AI 都依此順序）
-const TOWER = {}, TOWER_KINDS = [];
+const TOWER = {}, TOWER_KINDS = [], TOWER_MAX = 3;
 function rangeInfo(d, l, nx) { return nx ? 'Next: range ' + d.range[l].toFixed(1) + ' · damage ' + d.dmg[l] : 'Range ' + d.range[l].toFixed(1) + ' · Damage ' + d.dmg[l]; }
 function defTower(kind, M) { if (TOWER[kind]) throw new Error('duplicate tower kind ' + kind); TOWER[kind] = M; TOWER_KINDS.push(kind); return M; }
 
@@ -2984,7 +2984,13 @@ function blueprint(kind, lvl) {
     S.cyl(bs * .3, bs * .22, x, y + bs * .56, z, iron, { n: 8, l: L_METAL, rt: 1.5, rough: .6 });
     S.cyl(bs * .4, .04, x, y + bs * .68, z, COL.ember, { n: 8, emis: .55, jit: 0 });
   };
-  TOWER[kind].model({ piece, brazier, corners, mounts, w, wd, wl, st, sdk, sl, iron, rng }, lvl);
+  TOWER[kind].model({ piece, brazier, corners, mounts, w, wd, wl, st, sdk, sl, iron, rng }, Math.min(lvl, 2));
+  // 第 3 級沿用第 2 級模型，加上金色台座與旗幟，各塔種不必另建模型
+  if (lvl >= 3) piece('crest', 9, S => {
+    S.cyl(1.3, .1, 0, .05, 0, mulC(COL.gold, .8), { n: 12, l: L_METAL, rough: .35 }); const x = -.95, z = .95, y1 = mounts.top + .5;
+    S.seg([x, 0, z], [x, y1, z], .05, .035, wd, { l: L_WOOD, n: 4 }); S.sph(.09, x, y1 + .06, z, COL.gold, { l: L_METAL, w: 6, h: 4, smooth: false });
+    const T = new Soup(); clothPanel(T, { x0: 0, x1: .72, yTop: 0, len: .52, z: 0, col: COL.gold, col2: COL.clothR, rng, nx: 4, ny: 3, rag: .1, sway: 1.1 }); S.merge(T, { p: [x + .04, y1 - .08, z], ao: null });
+  });
   pieces.sort((a, b) => a.order - b.order);
   return { pieces, mounts };
 }
@@ -3033,7 +3039,7 @@ class Tower {
     this.state = 'active'; this.appear = 0;
     emit('towerFinish', { t: this });
   }
-  upgrade() { if (this.lvl >= 2 || this.state !== 'active') return false; this.lvl++; this.spent += this.def.cost[this.lvl]; for (const m of this.men) m.lvlUp = true; this.begin(); return true; }
+  upgrade() { if (this.lvl >= TOWER_MAX || this.state !== 'active') return false; this.lvl++; this.spent += this.def.cost[this.lvl]; for (const m of this.men) m.lvlUp = true; this.begin(); return true; }
   sell() {
     this.alive = false; this.pad.tower = null;
     for (const m of this.men) m.leave = true;
@@ -3518,7 +3524,7 @@ function buildTower(pad, kind, byPlayer) {
   return t;
 }
 function upgradeTower(t, byPlayer) {
-  if (!t || t.lvl >= 2 || t.state !== 'active' || G.phase !== 'play') return false; const c = t.def.cost[t.lvl + 1]; if (G.gold < c) return false;
+  if (!t || t.lvl >= TOWER_MAX || t.state !== 'active' || G.phase !== 'play') return false; const c = t.def.cost[t.lvl + 1]; if (G.gold < c) return false;
   G.gold -= c; t.upgrade();
   emit('goldSpend', { gold: G.gold, x: t.x, y: t.y, z: t.z, byPlayer });
   return true;
@@ -3536,7 +3542,7 @@ function aiThink(dt) {
   const cnt = {}; for (const k of TOWER_KINDS) cnt[k] = 0; for (const t of towers) cnt[t.kind]++;
   const lt = G.leakTypes; let air = 0, armor = 0, swarm = 0; for (const ty in lt) { const c = MON[ty].cat; if (c === 'air') air += lt[ty]; else if (c === 'armor') armor += lt[ty]; else if (c === 'swarm') swarm += lt[ty]; }
   const gatePress = sat(G.leaks / 8), ctx = { N, cnt, air, armor, swarm, towers, rel: 0 };
-  if (aiSpell(!empty.length && towers.every(t => t.lvl >= 2))) return;
+  if (aiSpell(!empty.length && towers.every(t => t.lvl >= TOWER_MAX))) return;
   const opts = [];
   for (const kind of TOWER_KINDS) {
     const def = TOWER[kind], ai = def.ai;
@@ -3557,7 +3563,7 @@ function aiThink(dt) {
     }
   }
   for (const t of towers) {
-    if (t.state !== 'active' || t.lvl >= 2) continue;
+    if (t.state !== 'active' || t.lvl >= TOWER_MAX) continue;
     const c = t.def.cost[t.lvl + 1], use = sat(t.recent / 60);
     let sc = (.5 + use * .9 + (t.lvl === 0 ? .12 : 0)) * (N >= 4 ? 1.25 : .7) * (empty.length === 0 ? 1.6 : 1) * (110 / c);
     if (t.def.ai.upMul) sc *= t.def.ai.upMul(ctx);
@@ -3655,7 +3661,7 @@ function simStep(rdt) {
 }
 
 defTower('archer', {
-  name: 'Archer tower', short: 'Archers', icon: 'archer', cost: [70, 90, 140], range: [6.2, 6.8, 7.4], dmg: [9, 11, 14], rate: [.85, .78, .7], n: [1, 2, 3], air: true, ground: true, light: [80, 105, 140], desc: ['Fast flaming arrows.', 'Can hit flyers.'],
+  name: 'Archer tower', short: 'Archers', icon: 'archer', cost: [70, 90, 140, 240], range: [6.2, 6.8, 7.4, 7.9], dmg: [9, 11, 14, 19], rate: [.85, .78, .7, .6], n: [1, 2, 3, 3], air: true, ground: true, light: [80, 105, 140, 160], desc: ['Fast flaming arrows.', 'Can hit flyers.'],
   fire: true, lightR: 12, debris: 'plank',
   ai: { ideal: .36, need: c => c.air * .2 + (c.N === 0 ? 1 : 0), upMul: c => 1 + c.air * .06 },
   info: rangeInfo,
@@ -3733,7 +3739,7 @@ defTower('archer', {
 
 const BOMBARD_GUN = { y: .4, pitch: -.42, rz: -.3, rx: -.1, muz: .2 };
 defTower('bombard', {
-  name: 'Bombard', short: 'Bombard', icon: 'bombard', cost: [120, 130, 190], range: [7.4, 8.0, 8.6], minRange: 2.3, dmg: [36, 60, 98], splash: [1.55, 1.8, 2.1], rate: [2.9, 2.7, 2.5], air: false, ground: true, light: [50, 62, 80], desc: ['Slow shells that burst.', 'Ground targets only.'], fire: true, lightR: 10.5, debris: 'rubble',
+  name: 'Bombard', short: 'Bombard', icon: 'bombard', cost: [120, 130, 190, 280], range: [7.4, 8.0, 8.6, 9.1], minRange: 2.3, dmg: [36, 60, 98, 150], splash: [1.55, 1.8, 2.1, 2.4], rate: [2.9, 2.7, 2.5, 2.3], air: false, ground: true, light: [50, 62, 80, 95], desc: ['Slow shells that burst.', 'Ground targets only.'], fire: true, lightR: 10.5, debris: 'rubble',
   ai: { ideal: .22, need: c => c.armor * .08 + c.swarm * .06 + (c.N >= 2 && c.cnt.bombard === 0 ? .5 : 0) },
   info: rangeInfo,
   model(P, lvl) {
@@ -3784,7 +3790,7 @@ defTower('bombard', {
 });
 
 defTower('spire', {
-  name: 'Storm spire', short: 'Spire', icon: 'spire', cost: [110, 120, 180], range: [5.5, 6.0, 6.5], dmg: [17, 25, 35], jumps: [3, 4, 6], rate: [2.3, 2.1, 1.9], slow: [.36, .42, .48], slowT: [1.3, 1.5, 1.7], air: true, ground: true, light: [16, 20, 26], desc: ['Chain lightning that slows.', 'Can hit flyers.'], fire: false, lightR: 10.5, debris: 'rubble',
+  name: 'Storm spire', short: 'Spire', icon: 'spire', cost: [110, 120, 180, 260], range: [5.5, 6.0, 6.5, 7.0], dmg: [17, 25, 35, 47], jumps: [3, 4, 6, 8], rate: [2.3, 2.1, 1.9, 1.7], slow: [.36, .42, .48, .54], slowT: [1.3, 1.5, 1.7, 1.9], air: true, ground: true, light: [16, 20, 26, 32], desc: ['Chain lightning that slows.', 'Can hit flyers.'], fire: false, lightR: 10.5, debris: 'rubble',
   ai: { ideal: .2, need: c => c.air * .12 + c.armor * .1, upMul: c => 1 + c.armor * .05 },
   info: rangeInfo,
   model(P, lvl) {
@@ -3821,7 +3827,7 @@ defTower('spire', {
 });
 
 defTower('guard', {
-  name: 'Guard post', short: 'Guards', icon: 'guard', cost: [80, 90, 150], range: [3.4, 3.7, 4.0], n: [2, 3, 3], hp: [62, 90, 135], dmg: [7, 10, 15], rate: [7, 6, 5], air: false, ground: true, light: [55, 70, 90], desc: ['Footmen who block', 'and duel on the road.'], fire: true, lightR: 10.5, debris: 'plank',
+  name: 'Guard post', short: 'Guards', icon: 'guard', cost: [80, 90, 150, 240], range: [3.4, 3.7, 4.0, 4.3], n: [2, 3, 3, 3], hp: [62, 90, 135, 190], dmg: [7, 10, 15, 21], rate: [7, 6, 5, 4.2], air: false, ground: true, light: [55, 70, 90, 105], desc: ['Footmen who block', 'and duel on the road.'], fire: true, lightR: 10.5, debris: 'plank',
   ai: { ideal: .22, blocker: true, need: c => c.swarm * .04 + (c.N >= 1 && c.cnt.guard === 0 ? .9 : 0), site(c, pad, o) { o.sc *= .8 + .5 * c.rel; for (const t of c.towers) if (t.def.ai.blocker && Math.abs(t.pad.s - pad.s) < 9) o.syn -= .5; } },
   info: (d, l, nx) => (nx ? 'Next: ' : '') + d.n[l] + ' footmen · ' + d.hp[l] + ' health',
   model(P, lvl) {
@@ -4691,13 +4697,13 @@ const UI = (() => {
         text(ls[0], px + mp, ty, lit || fk ? COLR.tx : COLR.dim); text(ls[1], px + mp, ty + LH + s, COLR.dim); if (ls[2]) text(ls[2], px + mp, ty + LH * 2 + s, COLR.dim);
         if (tch && m.sel) { const can = G.gold >= TOWER[m.sel].cost[0]; text(can ? 'Tap again to build' : 'Not enough gold yet', px + mp, ty + LH * 3 + 2 * s, can ? COLR.amber : COLR.red); }
       } else {
-        const t = m.tower, d = t.def, maxed = t.lvl >= 2, upc = maxed ? 0 : d.cost[t.lvl + 1], can = !maxed && G.gold >= upc && t.state === 'active', refund = Math.round(t.spent * .6), L1 = t.lvl + 1;
+        const t = m.tower, d = t.def, maxed = t.lvl >= TOWER_MAX, upc = maxed ? 0 : d.cost[t.lvl + 1], can = !maxed && G.gold >= upc && t.state === 'active', refund = Math.round(t.spent * .6), L1 = t.lvl + 1;
         const ul = maxed ? 'Max level' : 'Upgrade ' + upc, sl = m.sellArm ? 'Confirm +' + refund : 'Sell +' + refund, iw9 = 9 * s, bw3 = Math.max(tw(ul), tw(sl), tw('Confirm +' + refund)) + iw9 + 11 * s, bh = (tch ? 24 : 15) * s, by0 = Math.round((bh - LH) / 2);
         const st = d.info(d, t.lvl, false), nx = maxed ? t.kills + ' kills' : d.info(d, L1, true);
         const wP = Math.max(bw3 * 2 + 3 * s, tw(d.name) + 26 * s, tw(st), tw(nx)) + mp * 2, hP = mp * 2 + LH * 3 + 6 * s + bh, [px, py] = place(wP, hP);
         U.menuRect = { x: px, y: py, w: wP, h: hP };
         plate(px, py, wP, hP); text(d.name, px + mp, py + mp - s, COLR.amber);
-        for (let i = 0; i < 3; i++) PX.icon(c, i <= t.lvl ? 'star' : 'starEmpty', px + wP - mp - (3 - i) * 6 * s, py + mp, s);
+        for (let i = 0; i <= TOWER_MAX; i++) PX.icon(c, i <= t.lvl ? 'star' : 'starEmpty', px + wP - mp - (TOWER_MAX + 1 - i) * 6 * s, py + mp, s);
         text(st, px + mp, py + mp + LH + s, COLR.tx); text(nx, px + mp, py + mp + LH * 2 + 2 * s, maxed ? COLR.dim : COLR.ok);
         const by = py + mp + LH * 3 + 6 * s, bwf = Math.floor((wP - mp * 2 - 3 * s) / 2);
         let r = button(px + mp, by, bwf, bh, 'up', can, () => doUpgrade(t), null, false);
@@ -5359,7 +5365,7 @@ function scaffoldGeo(w, h) {
 function arrowMatrix(x, y, z, dx, dy, dz) { _tq.setFromUnitVectors(_tz, _tv.set(dx, dy, dz).normalize()); return _tm.compose(_tv.set(x, y, z), _tq, _ts.set(1, 1, 1)); }
 
 function makeGun(t, v) {
-  const mt = t.mounts, L = mt.gunLen, r = mt.gunR, S = new Soup(), br = t.lvl === 2 ? COL.iron : COL.bronze;
+  const mt = t.mounts, L = mt.gunLen, r = mt.gunR, S = new Soup(), br = t.lvl >= 2 ? COL.iron : COL.bronze;
   S.cyl(.42, .12, 0, .06, 0, COL.woodD, { n: 8, l: L_WOOD }); for (const sg of [-1, 1]) { S.box(.09, .34, .62, sg * (r + .07), .26, 0, COL.wood, { l: L_WOOD }); S.cyl(.17, .07, sg * (r + .16), .17, -.12, COL.woodD, { n: 8, r: [0, 0, HPI], l: L_WOOD }); }
   v.carriage = new THREE.Mesh(S.build(), MAT.world); v.carriage.castShadow = v.carriage.receiveShadow = true; v.carriage.position.set(mt.gun[0], mt.gun[1], mt.gun[2]); v.group.add(v.carriage);
   const Bq = new Soup(), o = () => ({ n: 8, l: L_METAL, r: [HPI, 0, 0], rough: .42 });

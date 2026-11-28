@@ -12,7 +12,7 @@ function scaffoldGeo(w, h) {
 function arrowMatrix(x, y, z, dx, dy, dz) { _tq.setFromUnitVectors(_tz, _tv.set(dx, dy, dz).normalize()); return _tm.compose(_tv.set(x, y, z), _tq, _ts.set(1, 1, 1)); }
 
 function makeGun(t, v) {
-  const mt = t.mounts, L = mt.gunLen, r = mt.gunR, S = new Soup(), br = t.lvl === 2 ? COL.iron : COL.bronze;
+  const mt = t.mounts, L = mt.gunLen, r = mt.gunR, S = new Soup(), br = t.lvl >= 2 ? COL.iron : COL.bronze;
   S.cyl(.42, .12, 0, .06, 0, COL.woodD, { n: 8, l: L_WOOD }); for (const sg of [-1, 1]) { S.box(.09, .34, .62, sg * (r + .07), .26, 0, COL.wood, { l: L_WOOD }); S.cyl(.17, .07, sg * (r + .16), .17, -.12, COL.woodD, { n: 8, r: [0, 0, HPI], l: L_WOOD }); }
   v.carriage = new THREE.Mesh(S.build(), MAT.world); v.carriage.castShadow = v.carriage.receiveShadow = true; v.carriage.position.set(mt.gun[0], mt.gun[1], mt.gun[2]); v.group.add(v.carriage);
   const Bq = new Soup(), o = () => ({ n: 8, l: L_METAL, r: [HPI, 0, 0], rough: .42 });

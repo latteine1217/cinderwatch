@@ -12,7 +12,7 @@ This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwat
 
 ## What is in it
 
-- **Four towers, three levels each**, raised piece by piece inside scaffolding: archer tower, bombard, storm spire and guard post.
+- **Four towers, four levels each**, raised piece by piece inside scaffolding: archer tower, bombard, storm spire and guard post. The fourth level is a costly masterwork, marked by a gold plinth and banner, that soaks up late-board gold.
 - **Twenty kinds of monster**, each with its own model and trick. Skeletons, giant rats, slimes that split, shield-bearing knights and bats are joined by:
   - ghouls that run faster as they are hurt, dire wolves, and cave spiders and scarabs that slip past the guards
   - sappers whose powder keg blows up friend and foe, and wraiths that arrows and swords pass through while they fade

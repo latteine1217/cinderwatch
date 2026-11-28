@@ -7,7 +7,7 @@ const G = {
   towers: [], mons: [], men: [], arrows: [], shells: [], hbars: [], phase: 'play',
 };
 // 塔種由 63-66 的 module 以 defTower 註冊；檔名數字決定 TOWER_KINDS 順序（選單與 AI 都依此順序）
-const TOWER = {}, TOWER_KINDS = [];
+const TOWER = {}, TOWER_KINDS = [], TOWER_MAX = 3;
 function rangeInfo(d, l, nx) { return nx ? 'Next: range ' + d.range[l].toFixed(1) + ' · damage ' + d.dmg[l] : 'Range ' + d.range[l].toFixed(1) + ' · Damage ' + d.dmg[l]; }
 function defTower(kind, M) { if (TOWER[kind]) throw new Error('duplicate tower kind ' + kind); TOWER[kind] = M; TOWER_KINDS.push(kind); return M; }
 
@@ -24,7 +24,13 @@ function blueprint(kind, lvl) {
     S.cyl(bs * .3, bs * .22, x, y + bs * .56, z, iron, { n: 8, l: L_METAL, rt: 1.5, rough: .6 });
     S.cyl(bs * .4, .04, x, y + bs * .68, z, COL.ember, { n: 8, emis: .55, jit: 0 });
   };
-  TOWER[kind].model({ piece, brazier, corners, mounts, w, wd, wl, st, sdk, sl, iron, rng }, lvl);
+  TOWER[kind].model({ piece, brazier, corners, mounts, w, wd, wl, st, sdk, sl, iron, rng }, Math.min(lvl, 2));
+  // 第 3 級沿用第 2 級模型，加上金色台座與旗幟，各塔種不必另建模型
+  if (lvl >= 3) piece('crest', 9, S => {
+    S.cyl(1.3, .1, 0, .05, 0, mulC(COL.gold, .8), { n: 12, l: L_METAL, rough: .35 }); const x = -.95, z = .95, y1 = mounts.top + .5;
+    S.seg([x, 0, z], [x, y1, z], .05, .035, wd, { l: L_WOOD, n: 4 }); S.sph(.09, x, y1 + .06, z, COL.gold, { l: L_METAL, w: 6, h: 4, smooth: false });
+    const T = new Soup(); clothPanel(T, { x0: 0, x1: .72, yTop: 0, len: .52, z: 0, col: COL.gold, col2: COL.clothR, rng, nx: 4, ny: 3, rag: .1, sway: 1.1 }); S.merge(T, { p: [x + .04, y1 - .08, z], ao: null });
+  });
   pieces.sort((a, b) => a.order - b.order);
   return { pieces, mounts };
 }
@@ -73,7 +79,7 @@ class Tower {
     this.state = 'active'; this.appear = 0;
     emit('towerFinish', { t: this });
   }
-  upgrade() { if (this.lvl >= 2 || this.state !== 'active') return false; this.lvl++; this.spent += this.def.cost[this.lvl]; for (const m of this.men) m.lvlUp = true; this.begin(); return true; }
+  upgrade() { if (this.lvl >= TOWER_MAX || this.state !== 'active') return false; this.lvl++; this.spent += this.def.cost[this.lvl]; for (const m of this.men) m.lvlUp = true; this.begin(); return true; }
   sell() {
     this.alive = false; this.pad.tower = null;
     for (const m of this.men) m.leave = true;
