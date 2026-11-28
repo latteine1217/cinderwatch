@@ -1,0 +1,27 @@
+# Changelog
+
+Changes in this fork since upstream `6640b81` (Make flyers follow the road and retune difficulty).
+
+## Unreleased (2026-11-28)
+
+### Gameplay
+
+- Cosmetic effects now draw from their own random stream (`vrnd`), so adding or tuning a visual effect no longer shifts gameplay. A given seed therefore plays out differently than it did upstream.
+- Board transitions (crumble and rise) still last as long as their piece animation, about 4.5 to 4.9 s per board. The piece timing now comes from a per-board random stream, so a seed reaches its next board at the same moment in every build.
+
+### Controls
+
+- With a gamepad, up and down move between rows when the build menu wraps onto several rows. Left and right still step through the buttons one at a time.
+- Number hints on build buttons stop at 9 once the menu holds more than nine tower kinds.
+
+### Architecture
+
+- Each tower kind is a self-contained module (`src/63`–`66-tower-*.js`), registered with `defTower`. Its stats, model, behaviour, AI weights and menu text live in one file. The build menu and the AI read the list of kinds from `TOWER_KINDS`.
+- Monster abilities are `TRAITS` entries with lifecycle hooks, and death styles are `DEATHS` entries. `updateUnits` no longer refers to any ability by name.
+- Board mirroring goes through one registry (`B.mreg`). Unregistered board data with x/z coordinates throws on load.
+- The battle is split into a simulation (`src/60`–`66`) and a presentation (`src/85-present.js`), joined by a per-step event queue (`EV`, `emit`). The simulation files contain no rendering, audio, HUD or cosmetic-random calls. Presentation draws once per frame after all speed sub-steps.
+
+### Tooling
+
+- `tools/sim.mjs` runs the battle simulation in Node without a browser or WebGL. Its fingerprints match the browser's exactly, and `createSim()` lets scripts build towers, spawn monsters and step the simulation.
+- `.gitignore` covers local agent notes and `tools/__pycache__/`.
