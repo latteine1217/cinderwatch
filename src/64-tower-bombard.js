@@ -31,7 +31,7 @@ defTower('bombard', {
   },
   onFinish(t) { t.gunYaw = t.yaw; },
   update(t, dt, d, lvl) {
-    const tgt = findTarget(t.x, t.z, d.range[lvl], false, true, d.minRange);
+    const tgt = findTarget(t.x, t.z, d.range[lvl], false, true, d.minRange, true);
     t.recoil = Math.max(0, t.recoil - dt * 1.6);
     let aligned = false;
     if (tgt) {

@@ -27,7 +27,7 @@ defTower('spire', {
         hops.push({ from, to, j });
         const cx = cur.x, cz = cur.z; slowMonster(cur, d.slow[lvl], d.slowT[lvl]); hitMonster(cur, dmg, 'bolt', 0, 0, t);
         dmg *= .86; from = to; let nb = null, nd = jr * jr;
-        for (const m of G.mons) { if (m.dead || m.hp <= 0 || !m.vis || hit.includes(m)) continue; const dd = dist2(cx, cz, m.x, m.z); if (dd < nd) { nd = dd; nb = m; } }
+        for (const m of G.mons) { if (m.dead || m.hp <= 0 || !m.vis || m.burrowed || m.downT > 0 || hit.includes(m)) continue; const dd = dist2(cx, cz, m.x, m.z); if (dd < nd) { nd = dd; nb = m; } }
         cur = nb;
       }
       emit('bolt', { t, cp: [cp.x, cp.y, cp.z], tx: tgt.x, ty: tgt.y + 1.2, tz: tgt.z, hops, lvl });

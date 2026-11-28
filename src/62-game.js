@@ -18,10 +18,15 @@ const ROSTER = {
   slime: [9.5, 1, 3, .9, 3, 2], spider: [3, 3, 6, .25, 3, 2], scarab: [1.9, 5, 8, .18, 2, 0], knight: [12.5, 1, 3, .5, 4, 2], wolf: [5.5, 2, 4, .35, 4, 1.6], bomber: [6, 1, 2, .8, 4, 1.2],
   wraith: [9, 1, 3, .7, 5, 1.4], toad: [8, 1, 3, .7, 5, .7], wisp: [2.6, 4, 7, .22, 5, .8], drummer: [13, 1, 1, 1, 6, .9], gargoyle: [11, 1, 3, .6, 6, .9],
   necro: [18, 1, 1, 1.2, 7, .9], mummy: [15, 1, 2, .9, 7, .9], brute: [32, 1, 1, 2, 8, .7], golem: [40, 1, 1, 2, 8, .7], brood: [30, 1, 1, 2, 9, .6],
+  revenant: [16, 1, 2, .8, 7, 1.3], banshee: [13, 1, 2, .9, 11, 1.2], frosthound: [8.5, 2, 3, .45, 7, 1.4], rimeguard: [15, 1, 2, .75, 11, 1.3],
+  plaguebearer: [16, 1, 2, .9, 11, 1.3], marshfly: [7.5, 2, 4, .45, 7, 1.3], cinderknight: [14, 1, 2, .85, 7, 1.4], ashdrake: [15, 1, 2, .8, 11, 1.2],
+  sandwurm: [13.5, 1, 2, .8, 7, 1.4], anubis: [20, 1, 1, 1.2, 11, 1.2],
 };
 function waveMenu(k, level) {
   const w = level * 5 + k, bio = G.B.bio, menu = [];
   for (const ty in ROSTER) {
+    const mc = MON[ty].camp;
+    if (mc && (G.mode !== 'campaign' || mc !== bio.key)) continue;
     const r = ROSTER[ty], mul = bio.mobs[ty] === undefined ? 1 : bio.mobs[ty], un = Math.min(r[4], bio.early[ty] || 99), wt = r[5] ? r[5] * mul : (bio.mobs[ty] || 0);
     if (w >= un && wt > 0) menu.push([ty, wt * (w === un && w > 1 ? 2.2 : 1)]);
   }
@@ -204,7 +209,7 @@ function startCrumble() {
   const B = G.B, mons = G.mons.filter(m => !m.dead), men = G.men.filter(f => !f.dead), towers = G.towers.slice();
   for (const m of mons) { m.dead = true; m.alive = false; m.foe = null; }
   for (const f of men) { f.dead = f.gone = true; f.alive = false; }
-  G.mons.length = 0; G.men.length = 0; G.arrows.length = 0; G.shells.length = 0;
+  G.mons.length = 0; G.men.length = 0; G.arrows.length = 0; G.shells.length = 0; G.zones.length = 0;
   for (const t of towers) { t.archers.length = 0; t.alive = false; t.state = 'gone'; }
   // 碎片 delay 決定轉場長度，屬模擬；用每個戰場自己的 RNG，Node 與瀏覽器才會一致
   const q = makeRng(B.seed * 613 + 29);
@@ -223,7 +228,7 @@ function beginBattle(first) {
   const B = G.B;
   G.lives = G.maxLives; G.gold = 300 + 80 * G.level; G.bountyMul = 1 + .18 * G.level; G.dmgMul = 1; G.press = clampPress(lerp(G.press, 1, .5));
   G.aiAssisted = false; G.clearStars = 0; G.clearAssisted = false;
-  for (const k of SPELL_KINDS) G.spellCd[k] = 0; G.k = 0; G.maxK = G.mode === 'campaign' && G.stage === 4 ? 6 : 5; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
+  for (const k of SPELL_KINDS) G.spellCd[k] = 0; G.zones.length = 0; G.k = 0; G.maxK = G.mode === 'campaign' && G.stage === 4 ? 6 : 5; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
   const n = 4 + Math.min(3, G.level);
   for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.cave.s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
   envBegin();
@@ -326,6 +331,7 @@ function simStep(rdt) {
     for (const k of SPELL_KINDS) G.spellCd[k] = Math.max(0, G.spellCd[k] - dt);
     updateWaves(dt); envStep(dt); aiThink(dt);
     for (const t of G.towers) if (t.alive) t.update(dt);
+    updateZones(dt);
     updateUnits(dt);
     for (let i = G.mons.length - 1; i >= 0; i--) if (G.mons[i].dead) swapRemove(G.mons, i);
     updateProjectiles(dt);

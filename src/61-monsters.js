@@ -27,6 +27,16 @@ const MON = {
   queen: { name: 'Brood Queen', tip: 'Keeps hatching spiders.', hp: 1150, spd: .85, rad: 1.1, mass: 40, bounty: 200, lives: 5, hitH: 1.0, top: 2.0, dmg: 40, atkT: 1.5, eye: [3.8, .3, .9], scale: 4.2, boss: true, summon: { type: 'spider', n: 2, every: 8, max: 99, hp: 1 }, death: 'bug', cat: 'armor', tint: [.85, .55, 1.0] },
   colossus: { name: 'Magma Colossus', tip: 'Speeds up when it is nearly dead.', hp: 1250, spd: .7, rad: 1.05, mass: 60, bounty: 200, lives: 5, hitH: 2.2, top: 4.3, dmg: 60, atkT: 2.0, eye: [4, 1.6, .3], scale: 3.0, boss: true, armor: .65, slowRes: .3, enrage: [.3, 1.35], death: 'rock', cat: 'armor', tint: [1.5, .5, .26] },
   king: { name: 'The Buried King', tip: 'Summons mummies to walk with him.', hp: 1050, spd: .8, rad: .92, mass: 40, bounty: 200, lives: 5, hitH: 2.2, top: 4.2, dmg: 46, atkT: 1.7, eye: [.6, 3.0, 2.6], scale: 2.7, boss: true, summon: { type: 'mummy', n: 1, every: 13, max: 99, hp: .45 }, death: 'bones', blade: true, cat: 'armor', tint: [1.2, 1.0, .55] },
+  revenant: { name: 'Revenant', tip: 'Rises again after it first falls.', hp: 110, spd: 1.02, rad: .3, mass: 2.3, bounty: 18, lives: 1, hitH: .8, top: 1.6, dmg: 12, atkT: 1.05, eye: [3.6, .6, .4], scale: 1.12, armor: .5, revive: { hp: .45, delay: 2.4, max: 1 }, death: 'bones', blade: true, cat: 'armor', tint: [1.35, .48, .42], camp: 'ashen' },
+  banshee: { name: 'Banshee', tip: 'A wailing flyer whose hex slows nearby towers.', hp: 62, spd: 1.45, rad: .28, mass: .8, bounty: 14, lives: 1, hitH: .75, top: 1.5, dmg: 0, atkT: 1, eye: [2.2, 1.6, 3.6], scale: .96, fly: true, hex: { r: 4.5, slow: .72, dur: 1.8 }, death: 'ghost', cat: 'air', alt: [1.6, 2.4], flap: 6, tint: [1.65, 1.65, 1.95], camp: 'ashen' },
+  frosthound: { name: 'Frosthound', tip: 'Charges through footmen and shrugs off frost.', hp: 58, spd: 2.4, rad: .32, mass: 1.1, bounty: 10, lives: 1, hitH: .42, top: .9, dmg: 14, atkT: .72, eye: [.8, 2.4, 3.8], scale: 1.08, slowRes: .6, charge: { every: 5.5, dur: 1.4, spd: 1.65 }, death: 'fur', cat: 'swarm', tint: [.65, 1.45, 2.4], camp: 'frost' },
+  rimeguard: { name: 'Rimeguard', tip: 'Its frost shield blocks slows; flaming arrows shatter it.', hp: 125, spd: .98, rad: .3, mass: 2.4, bounty: 17, lives: 1, hitH: .8, top: 1.6, dmg: 11, atkT: 1.05, eye: [.7, 2.2, 3.8], scale: 1.1, shield: { max: .45, delay: 6, weak: 'arrow' }, death: 'bones', blade: true, cat: 'armor', tint: [.95, 1.3, 1.85], camp: 'frost' },
+  plaguebearer: { name: 'Plaguebearer', tip: 'Leaves a toxic pool on death that harms footmen and hastens bugs.', hp: 165, spd: .92, rad: .36, mass: 3.4, bounty: 18, lives: 1, hitH: .7, top: 1.35, dmg: 14, atkT: 1.2, eye: [1.6, 3.6, .4], scale: .85, hazard: { mode: 'death', r: 2, dur: 4.5, dps: 7, kind: 'poison' }, death: 'flesh', tint: [.65, 1.55, .45], camp: 'fen' },
+  marshfly: { name: 'Marshfly', tip: 'Bursts into swift wisps when shot down.', hp: 34, spd: 1.95, rad: .24, mass: .4, bounty: 8, lives: 1, hitH: 0, top: .4, dmg: 0, atkT: 1, eye: [1.4, 3.6, .4], scale: 1.35, fly: true, split: ['wisp', 2], death: 'bat', cat: 'air', alt: [2.5, 3.4], flap: 19, tint: [.55, 2.2, .45], camp: 'fen' },
+  cinderknight: { name: 'Cinderknight', tip: 'Armored sapper that detonates violently against footmen.', hp: 96, spd: 1.18, rad: .3, mass: 2.2, bounty: 16, lives: 2, hitH: .8, top: 1.6, dmg: 0, atkT: 1, eye: [3.8, 1.4, .2], scale: 1.1, armor: .28, explode: { r: 2, dmg: 55, men: 38 }, death: 'bones', cat: 'armor', tint: [1.75, .75, .28], camp: 'ember' },
+  ashdrake: { name: 'Ashdrake', tip: 'Armored drake that surges forward once wounded.', hp: 95, spd: 1.5, rad: .34, mass: 1.5, bounty: 17, lives: 1, hitH: 0, top: .65, dmg: 0, atkT: 1, eye: [3.8, 1.0, .15], scale: 1.28, fly: true, armor: .4, enrage: [.5, 1.35], death: 'rock', cat: 'air', alt: [2.5, 3.3], flap: 8.5, tint: [1.85, .52, .26], camp: 'ember' },
+  sandwurm: { name: 'Sandwurm', tip: 'Burrows past footmen and arrows. Bombard shells blast it out.', hp: 115, spd: 1.35, rad: .34, mass: 2.0, bounty: 15, lives: 1, hitH: .26, top: .65, dmg: 11, atkT: .85, eye: [3.6, 2.2, .4], scale: 1.35, burrow: [3.2, 2.4, 1.25], death: 'bug', tint: [1.85, 1.45, .68], camp: 'dunes' },
+  anubis: { name: 'Anubis Priest', tip: 'Shielded priest that summons scarabs. Lightning breaks its ward.', hp: 120, spd: .88, rad: .3, mass: 1.8, bounty: 22, lives: 1, hitH: .8, top: 1.8, dmg: 6, atkT: 1.15, eye: [.6, 3.2, 3.0], scale: 1.12, summon: { type: 'scarab', n: 3, every: 7, max: 3, hp: .8 }, shield: { max: .35, delay: 7, weak: 'bolt' }, death: 'bones', tint: [1.6, 1.28, .55], camp: 'dunes' },
 };
 for (const k in MON) MON[k].spd *= .9;
 
@@ -34,7 +44,7 @@ for (const k in MON) MON[k].spd *= .9;
 // 各 hook 依本表的 key 順序執行，順序沿用重構前 updateUnits/killMonster 的順序；summon 會消耗 rnd，調換會改變行為指紋。
 const TRAITS = {
   explode: { tick(m) { if (!m.foe) return; m.hp = 0; killMonster(m, 'blast', 0, 0, null); return true; }, onGone(m, p) { blastAround(m, p); } },
-  split: { onDeath(m, p) { if (G.mons.length >= 90) return; const [ty, n] = p; for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) * 2 - 1 : 0; spawnMonster(ty, { s: Math.max(.5, m.s - .15 - .1 * Math.abs(u)), lat: clamp(m.lat + u * .34, -.95, .95), hpMul: m.maxHp / m.def.hp, pop: 1 }).kl = u * 2.2; } } },
+  split: { onDeath(m, p) { if (G.mons.length >= 90) return; const [ty, n] = p, fl = MON[ty].fly; for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) * 2 - 1 : 0; const q = spawnMonster(ty, fl ? { s: Math.max(.5, m.s - .15), x: m.x + u * .45, y: m.y, z: m.z - u * .4, hpMul: m.maxHp / m.def.hp, pop: 1 } : { s: Math.max(.5, m.s - .15 - .1 * Math.abs(u)), lat: clamp(m.lat + u * .34, -.95, .95), hpMul: m.maxHp / m.def.hp, pop: 1 }); if (fl) { q.vx = u * 2.4; q.vz = -u * 1.4; } else q.kl = u * 2.2; } } },
   regen: { tick(m, dt, c, p) { if (m.hp < m.maxHp && G.t - m.hitAt > 2.2) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * p * dt); } },
   ghost: { intang: true, tick(m, dt, c, p) { m.gT = (m.gT + dt) % (p[0] + p[1]); m.eth = m.gT < p[0]; } },
   aura: {
@@ -65,6 +75,66 @@ const TRAITS = {
   frenzy: { tick(m, dt, c, p) { c.want *= 1 + p * (1 - m.hp / m.maxHp); } },
   enrage: { tick(m, dt, c, p) { if (m.hp >= m.maxHp * p[0]) return; c.want *= p[1]; if (!m.rage) { m.rage = true; emit('enrage', { m }); } } },
   hop: { tick(m, dt, c, p) { if (!m.foe) m.hop = (m.hop + dt * p[0] * (1 - m.slowF * .6)) % 1; c.gait = (m.hop > .22 && m.hop < .62) ? p[1] : .1; } },
+  shield: {
+    init(m, p) { m.maxSh = m.sh = m.maxHp * p.max; },
+    tick(m, dt, c, p) { if (m.sh < m.maxSh && G.t - m.hitAt > p.delay) m.sh = Math.min(m.maxSh, m.sh + m.maxSh * .1 * dt); },
+  },
+  hex: {
+    init(m) { m.hexT = 0; },
+    tick(m, dt, c, p) {
+      if (!m.vis) return;
+      m.hexT -= dt; if (m.hexT > 0) return;
+      m.hexT = .5; const r2 = p.r * p.r, hit = [];
+      for (const tw of G.towers) if (tw.alive && tw.state === 'active' && dist2(tw.x, tw.z, m.x, m.z) < r2) { tw.hexT = Math.max(tw.hexT, p.dur); tw.hexMul = Math.min(tw.hexMul || 1, p.slow); hit.push(tw); }
+      if (hit.length) emit('hex', { m, towers: hit });
+    },
+  },
+  burrow: {
+    init(m) { m.burT = 0; m.burrowed = false; },
+    tick(m, dt, c, p) {
+      if (!m.vis) return;
+      const was = m.burrowed; m.burT = (m.burT + dt) % (p[0] + p[1]); m.burrowed = m.burT >= p[0];
+      if (m.burrowed !== was) { if (m.burrowed && m.foe) { m.foe = null; m.atk = -1; } emit('burrow', { m, down: m.burrowed }); }
+      if (m.burrowed) c.want *= p[2];
+    },
+  },
+  hazard: {
+    init(m, p) { if (p.mode === 'step') m.hazT = p.every || 1.2; },
+    tick(m, dt, c, p) {
+      if (p.mode !== 'step' || !m.vis || m.dying) return;
+      m.hazT -= dt; if (m.hazT <= 0) { m.hazT = p.every || 1.2; addZone(m.x, m.y, m.z, p); }
+    },
+    onDeath(m, p) { if (p.mode === 'death') addZone(m.x, m.y, m.z, p); },
+  },
+  revive: {
+    tick(m, dt, c, p) {
+      if (m.downT <= 0) return;
+      m.downT -= dt; m.mv = 0; m.atk = -1; m.vf = 0; m.spdNow = 0;
+      if (m.downT <= 0) { m.downT = 0; m.hp = m.maxHp * p.hp; m.flash = 1; m.pop = 1; emit('revive', { m }); }
+      return true;
+    },
+  },
+  charge: {
+    init(m, p) { m.chgT = p.every * .35; m.chg = 0; m.chgHit = false; },
+    tick(m, dt, c, p) {
+      if (m.chg > 0) {
+        c.want *= p.spd;
+        if (m.foe && !m.foe.dead && !m.chgHit) {
+          const f = m.foe; m.chgHit = true; m.chg = 0;
+          const dx = f.x - m.x, dz = f.z - m.z, l = Math.hypot(dx, dz) || 1, dmg = Math.round(m.def.dmg * 1.25 * G.dmgMul);
+          f.hp -= dmg * envManHurt(f); f.flash = 1; f.flinch = 1; f.x += dx / l * .55; f.z += dz / l * .55;
+          emit('chargeHit', { m, f, dx, dz, l });
+          if (f.hp <= 0) { killFootman(f, dx / l, dz / l); m.foe = null; }
+          return;
+        }
+        m.chg = Math.max(0, m.chg - dt);
+        return;
+      }
+      if (!m.vis || m.foe) return;
+      m.chgT -= dt;
+      if (m.chgT <= 0) { m.chg = p.dur; m.chgT = p.every; m.chgHit = false; emit('charge', { m }); }
+    },
+  },
 };
 for (const ty in MON) { const d = MON[ty]; d.traits = Object.keys(TRAITS).filter(k => d[k]); d.intang = d.traits.some(k => TRAITS[k].intang); }
 
@@ -76,13 +146,15 @@ function spawnMonster(type, o = {}) {
     flash: 0, flinch: 0, atk: -1, cd: rr(.1, .5), foe: null, prog: 0, vis: false, dead: false, dying: 0, ks: 0, kl: 0, hop: rnd(), rad: def.rad * (o.radMul || 1), mass: def.mass,
     hitH: def.hitH, scale: def.scale, fly: !!def.fly, torch: false, flame: null, tint: (bt && bt[type]) || def.tint || null, men: 0, struck: false, step: 0, alive: true, lI: 0, lx: 0, ly: 0, lz: 0, lseed: rnd() * 9, vx: 0, vz: 0, pop: o.pop || 0,
     haste: 0, hitAt: -9, beat: 0, eth: false, gT: rnd() * 4, cast: 0, sumN: 0, sumT: 0, stT: 0, rage: false,
+    sh: 0, maxSh: 0, hexT: 0, burT: 0, burrowed: false, hazT: 0, downT: 0, revN: 0, chgT: 0, chg: 0, chgHit: false, zHaste: 0,
   };
   const si = (m.lseed * 1e6) | 0; m.ph = h2(si, 1, 7) * 6; m.scale = def.scale * (.95 + h2(si, 2, 7) * .1); m.beat = h2(si, 3, 7) * 6;
   for (const k of def.traits) { const T = TRAITS[k]; if (T.init) T.init(m, def[k]); }
   m.home = m.lane = m.lat;
   if (def.glow) { m.glowL = true; m.lI = def.glow; m.lCol = B.bio.wispHex || 0xb0a0ff; }
   if (m.fly) {
-    const c = B.cave; m.x = c.x + rr(-.5, .5); m.z = c.z + rr(-1, 1); m.y = c.y + 2.2; m.s = c.s + rr(0, .6);
+    if (o.x !== undefined) { m.x = o.x; m.y = o.y; m.z = o.z; m.s = o.s; }
+    else { const c = B.cave; m.x = c.x + rr(-.5, .5); m.z = c.z + rr(-1, 1); m.y = c.y + 2.2; m.s = c.s + rr(0, .6); }
     m.alt = rr(def.alt[0], def.alt[1]); m.side = rr(-1.1, 1.1) * (def.glow ? 1.4 : 1); m.vis = true;
   } else { const p = pathAt(B, m.s, _ap); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat; m.y = p.y; }
   emit('monSpawn', { m });
@@ -90,15 +162,25 @@ function spawnMonster(type, o = {}) {
 }
 function removeMonster(m) { m.dead = true; m.alive = false; if (m.foe) m.foe = null; emit('monRemove', { m }); }
 
-function slowMonster(m, f, t) { if (m.def.boss) { f *= .4; t *= .6; } if (m.def.slowRes) f *= 1 - m.def.slowRes; m.slowF = Math.max(m.slowF, f); m.slowT = Math.max(m.slowT, t); }
+function slowMonster(m, f, t) { if (m.sh > 0 || m.burrowed || m.downT > 0) return; if (m.def.boss) { f *= .4; t *= .6; } if (m.def.slowRes) f *= 1 - m.def.slowRes; m.slowF = Math.max(m.slowF, f); m.slowT = Math.max(m.slowT, t); }
 function hitMonster(m, dmg, kind, dx, dz, tower) {
-  if (m.dead || m.hp <= 0) return false;
+  if (m.dead || m.hp <= 0 || m.downT > 0) return false;
+  if (m.burrowed) {
+    if (kind === 'arrow' || kind === 'bolt' || kind === 'sword') { emit('monHit', { m, kind, burMiss: true }); return false; }
+    if (kind === 'blast') { dmg *= 1.25; m.burrowed = false; m.burT = 0; emit('burrow', { m, down: false, forced: true }); }
+  }
   if (m.eth) { if (kind === 'arrow' || kind === 'sword') { emit('monHit', { m, kind, ethMiss: true }); return false; } dmg *= .5; }
-  if (kind === 'arrow' && m.def.armor) { dmg *= m.def.armor; emit('monHit', { m, kind, armorPing: true }); }
+  let dealt = 0;
+  if (m.sh > 0) {
+    const w = m.def.shield && m.def.shield.weak === kind ? 1.5 : 1, sd = dmg * w;
+    if (sd < m.sh) { m.sh -= sd; dealt = sd; dmg = 0; }
+    else { dealt = m.sh; dmg -= m.sh / w; m.sh = 0; emit('shieldBreak', { m }); }
+  }
+  if (kind === 'arrow' && m.def.armor && dmg > 0) { dmg *= m.def.armor; emit('monHit', { m, kind, armorPing: true }); }
   m.hp -= dmg; m.flash = 1; m.flinch = m.def.boss ? Math.max(m.flinch, .25) : 1; m.hitAt = G.t;
   const kb = (kind === 'blast' ? 2.6 : kind === 'sword' ? 1.3 : kind === 'arrow' ? .7 : .2) / Math.sqrt(m.mass);
   if (!m.fly && (dx || dz)) { const p = pathAt(G.B, m.s, _ap); m.ks += (dx * p.tx + dz * p.tz) * kb; m.kl += (-dx * p.tz + dz * p.tx) * kb; }
-  if (tower) { tower.dealt += dmg; tower.recent += dmg; }
+  if (tower) { tower.dealt += dealt + dmg; tower.recent += dealt + dmg; }
   if (m.hp <= 0) { killMonster(m, kind, dx, dz, tower); return true; }
   return false;
 }
@@ -108,7 +190,12 @@ function blastAround(m, ex) {
   for (const f of G.men) { if (f.dead) continue; const d = Math.hypot(f.x - m.x, f.z - m.z); if (d < ex.r) { f.hp -= ex.men * G.dmgMul * .6 * envManHurt(f); f.flash = 1; f.flinch = 1; if (f.hp <= 0) killFootman(f, (f.x - m.x) / (d || 1), (f.z - m.z) / (d || 1)); } }
 }
 function killMonster(m, kind, dx, dz, tower) {
-  const def = m.def; if (tower) tower.kills++;
+  const def = m.def;
+  if (def.revive && m.revN < def.revive.max) {
+    m.revN++; m.hp = 0; m.downT = def.revive.delay; m.foe = null; m.atk = -1; m.mv = 0; m.slowT = 0; m.slowF = 0;
+    emit('monDown', { m, kind, dx: dx || 0, dz: dz || 0 }); return;
+  }
+  if (tower) tower.kills++;
   if (def.boss) { m.dying = 1.9; m.hp = 0; m.foe = null; G.slowmo = 1.4; emit('bossDying', { m }); return; }
   G.slain++; G.waveKills++;
   const bounty = Math.round(def.bounty * G.bountyMul), coins = clamp(Math.round(def.bounty / 3), 1, 6);
@@ -154,10 +241,10 @@ function footmanThink(f, dt) {
   const rally = slotPos(f, _fp), rs = tw.pad.s;
   if (f.leave) { f.gone = true; f.alive = false; emit('manLeave', { f }); return; }
   let m = f.target;
-  if (m && (m.dead || m.hp <= 0 || Math.abs(m.s - rs) > 3.0 || m.dying)) { if (m.foe === f) m.foe = null; m.men = Math.max(0, m.men - 1); m = f.target = null; }
+  if (m && (m.dead || m.hp <= 0 || m.burrowed || m.downT > 0 || Math.abs(m.s - rs) > 3.0 || m.dying)) { if (m.foe === f) m.foe = null; m.men = Math.max(0, m.men - 1); m = f.target = null; }
   if (!m && f.state !== 'march') {
     let best = null, bd = 1e9;
-    for (const q of G.mons) { if (q.dead || q.fly || q.hp <= 0 || !q.vis || q.dying || q.def.intang) continue; if (Math.abs(q.s - rs) > 2.5) continue; const d = dist2(f.x, f.z, q.x, q.z) + q.men * 6; if (d < bd) { bd = d; best = q; } }
+    for (const q of G.mons) { if (q.dead || q.fly || q.hp <= 0 || !q.vis || q.dying || q.def.intang || q.burrowed || q.downT > 0) continue; if (Math.abs(q.s - rs) > 2.5) continue; const d = dist2(f.x, f.z, q.x, q.z) + q.men * 6; if (d < bd) { bd = d; best = q; } }
     if (best) { m = f.target = best; best.men++; }
   }
   if (m) {
@@ -201,7 +288,7 @@ function updateUnits(dt) {
   const B = G.B, mons = G.mons, men = G.men, L = B.L, maxLatBase = ROAD_HALF + .04;
   for (let i = men.length - 1; i >= 0; i--) { const f = men[i]; if (f.gone) { swapRemove(men, i); continue; } footmanThink(f, dt); if (f.gone) swapRemove(men, i); }
   _units.length = 0;
-  for (const m of mons) { m.haste = 0; if (!m.dead && !m.fly && !m.def.intang) _units.push(m); }
+  for (const m of mons) { m.haste = 0; if (!m.dead && !m.fly && !m.def.intang && !m.burrowed && !(m.downT > 0)) _units.push(m); }
   for (const d of mons) if (!d.dead) for (const k of d.def.traits) { const T = TRAITS[k]; if (T.pre) T.pre(d, mons, d.def[k]); }
   for (const f of men) if (!f.dead && f.onRoad) _units.push(f);
   const U = _units, nu = U.length;
@@ -216,7 +303,7 @@ function updateUnits(dt) {
       if (m.dying <= 0) finishBoss(m); continue;
     }
     if (m.foe && (m.foe.dead || m.foe.gone)) m.foe = null;
-    const c = _trc; c.want = def.spd * m.spdMul * (1 - m.slowF) * (1 + m.haste) * envSpd(m); c.gait = 1;
+    const c = _trc; c.want = def.spd * m.spdMul * (1 - m.slowF) * (1 + m.haste + (m.zHaste || 0)) * envSpd(m); c.gait = 1;
     let gone = false; for (const k of def.traits) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, def[k])) { gone = true; break; } }
     if (gone) continue;
     const want = c.want; let v = want * c.gait, obstacle = null, og = 9;
@@ -224,7 +311,7 @@ function updateUnits(dt) {
       if (!m.foe) for (const f of men) if (!f.dead && f.onRoad && f.s > m.s - .3 && f.s - m.s < 1.9 && Math.abs(f.lat - m.lat) < 1.4) { m.foe = f; break; }
       if (m.foe) v *= .55;
     } else if (m.foe) v = 0;
-    else if (!def.intang) for (let j = 0; j < nu; j++) {
+    else if (!def.intang && !m.burrowed) for (let j = 0; j < nu; j++) {
       const o = U[j]; if (o === m || (def.slip && o.isMan)) continue; const ds = o.s - m.s; if (ds <= 0 || ds > 1.7 + m.rad + o.rad) continue;
       if (Math.abs(o.lat - m.lat) > (m.rad + o.rad) * .92) continue;
       const gap = ds - (m.rad + o.rad), lim = Math.max(0, (o.vf || 0) + gap * 2.6);
@@ -269,7 +356,7 @@ function updateUnits(dt) {
     }
   }
   for (const m of mons) {
-    if (m.dead || m.fly) continue;
+    if (m.dead || m.fly || m.downT > 0) continue;
     const dx = m.x - m._x0, dz = m.z - m._z0, maxLat = Math.max(0, maxLatBase - m.rad * .7);
     if (dx || dz) { m.s = Math.max(.3, m.s + clamp(dx * m._tx + dz * m._tz, -.12, .12)); m.lat = clamp(m.lat + (-dx * m._tz + dz * m._tx), -maxLat, maxLat); }
     const p = pathAt(B, m.s, _ap); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat;
@@ -280,7 +367,10 @@ function updateUnits(dt) {
   }
 }
 function updateBat(m, dt) {
-  const B = G.B, b = B.beacon, def = m.def, v = def.spd * m.spdMul * (1 - m.slowF);
+  const B = G.B, b = B.beacon, def = m.def, c = _trc;
+  c.want = def.spd * m.spdMul * (1 - m.slowF); c.gait = 1;
+  if (def.traits.length) for (const k of def.traits) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, def[k])) return; }
+  const v = c.want;
   m.s = Math.min(B.L, m.s + v * dt);
   const f = clamp(m.s / PATH_STEP, 0, B.n - 1.001), i = Math.floor(f), u = f - i, dxp = B.ax[i + 1] - B.ax[i], dzp = B.az[i + 1] - B.az[i], dl = Math.hypot(dxp, dzp) || 1;
   const lat = m.side + Math.sin(G.t * (def.glow ? 2.6 : 1.7) + m.lseed * 3) * (def.glow ? .7 : .45), e = sat((m.s - (B.L - 6)) / 6), e2 = e * e * (3 - 2 * e);
@@ -301,4 +391,37 @@ function leak(m) {
   G.lives = Math.max(0, G.lives - n); G.leaks++; G.waveLeaks++; G.leakTypes[m.type] = (G.leakTypes[m.type] || 0) + n;
   emit('monLeak', { m });
   removeMonster(m);
+}
+
+// 地表危害區域（hazard trait）；上限 16 個，超過取代最舊者。
+const POISON_BUGS = { spider: 1, scarab: 1, brood: 1 };
+function addZone(x, y, z, p) {
+  const zn = { x, y, z, r: p.r, dur: p.dur, t: p.dur, dps: p.dps, kind: p.kind };
+  if (G.zones.length >= 16) G.zones.shift();
+  G.zones.push(zn);
+  emit('zone', { z: zn });
+  return zn;
+}
+function updateZones(dt) {
+  const Z = G.zones;
+  for (const m of G.mons) if (m.zHaste) m.zHaste = 0;
+  if (!Z.length) return;
+  for (let i = Z.length - 1; i >= 0; i--) {
+    const zn = Z[i]; zn.t -= dt;
+    if (zn.t <= 0) { Z.splice(i, 1); continue; }
+    const r2 = zn.r * zn.r;
+    for (const f of G.men) {
+      if (f.dead || f.gone) continue;
+      if (dist2(f.x, f.z, zn.x, zn.z) <= r2) {
+        f.hp -= zn.dps * G.dmgMul * dt * envManHurt(f);
+        if (f.hp <= 0) killFootman(f, f.x - zn.x, f.z - zn.z);
+      }
+    }
+    if (zn.kind === 'poison') {
+      for (const m of G.mons) {
+        if (m.dead || m.fly || !POISON_BUGS[m.type]) continue;
+        if (dist2(m.x, m.z, zn.x, zn.z) <= r2) m.zHaste = .2;
+      }
+    }
+  }
 }
