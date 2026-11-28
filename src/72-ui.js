@@ -65,6 +65,7 @@ const UI = (() => {
     tm: { page: 'main', focus: 0, sr: 0, sc: 0 }, tOut: -1, fromTitle: false, wantStages: false, defFocus: 0, spCd: {}, spFx: {}, spLift: {},
   };
   const COLR = { bg: 'rgba(9,11,17,0.86)', bg2: 'rgba(24,27,38,0.94)', bd: '#5d4c35', bdHi: '#e8b04a', tx: '#efe4cd', dim: '#a79e8a', amber: '#e8b04a', ember: '#ff8a3c', cold: '#8fc7ff', red: '#e5553c', dark: '#0b0d14', ok: '#9fd08a' };
+  const ENV_HUD = { blizzard: COLR.cold, sand: '#f0c27a', vents: COLR.ember, rift: '#c4a6ff', wet: COLR.ok };
   const CARD = { volley: { art: 'cardVolley', bg: '#2a130b', bg2: '#4a1f0c', glow: '#ff8a3c', fl: '#ffe2a0' }, frost: { art: 'cardFrost', bg: '#0c1726', bg2: '#15304c', glow: '#8fc7ff', fl: '#e6f4ff' } };
   const _pv = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
   function proj(x, y, z) { _pv.set(x, y, z).project(R.cam); return { x: (_pv.x * .5 + .5) * R.dw, y: (1 - (_pv.y * .5 + .5)) * R.dh }; }
@@ -521,7 +522,7 @@ const UI = (() => {
     if (tgt && G.B && G.phase === 'play') {
       const pad = tgt.pad, pulse = .5 + .5 * Math.sin(G.t * 5);
       setRing(U.padMesh, pad.x, pad.z, 1.5, .1); U.padMesh.material.opacity = .45 + .25 * pulse;
-      let range = 0; if (tgt.tower) range = tgt.tower.range; else { const kind = (U.menu && (U.menu.sel || (U.hotBtn && U.hotBtn.kind))) || U.armed || (U.menu && U.btns[U.menu.focus] && U.gp.active && U.btns[U.menu.focus].kind) || TOWER_KINDS[0]; range = TOWER[kind].range[0]; }
+      let range = 0; if (tgt.tower) range = tgt.tower.range * (tgt.tower.def.ai.blocker ? 1 : envRange(pad)); else { const kind = (U.menu && (U.menu.sel || (U.hotBtn && U.hotBtn.kind))) || U.armed || (U.menu && U.btns[U.menu.focus] && U.gp.active && U.btns[U.menu.focus].kind) || TOWER_KINDS[0]; range = TOWER[kind].range[0] * (TOWER[kind].ai.blocker ? 1 : envRange(pad)); }
       setRing(U.rangeMesh, pad.x, pad.z, range, .07); U.rangeMesh.material.opacity = .34;
     } else { U.padMesh.visible = false; U.rangeMesh.visible = false; }
     R.canvas.style.cursor = U.panning ? 'grabbing' : (U.hotBtn || U.hover || U.hudHot) ? 'pointer' : 'default';
@@ -562,7 +563,7 @@ const UI = (() => {
     else if (G.phase === 'clear') sub = campaign ? (G.stage === 4 ? 'World cleared' : 'Stage cleared') : 'Boss defeated';
     else sub = 'A new pass awaits';
     const clrStars = campaign && G.phase === 'clear', clrTag = clrStars && G.clearAssisted ? '· AI -1' : '', aiBadge = campaign && G.aiAssisted && (G.phase === 'play' || G.phase === 'defeat');
-    const defeatPanel = campaign && G.phase === 'defeat' && G.manual;
+    const defeatPanel = campaign && G.phase === 'defeat' && G.manual, envSt = G.phase === 'play' && envStatus(), envY = aiBadge ? LH + 2 * s : 0;
     const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub) + (clrStars ? 26 * s + (clrTag ? 7 * s + tw(clrTag) : 0) : 0), tw('Next wave in 0'), tw('Tap to call · +00')) + pad * 2 + 4 * s, hW = LH * 2 + pad * 2 + s;
     const you = U.playerActive(), ct = you ? 'You command' : 'AI commander', cs = tch ? (you ? 'Tap for the AI' : 'Tap a pad to play') : (you ? 'Click here for the AI' : 'Click a pad to take over');
     const ic = you ? 'hand' : 'helm', icw = PX.iconSize(ic)[0] * s, cW = Math.max(icw + 3 * s + tw(ct), tw(cs)) + pad * 2 + 2 * s, xc = Wr - cW - 5 * s, g3 = 3 * s;
@@ -570,7 +571,7 @@ const UI = (() => {
     let yc = y0, yw = y0;
     if (xc < x0 + wS + g3) yc = y0 + hS + g3;
     if (xw < x0 + wS + g3 || (yc === y0 && xw + wW > xc - g3) || yc !== y0) yw = Math.max(y0 + hS, yc + (yc === y0 || xw + wW > xc - g3 ? hW : 0)) + g3;
-    const topH = Math.max(y0 + hS, yc + hW, yw + hW + (aiBadge ? LH + 2 * s : 0)) - y0; R.hudTop = y0 + topH;
+    const topH = Math.max(y0 + hS, yc + hW, yw + hW + envY + (envSt ? LH + 2 * s : 0)) - y0; R.hudTop = y0 + topH;
     U.hud.length = 0; U.hudHot = false;
     const hotW = callable && over(xw, yw, wW, hW); U.waveRect = callable ? { id: 'wave', x: xw, y: yw, w: wW, h: hW, hot: hotW, fn: callWave, hud: true } : null; if (callable) U.hud.push(U.waveRect); if (hotW) U.hudHot = true;
     plate(xw, yw, wW, hW, hotW ? { bd: COLR.bdHi, bg: COLR.bg2 } : callable && tch ? { bd: '#8a6a3a' } : {});
@@ -584,6 +585,7 @@ const UI = (() => {
     } else text(sub, W / 2, yw + pad + LH + s, callable && (tch || hotW) ? COLR.tx : COLR.dim, { align: 'c' });
     if (frac >= 0) { c.fillStyle = '#2a2620'; c.fillRect(xw + 3 * s, yw + hW - 3 * s, wW - 6 * s, s); c.fillStyle = COLR.amber; c.fillRect(xw + 3 * s, yw + hW - 3 * s, Math.round((wW - 6 * s) * sat(frac)), s); }
     if (aiBadge) text('AI assisted · max 2 stars', W / 2, yw + hW + 2 * s, COLR.dim, { align: 'c', outline: COLR.dark });
+    if (envSt) text(envSt[0], W / 2, yw + hW + 2 * s + envY, envSt[1] ? ENV_HUD[G.env.kind] : COLR.dim, { align: 'c', outline: COLR.dark });
     const hotC = over(xc, yc, cW, hW); U.cmdRect = { id: 'cmd', x: xc, y: yc, w: cW, h: hW, hot: hotC, fn: toggleCommand, hud: true }; U.hud.push(U.cmdRect); if (hotC) U.hudHot = true;
     plate(xc, yc, cW, hW, hotC ? { bd: COLR.bdHi, bg: COLR.bg2 } : you ? { bd: COLR.bdHi } : {});
     PX.icon(c, ic, xc + pad, yc + pad - s, s); text(ct, xc + pad + icw + 3 * s, yc + pad, you ? COLR.amber : COLR.tx); text(cs, xc + pad, yc + pad + LH + s, COLR.dim);
@@ -760,18 +762,19 @@ const UI = (() => {
       if (a > 0) {
         const sc = s * 2, t1 = 'Cinderwatch', commander = 'The commander plays until you take over.';
         const full = G.B.bio.name + ' · ' + commander, maxW = Wr - iL - 6 * s - pad * 4;
-        let t2;
+        let t2, tipK = 99;
         if (campaign) {
           t2 = [stageLabel + ' · ' + G.B.bio.name];
           if (G.manual) t2.push('Your command.');
           else if (tw(commander) > maxW) t2.push('The commander plays', 'until you take over.');
           else t2.push(commander);
+          const er = envRule(); if (er) { tipK = t2.length; if (tw(er.tip) > maxW) { const i = er.tip.indexOf(': '); t2.push(er.tip.slice(0, i + 1), er.tip.slice(i + 2)); } else t2.push(er.tip); }
         } else {
           t2 = tw(full) > maxW ? [G.B.bio.name, 'The commander plays', 'until you take over.'] : [full];
           if (G.best > 5) t2.push('Best run: wave ' + G.best);
         }
         let w = PX.measure(t1) * sc; for (const l of t2) w = Math.max(w, tw(l)); w += pad * 4; const h = PX.LINE * sc + LH * t2.length + pad * 2 + 2 * s, yy = (cTop || Hb - 7 * s - zb) - h - 5 * s;
-        c.globalAlpha = a; plate(Math.round(W / 2 - w / 2), yy, w, h); PX.text(c, t1, W / 2, yy + pad, sc, '#ffd9a8', { align: 'c' }); t2.forEach((l, k) => text(l, W / 2, yy + pad + PX.LINE * sc + s + k * LH, k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, { align: 'c' })); c.globalAlpha = 1;
+        c.globalAlpha = a; plate(Math.round(W / 2 - w / 2), yy, w, h); PX.text(c, t1, W / 2, yy + pad, sc, '#ffd9a8', { align: 'c' }); t2.forEach((l, k) => text(l, W / 2, yy + pad + PX.LINE * sc + s + k * LH, k >= tipK ? COLR.amber : k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, { align: 'c' })); c.globalAlpha = 1;
       }
     }
     if (HASH.fps) { text(R.fpsText || '', 6 * s + iL, Hb - 30 * s, COLR.ok, { outline: COLR.dark }); }

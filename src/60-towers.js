@@ -35,9 +35,11 @@ function blueprint(kind, lvl) {
   return { pieces, mounts };
 }
 
-let TOWER_STUN = false;
+// TOWER_RMUL：環境射程倍率（沙暴），與 TOWER_STUN 一樣只在該塔自己的 update 期間有效
+let TOWER_STUN = false, TOWER_RMUL = 1;
 function findTarget(x, z, range, air, ground, minRange = 0) {
   if (G.phase !== 'play' || TOWER_STUN) return null;
+  range *= TOWER_RMUL;
   let best = null, bp = -1; const r2 = range * range, m2 = minRange * minRange;
   for (const m of G.mons) {
     if (m.dead || m.hp <= 0 || !m.vis) continue; if (m.fly ? !air : !ground) continue;
@@ -95,9 +97,10 @@ class Tower {
     this.appear = Math.min(1, this.appear + dt * 2.2);
     TOWER_STUN = this.stun > 0;
     if (TOWER_STUN) this.stun -= dt;
-    this.cool -= dt;
-    d.update(this, dt, d, lvl);
-    TOWER_STUN = false;
+    const k = envRate(this); TOWER_RMUL = envRange(this.pad);
+    this.cool -= dt * k;
+    d.update(this, dt * k, d, lvl);
+    TOWER_STUN = false; TOWER_RMUL = 1;
   }
 }
 const _ap2 = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };

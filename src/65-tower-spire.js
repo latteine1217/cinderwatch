@@ -21,12 +21,12 @@ defTower('spire', {
     if (was < .68 && t.charge >= .68 && tgt) emit('spireCharge', { t });
     if (t.charge >= 1 && tgt) {
       const cp = t.w(t.mounts.crystal, _ap);
-      t.charge = 0; let from = [cp.x, cp.y, cp.z], cur = tgt, dmg = d.dmg[lvl]; const hit = [], hops = [];
+      t.charge = 0; const jr = envIs('wet') ? 3.8 : 3.0; let from = [cp.x, cp.y, cp.z], cur = tgt, dmg = d.dmg[lvl]; const hit = [], hops = [];
       for (let j = 0; j < d.jumps[lvl] && cur; j++) {
         hit.push(cur); const to = [cur.x, cur.y + cur.hitH, cur.z];
         hops.push({ from, to, j });
         const cx = cur.x, cz = cur.z; slowMonster(cur, d.slow[lvl], d.slowT[lvl]); hitMonster(cur, dmg, 'bolt', 0, 0, t);
-        dmg *= .86; from = to; let nb = null, nd = 3.0 * 3.0;
+        dmg *= .86; from = to; let nb = null, nd = jr * jr;
         for (const m of G.mons) { if (m.dead || m.hp <= 0 || !m.vis || hit.includes(m)) continue; const dd = dist2(cx, cz, m.x, m.z); if (dd < nd) { nd = dd; nb = m; } }
         cur = nb;
       }

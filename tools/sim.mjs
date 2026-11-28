@@ -38,6 +38,7 @@ function traceEvents(events, prev) {
     else if (e.type === 'stageRetry') console.log(JSON.stringify([e, traceBoard()]));
     else if (e.type === 'wave') console.log(JSON.stringify([{ type: e.type, k: G.k, maxK: G.maxK, boss: e.boss, bossName: e.bossName }, traceBoard()]));
     else if (e.type === 'phase') console.log(JSON.stringify([{ type: e.type, phase: e.phase }, traceBoard()]));
+    else if (e.type === 'envStorm' || e.type === 'envRift') console.log(JSON.stringify([{ type: e.type, kind: G.env.kind, on: e.on, t: +e.t.toFixed(4), k: G.k, s: e.s, n: e.kids ? e.kids.length : e.burned.length }, traceBoard()]));
   }
 }
 simInit(OPTS);
@@ -68,7 +69,8 @@ function fingerprint() {
 function bossFingerprint() {
   return JSON.stringify([G.phase, G.lives, G.gold, G.slain, G.mons.filter(m => !m.dead).map(m => m.type).join(','), G.mons.filter(m => m.def.boss).map(m => [m.type, +m.s.toFixed(3), +m.hp.toFixed(2), m.sumN])]);
 }
-return { G, EV, MON, TOWER, TOWER_KINDS, AI, STAGE_SPECS, genLayout, buildBoard, step, run, build, buildTower, upgradeTower, sellTower, callWaveEarly, castSpell, setManual, setPhase, startGame, retryStage, spawnMonster, hitMonster, fingerprint, bossFingerprint };
+return { G, EV, MON, TOWER, TOWER_KINDS, AI, STAGE_SPECS, genLayout, buildBoard, step, run, build, buildTower, upgradeTower, sellTower, callWaveEarly, castSpell, setManual, setPhase, startGame, retryStage, spawnMonster, hitMonster, fingerprint, bossFingerprint,
+  envRule, envIs, envRate, envRange, envSpd, envManHurt, envWarm, envHotPads, envStatus, strike, pathAt };
 `;
 
   const code = `(function(THREE, OPTS){\n'use strict';\n${parts.join('\n')}\n${boot}\n})`;

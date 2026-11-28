@@ -105,7 +105,7 @@ function hitMonster(m, dmg, kind, dx, dz, tower) {
 function blastAround(m, ex) {
   emit('monBlast', { x: m.x, y: m.y + .3, z: m.z });
   for (const o of G.mons) { if (o === m || o.dead || o.fly || o.hp <= 0) continue; const d = Math.hypot(o.x - m.x, o.z - m.z); if (d < ex.r + o.rad) hitMonster(o, ex.dmg * (1 - .5 * d / (ex.r + o.rad)), 'blast', (o.x - m.x) / (d || 1), (o.z - m.z) / (d || 1), null); }
-  for (const f of G.men) { if (f.dead) continue; const d = Math.hypot(f.x - m.x, f.z - m.z); if (d < ex.r) { f.hp -= ex.men * G.dmgMul * .6; f.flash = 1; f.flinch = 1; if (f.hp <= 0) killFootman(f, (f.x - m.x) / (d || 1), (f.z - m.z) / (d || 1)); } }
+  for (const f of G.men) { if (f.dead) continue; const d = Math.hypot(f.x - m.x, f.z - m.z); if (d < ex.r) { f.hp -= ex.men * G.dmgMul * .6 * envManHurt(f); f.flash = 1; f.flinch = 1; if (f.hp <= 0) killFootman(f, (f.x - m.x) / (d || 1), (f.z - m.z) / (d || 1)); } }
 }
 function killMonster(m, kind, dx, dz, tower) {
   const def = m.def; if (tower) tower.kills++;
@@ -190,7 +190,7 @@ function strike(a, b, dmg, byMan) {
     const hitList = big ? G.men.filter(f => !f.dead && Math.hypot(f.x - b.x, f.z - b.z) < 1.5) : [b];
     emit('strike', { a, b, byMan: false, big, dx, dz, l, hits: hitList });
     for (const f of hitList) {
-      f.hp -= dmg; f.flash = 1; f.flinch = 1;
+      f.hp -= dmg * envManHurt(f); f.flash = 1; f.flinch = 1;
       if (f.hp <= 0) killFootman(f, dx / l, dz / l);
     }
   }
@@ -216,7 +216,7 @@ function updateUnits(dt) {
       if (m.dying <= 0) finishBoss(m); continue;
     }
     if (m.foe && (m.foe.dead || m.foe.gone)) m.foe = null;
-    const c = _trc; c.want = def.spd * m.spdMul * (1 - m.slowF) * (1 + m.haste); c.gait = 1;
+    const c = _trc; c.want = def.spd * m.spdMul * (1 - m.slowF) * (1 + m.haste) * envSpd(m); c.gait = 1;
     let gone = false; for (const k of def.traits) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, def[k])) { gone = true; break; } }
     if (gone) continue;
     const want = c.want; let v = want * c.gait, obstacle = null, og = 9;

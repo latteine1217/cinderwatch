@@ -226,6 +226,7 @@ function beginBattle(first) {
   for (const k of SPELL_KINDS) G.spellCd[k] = 0; G.k = 0; G.maxK = G.mode === 'campaign' && G.stage === 4 ? 6 : 5; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
   const n = 4 + Math.min(3, G.level);
   for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.cave.s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
+  envBegin();
   G.phase = 'play'; G.phaseT = 0;
   emit('phase', { phase: 'battleStart', first, gold: G.gold, B });
 }
@@ -323,7 +324,7 @@ function simStep(rdt) {
   const live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
   if (live) {
     for (const k of SPELL_KINDS) G.spellCd[k] = Math.max(0, G.spellCd[k] - dt);
-    updateWaves(dt); aiThink(dt);
+    updateWaves(dt); envStep(dt); aiThink(dt);
     for (const t of G.towers) if (t.alive) t.update(dt);
     updateUnits(dt);
     for (let i = G.mons.length - 1; i >= 0; i--) if (G.mons[i].dead) swapRemove(G.mons, i);

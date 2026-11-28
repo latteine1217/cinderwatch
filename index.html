@@ -2495,28 +2495,29 @@ function initWeather() {
   const u = WX.u = {
     uTime: SH.uTime, uLightPos: { value: R.lightPos }, uLightCol: { value: R.lightCol }, uAmb: v3(), uFade: { value: 1 }, uN: v2(),
     uVelA: v3(), uVelB: v3(), uSwayA: v2(), uSwayB: v2(), uSizeA: v2(), uSizeB: v2(), uColA: v4(), uColB: v4(), uAlA: v3(), uAlB: v3(), uYA: v2(), uYB: v2(),
+    uStorm: v2(), uGust: v3(), uGustV: v3(),
   };
   const m = new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
     vertexShader: `attribute vec4 iSeed; varying vec4 vCol; varying vec2 vUv; varying float vAdd;
 uniform float uTime; uniform float uFade; uniform vec3 uLightPos[12]; uniform vec3 uLightCol[12]; uniform vec3 uAmb; uniform vec2 uN;
-uniform vec3 uVelA; uniform vec3 uVelB; uniform vec2 uSwayA; uniform vec2 uSwayB; uniform vec2 uSizeA; uniform vec2 uSizeB; uniform vec4 uColA; uniform vec4 uColB; uniform vec3 uAlA; uniform vec3 uAlB; uniform vec2 uYA; uniform vec2 uYB;
+uniform vec3 uVelA; uniform vec3 uVelB; uniform vec2 uSwayA; uniform vec2 uSwayB; uniform vec2 uSizeA; uniform vec2 uSizeB; uniform vec4 uColA; uniform vec4 uColB; uniform vec3 uAlA; uniform vec3 uAlB; uniform vec2 uYA; uniform vec2 uYB; uniform vec2 uStorm; uniform vec3 uGust; uniform vec3 uGustV;
 void main(){
-  float isB = step(iSeed.w, uN.y), show = step(iSeed.w, uN.x + uN.y);
+  float base = uN.x + uN.y, isS = step(base, iSeed.w) * step(iSeed.w, base + uStorm.x), isB = max(step(iSeed.w, uN.y), isS), show = step(iSeed.w, base + uStorm.x);
   vec3 vel = mix(uVelA, uVelB, isB), al = mix(uAlA, uAlB, isB); vec2 sway = mix(uSwayA, uSwayB, isB), sz = mix(uSizeA, uSizeB, isB), yr = mix(uYA, uYB, isB); vec4 cp = mix(uColA, uColB, isB);
   float r1 = fract(iSeed.w * 91.7 + iSeed.x * 3.1), r2 = fract(iSeed.w * 357.3 + iSeed.z * 5.7), span = max(yr.y - yr.x, 0.01);
-  vec3 p = vec3(iSeed.x * 48.0, iSeed.y * span, iSeed.z * 48.0) + vel * uTime * (0.65 + 0.7 * r1);
+  vec3 p = vec3(iSeed.x * 48.0, iSeed.y * span, iSeed.z * 48.0) + (vel * uTime + uGust) * (0.65 + 0.7 * r1);
   p.x += sin(uTime * sway.y * (0.6 + r2) + iSeed.y * 40.0) * sway.x; p.z += cos(uTime * sway.y * (0.5 + r1) + iSeed.x * 40.0) * sway.x; p.y += sin(uTime * sway.y * 0.7 + r1 * 30.0) * sway.x * 0.3;
   p.x = mod(p.x, 48.0) - 24.0; p.z = mod(p.z, 48.0) - 24.0; p.y = mod(p.y, span) + yr.x;
   float size = mix(sz.x, sz.y, r2);
   vec4 mv = viewMatrix * vec4(p, 1.0);
-  vec3 vv = (viewMatrix * vec4(vel, 0.0)).xyz; float vl = length(vv.xy); vec2 dir = vl > 0.0001 ? vv.xy / vl : vec2(0.0, 1.0);
+  vec3 vv = (viewMatrix * vec4(vel + uGustV, 0.0)).xyz; float vl = length(vv.xy); vec2 dir = vl > 0.0001 ? vv.xy / vl : vec2(0.0, 1.0);
   mv.xy += position.x * vec2(-dir.y, dir.x) * size + position.y * dir * size * (1.0 + al.z * vl);
   gl_Position = show > 0.5 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
   vec3 L = uAmb; for (int i = 0; i < 12; i++) { vec3 d = uLightPos[i] - p; L += uLightCol[i] / (dot(d, d) + 3.0); }
   float tw = al.y > 0.0 ? pow(max(0.0, sin(uTime * al.y * (0.5 + r1) + r2 * 60.0)), 4.0) : 1.0;
   float ef = smoothstep(24.0, 21.0, max(abs(p.x), abs(p.z))) * smoothstep(yr.x, yr.x + 0.5, p.y) * smoothstep(yr.y, yr.y - 1.2, p.y);
-  vCol = vec4(cp.rgb * mix(vec3(1.0), L, cp.a), al.x * tw * ef * uFade); vAdd = 1.0 - cp.a; vUv = position.xy;
+  vCol = vec4(cp.rgb * mix(vec3(1.0), L, cp.a), al.x * tw * ef * uFade * mix(1.0, uStorm.y, isS)); vAdd = 1.0 - cp.a; vUv = position.xy;
 }`,
     fragmentShader: `precision highp float; varying vec4 vCol; varying vec2 vUv; varying float vAdd;
 void main(){ float a = smoothstep(1.0, 0.25, length(vUv)) * vCol.a; gl_FragColor = vec4(vCol.rgb * a, a * (1.0 - vAdd)); }`,
@@ -3030,9 +3031,11 @@ function blueprint(kind, lvl) {
   return { pieces, mounts };
 }
 
-let TOWER_STUN = false;
+// TOWER_RMUL：環境射程倍率（沙暴），與 TOWER_STUN 一樣只在該塔自己的 update 期間有效
+let TOWER_STUN = false, TOWER_RMUL = 1;
 function findTarget(x, z, range, air, ground, minRange = 0) {
   if (G.phase !== 'play' || TOWER_STUN) return null;
+  range *= TOWER_RMUL;
   let best = null, bp = -1; const r2 = range * range, m2 = minRange * minRange;
   for (const m of G.mons) {
     if (m.dead || m.hp <= 0 || !m.vis) continue; if (m.fly ? !air : !ground) continue;
@@ -3090,9 +3093,10 @@ class Tower {
     this.appear = Math.min(1, this.appear + dt * 2.2);
     TOWER_STUN = this.stun > 0;
     if (TOWER_STUN) this.stun -= dt;
-    this.cool -= dt;
-    d.update(this, dt, d, lvl);
-    TOWER_STUN = false;
+    const k = envRate(this); TOWER_RMUL = envRange(this.pad);
+    this.cool -= dt * k;
+    d.update(this, dt * k, d, lvl);
+    TOWER_STUN = false; TOWER_RMUL = 1;
   }
 }
 const _ap2 = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
@@ -3245,7 +3249,7 @@ function hitMonster(m, dmg, kind, dx, dz, tower) {
 function blastAround(m, ex) {
   emit('monBlast', { x: m.x, y: m.y + .3, z: m.z });
   for (const o of G.mons) { if (o === m || o.dead || o.fly || o.hp <= 0) continue; const d = Math.hypot(o.x - m.x, o.z - m.z); if (d < ex.r + o.rad) hitMonster(o, ex.dmg * (1 - .5 * d / (ex.r + o.rad)), 'blast', (o.x - m.x) / (d || 1), (o.z - m.z) / (d || 1), null); }
-  for (const f of G.men) { if (f.dead) continue; const d = Math.hypot(f.x - m.x, f.z - m.z); if (d < ex.r) { f.hp -= ex.men * G.dmgMul * .6; f.flash = 1; f.flinch = 1; if (f.hp <= 0) killFootman(f, (f.x - m.x) / (d || 1), (f.z - m.z) / (d || 1)); } }
+  for (const f of G.men) { if (f.dead) continue; const d = Math.hypot(f.x - m.x, f.z - m.z); if (d < ex.r) { f.hp -= ex.men * G.dmgMul * .6 * envManHurt(f); f.flash = 1; f.flinch = 1; if (f.hp <= 0) killFootman(f, (f.x - m.x) / (d || 1), (f.z - m.z) / (d || 1)); } }
 }
 function killMonster(m, kind, dx, dz, tower) {
   const def = m.def; if (tower) tower.kills++;
@@ -3330,7 +3334,7 @@ function strike(a, b, dmg, byMan) {
     const hitList = big ? G.men.filter(f => !f.dead && Math.hypot(f.x - b.x, f.z - b.z) < 1.5) : [b];
     emit('strike', { a, b, byMan: false, big, dx, dz, l, hits: hitList });
     for (const f of hitList) {
-      f.hp -= dmg; f.flash = 1; f.flinch = 1;
+      f.hp -= dmg * envManHurt(f); f.flash = 1; f.flinch = 1;
       if (f.hp <= 0) killFootman(f, dx / l, dz / l);
     }
   }
@@ -3356,7 +3360,7 @@ function updateUnits(dt) {
       if (m.dying <= 0) finishBoss(m); continue;
     }
     if (m.foe && (m.foe.dead || m.foe.gone)) m.foe = null;
-    const c = _trc; c.want = def.spd * m.spdMul * (1 - m.slowF) * (1 + m.haste); c.gait = 1;
+    const c = _trc; c.want = def.spd * m.spdMul * (1 - m.slowF) * (1 + m.haste) * envSpd(m); c.gait = 1;
     let gone = false; for (const k of def.traits) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, def[k])) { gone = true; break; } }
     if (gone) continue;
     const want = c.want; let v = want * c.gait, obstacle = null, og = 9;
@@ -3441,6 +3445,78 @@ function leak(m) {
   G.lives = Math.max(0, G.lives - n); G.leaks++; G.waveLeaks++; G.leakTypes[m.type] = (G.leakTypes[m.type] || 0) + n;
   emit('monLeak', { m });
   removeMonster(m);
+}
+
+// 戰役環境規則：只在 campaign 的指定世界與關卡啟用；endless 與 title 時 G.env 為 null，所有查詢回傳 ×1／false，不消耗 rnd。
+// 狀態只用路徑座標 s（G.env.road 逐路徑取樣標記）與塔位旗標（pad.hot、pad.oasis），不新增帶 x/z 的戰場欄位，鏡像戰場不必登記 B.mreg。
+// 計時以每場戰鬥自己的 G.env.t 為準，只在 play 階段推進；切換時 emit('envStorm')，表現層據此播天氣與特效。
+const ENV_RULES = {
+  ashen: { kind: 'rift', from: 3, name: 'Crypt rift', tip: 'Crypt rift: skeletons climb out mid-road', waves: [3, 5, 6] },
+  frost: { kind: 'blizzard', from: 1, name: 'Blizzard', soon: 'Blizzard in ', now: 'Blizzard ', every: 28, dur: 6, tip: 'Blizzard: fire towers keep their pace' },
+  fen: { kind: 'wet', from: 1, name: 'Wetland', tip: 'Wetland: spires arc farther, mud slows foes' },
+  ember: { kind: 'vents', from: 1, name: 'Vents', soon: 'Vents erupt in ', now: 'Vents erupting ', every: 20, dur: 5, tip: 'Vents: hot pads fire faster, burn guards' },
+  dunes: { kind: 'sand', from: 1, name: 'Sandstorm', soon: 'Sandstorm in ', now: 'Sandstorm ', every: 26, dur: 6, tip: 'Sandstorm: the oasis keeps tower range' },
+};
+const MUD_IMMUNE = { toad: 1, slime: 1, slimelet: 1, spider: 1 };
+function envRule() { if (G.mode !== 'campaign') return null; const r = ENV_RULES[BIOMES[G.world].key]; return r && G.stage >= r.from ? r : null; }
+function envIs(kind) { return !!G.env && G.env.kind === kind; }
+// 覆蓋率最高的 2–3 個塔位；純函式，表現層在 rise 時也用它放噴口
+function envHotPads(B) { const n = B.pads.length >= 9 ? 3 : 2; return B.pads.map((p, i) => [padCoverage(p, 6.5), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, n).map(e => B.pads[e[1]]); }
+function envBegin() {
+  const r = envRule(), B = G.B; G.env = null; if (!r) return;
+  const E = G.env = { rule: r, kind: r.kind, every: r.every || 0, dur: r.dur || 0, t: 0, on: false, n: 0, k: 0, riftAt: -1, rifts: 0, waves: r.waves ? r.waves.filter(w => w <= G.maxK) : null, road: null };
+  // road：1 = 冰面（橋與冰凍溪流旁 +15%），2 = 泥淖（池塘旁 −15%）
+  if (r.kind === 'blizzard') { E.road = new Uint8Array(B.n); for (let i = 0; i < B.n; i++) if (B.dStrAt(B.px[i], B.pz[i]) < 2.6) E.road[i] = 1; }
+  // 泥淖：沼澤溪流兩側，加上離道路 7.5 內的每個池塘在最近路點前後 2.4 的路段（有些戰場沒有池塘，溪流保證至少一段）
+  if (r.kind === 'wet') {
+    E.road = new Uint8Array(B.n); for (let i = 0; i < B.n; i++) if (B.dStrAt(B.px[i], B.pz[i]) < 2.6) E.road[i] = 2;
+    for (const q of B.ponds) { let bi = 0, bd = 1e9; for (let i = 0; i < B.n; i++) { const d = Math.hypot(B.px[i] - q.x, B.pz[i] - q.z) - q.r; if (d < bd) { bd = d; bi = i; } } if (bd < 7.5) for (let i = Math.max(0, bi - 8); i <= Math.min(B.n - 1, bi + 8); i++) E.road[i] = 2; }
+  }
+  if (r.kind === 'vents') for (const p of envHotPads(B)) p.hot = true;
+  if (r.kind === 'sand') for (const p of B.pads) p.oasis = B.ponds.some(q => Math.hypot(p.x - q.x, p.z - q.z) - q.r < 5.5);
+}
+function envRoad(s) { const R = G.env.road; return R[clamp(Math.round(s / PATH_STEP), 0, R.length - 1)]; }
+function envSpd(m) { const E = G.env; if (!E || !E.road) return 1; const f = envRoad(m.s); return f === 1 ? 1.15 : f === 2 && !MUD_IMMUNE[m.type] ? .85 : 1; }
+function envManHurt(f) { const E = G.env; return E && E.kind === 'wet' && f.onRoad && envRoad(f.s) === 2 ? 1.2 : 1; }
+function envWarm(t) { for (const o of G.towers) if (o !== t && o.alive && o.def.fire && o.state === 'active' && dist2(o.x, o.z, t.x, t.z) < 4.8 * 4.8) return o; return null; }
+// 冷卻推進倍率；擋路塔（步兵）不吃射速修正
+function envRate(t) {
+  const E = G.env; if (!E || !E.on || t.def.ai.blocker) return 1;
+  if (E.kind === 'blizzard') return !t.def.fire && !envWarm(t) ? .78 : 1;
+  if (E.kind === 'vents') return t.pad.hot ? 1.3 : 1;
+  return 1;
+}
+function envRange(pad) { const E = G.env; return E && E.kind === 'sand' && E.on && !pad.oasis ? .82 : 1; }
+function envStep(dt) {
+  const E = G.env; if (!E || G.phase !== 'play') return;
+  E.t += dt;
+  if (E.every) {
+    const on = E.t % E.every >= E.every - E.dur;
+    if (on !== E.on) {
+      E.on = on; if (on) E.n++; const burned = [];
+      if (on && E.kind === 'vents') for (const t of G.towers) if (t.alive && t.pad.hot) for (const f of t.men) if (!f.dead) { f.hp -= 8; f.flash = 1; burned.push(f); if (f.hp <= 0) killFootman(f, 0, 0); }
+      emit('envStorm', { kind: E.kind, on, t: E.t, burned });
+    }
+  }
+  if (E.kind === 'rift') {
+    if (G.k !== E.k) { E.k = G.k; E.riftAt = G.spawning && E.waves.includes(G.k) ? (G.queue.length ? G.queue[G.queue.length - 1].t : 6) * .5 : -1; }
+    if (E.riftAt >= 0 && G.spawning && G.waveT >= E.riftAt) {
+      E.riftAt = -1; E.rifts++;
+      const B = G.B, n = 3 + Math.floor(rnd() * 3), s0 = B.L * (.45 + rnd() * .2), hpMul = (1 + .13 * (G.k - 1)) * (1 + .27 * G.level) * .6, kids = [];
+      for (let i = 0; i < n && G.mons.length < 84; i++) kids.push(spawnMonster('skel', { s: s0 + (i - (n - 1) / 2) * .55, lat: rr(-.75, .75), hpMul, pop: 1 }));
+      emit('envRift', { s: s0, kids, t: E.t });
+    }
+  }
+}
+// HUD 一行狀態；[文字, 是否進行中]
+function envStatus() {
+  const E = G.env; if (!E) return null; const r = E.rule;
+  if (E.every) { const u = E.t % E.every; return E.on ? [r.now + Math.ceil(E.every - u) + 's', true] : [r.soon + Math.ceil(E.every - E.dur - u) + 's', false]; }
+  if (E.kind === 'rift') {
+    if (E.riftAt >= 0) return ['Crypt rift stirs', true];
+    const w = E.waves.find(w => w > G.k); return [w ? 'Crypt rift on wave ' + w : 'Crypt rift sleeps', false];
+  }
+  return ['Wetland · mud on the road', false];
 }
 
 // 波次、經濟、AI 指揮官、階段轉換與純模擬步進；所有視覺／音效／HUD 改以事件通知 85-present.js。
@@ -3671,6 +3747,7 @@ function beginBattle(first) {
   for (const k of SPELL_KINDS) G.spellCd[k] = 0; G.k = 0; G.maxK = G.mode === 'campaign' && G.stage === 4 ? 6 : 5; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
   const n = 4 + Math.min(3, G.level);
   for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.cave.s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
+  envBegin();
   G.phase = 'play'; G.phaseT = 0;
   emit('phase', { phase: 'battleStart', first, gold: G.gold, B });
 }
@@ -3768,7 +3845,7 @@ function simStep(rdt) {
   const live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
   if (live) {
     for (const k of SPELL_KINDS) G.spellCd[k] = Math.max(0, G.spellCd[k] - dt);
-    updateWaves(dt); aiThink(dt);
+    updateWaves(dt); envStep(dt); aiThink(dt);
     for (const t of G.towers) if (t.alive) t.update(dt);
     updateUnits(dt);
     for (let i = G.mons.length - 1; i >= 0; i--) if (G.mons[i].dead) swapRemove(G.mons, i);
@@ -3846,7 +3923,7 @@ defTower('archer', {
         a.draw = a.cool < .34 ? Math.min(1, a.draw + dt * 3.6) : Math.max(0, a.draw - dt * 6);
         if (a.cool <= 0 && a.draw > .95) {
           a.cool = d.rate[lvl] * rr(.9, 1.12); a.draw = 0;
-          shootArrow(p.x + Math.sin(a.yaw) * .3, p.y + 1.0, p.z + Math.cos(a.yaw) * .3, tgt, d.dmg[lvl], t);
+          shootArrow(p.x + Math.sin(a.yaw) * .3, p.y + 1.0, p.z + Math.cos(a.yaw) * .3, tgt, d.dmg[lvl] * (envIs('wet') ? .9 : 1), t);
           emit('arrowShoot', { x: p.x, y: p.y, z: p.z });
         }
       } else { a.draw = Math.max(0, a.draw - dt * 3); a.yaw = angDamp(a.yaw, t.yaw + Math.sin(G.t * .5 + a.l[0] * 3) * .5, 2, dt); e.pitch = damp(e.pitch, 0, 4, dt); if (a.cool < .3) a.cool = .3; }
@@ -3930,12 +4007,12 @@ defTower('spire', {
     if (was < .68 && t.charge >= .68 && tgt) emit('spireCharge', { t });
     if (t.charge >= 1 && tgt) {
       const cp = t.w(t.mounts.crystal, _ap);
-      t.charge = 0; let from = [cp.x, cp.y, cp.z], cur = tgt, dmg = d.dmg[lvl]; const hit = [], hops = [];
+      t.charge = 0; const jr = envIs('wet') ? 3.8 : 3.0; let from = [cp.x, cp.y, cp.z], cur = tgt, dmg = d.dmg[lvl]; const hit = [], hops = [];
       for (let j = 0; j < d.jumps[lvl] && cur; j++) {
         hit.push(cur); const to = [cur.x, cur.y + cur.hitH, cur.z];
         hops.push({ from, to, j });
         const cx = cur.x, cz = cur.z; slowMonster(cur, d.slow[lvl], d.slowT[lvl]); hitMonster(cur, dmg, 'bolt', 0, 0, t);
-        dmg *= .86; from = to; let nb = null, nd = 3.0 * 3.0;
+        dmg *= .86; from = to; let nb = null, nd = jr * jr;
         for (const m of G.mons) { if (m.dead || m.hp <= 0 || !m.vis || hit.includes(m)) continue; const dd = dist2(cx, cz, m.x, m.z); if (dd < nd) { nd = dd; nb = m; } }
         cur = nb;
       }
@@ -4547,6 +4624,7 @@ const UI = (() => {
     tm: { page: 'main', focus: 0, sr: 0, sc: 0 }, tOut: -1, fromTitle: false, wantStages: false, defFocus: 0, spCd: {}, spFx: {}, spLift: {},
   };
   const COLR = { bg: 'rgba(9,11,17,0.86)', bg2: 'rgba(24,27,38,0.94)', bd: '#5d4c35', bdHi: '#e8b04a', tx: '#efe4cd', dim: '#a79e8a', amber: '#e8b04a', ember: '#ff8a3c', cold: '#8fc7ff', red: '#e5553c', dark: '#0b0d14', ok: '#9fd08a' };
+  const ENV_HUD = { blizzard: COLR.cold, sand: '#f0c27a', vents: COLR.ember, rift: '#c4a6ff', wet: COLR.ok };
   const CARD = { volley: { art: 'cardVolley', bg: '#2a130b', bg2: '#4a1f0c', glow: '#ff8a3c', fl: '#ffe2a0' }, frost: { art: 'cardFrost', bg: '#0c1726', bg2: '#15304c', glow: '#8fc7ff', fl: '#e6f4ff' } };
   const _pv = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
   function proj(x, y, z) { _pv.set(x, y, z).project(R.cam); return { x: (_pv.x * .5 + .5) * R.dw, y: (1 - (_pv.y * .5 + .5)) * R.dh }; }
@@ -5003,7 +5081,7 @@ const UI = (() => {
     if (tgt && G.B && G.phase === 'play') {
       const pad = tgt.pad, pulse = .5 + .5 * Math.sin(G.t * 5);
       setRing(U.padMesh, pad.x, pad.z, 1.5, .1); U.padMesh.material.opacity = .45 + .25 * pulse;
-      let range = 0; if (tgt.tower) range = tgt.tower.range; else { const kind = (U.menu && (U.menu.sel || (U.hotBtn && U.hotBtn.kind))) || U.armed || (U.menu && U.btns[U.menu.focus] && U.gp.active && U.btns[U.menu.focus].kind) || TOWER_KINDS[0]; range = TOWER[kind].range[0]; }
+      let range = 0; if (tgt.tower) range = tgt.tower.range * (tgt.tower.def.ai.blocker ? 1 : envRange(pad)); else { const kind = (U.menu && (U.menu.sel || (U.hotBtn && U.hotBtn.kind))) || U.armed || (U.menu && U.btns[U.menu.focus] && U.gp.active && U.btns[U.menu.focus].kind) || TOWER_KINDS[0]; range = TOWER[kind].range[0] * (TOWER[kind].ai.blocker ? 1 : envRange(pad)); }
       setRing(U.rangeMesh, pad.x, pad.z, range, .07); U.rangeMesh.material.opacity = .34;
     } else { U.padMesh.visible = false; U.rangeMesh.visible = false; }
     R.canvas.style.cursor = U.panning ? 'grabbing' : (U.hotBtn || U.hover || U.hudHot) ? 'pointer' : 'default';
@@ -5044,7 +5122,7 @@ const UI = (() => {
     else if (G.phase === 'clear') sub = campaign ? (G.stage === 4 ? 'World cleared' : 'Stage cleared') : 'Boss defeated';
     else sub = 'A new pass awaits';
     const clrStars = campaign && G.phase === 'clear', clrTag = clrStars && G.clearAssisted ? '· AI -1' : '', aiBadge = campaign && G.aiAssisted && (G.phase === 'play' || G.phase === 'defeat');
-    const defeatPanel = campaign && G.phase === 'defeat' && G.manual;
+    const defeatPanel = campaign && G.phase === 'defeat' && G.manual, envSt = G.phase === 'play' && envStatus(), envY = aiBadge ? LH + 2 * s : 0;
     const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub) + (clrStars ? 26 * s + (clrTag ? 7 * s + tw(clrTag) : 0) : 0), tw('Next wave in 0'), tw('Tap to call · +00')) + pad * 2 + 4 * s, hW = LH * 2 + pad * 2 + s;
     const you = U.playerActive(), ct = you ? 'You command' : 'AI commander', cs = tch ? (you ? 'Tap for the AI' : 'Tap a pad to play') : (you ? 'Click here for the AI' : 'Click a pad to take over');
     const ic = you ? 'hand' : 'helm', icw = PX.iconSize(ic)[0] * s, cW = Math.max(icw + 3 * s + tw(ct), tw(cs)) + pad * 2 + 2 * s, xc = Wr - cW - 5 * s, g3 = 3 * s;
@@ -5052,7 +5130,7 @@ const UI = (() => {
     let yc = y0, yw = y0;
     if (xc < x0 + wS + g3) yc = y0 + hS + g3;
     if (xw < x0 + wS + g3 || (yc === y0 && xw + wW > xc - g3) || yc !== y0) yw = Math.max(y0 + hS, yc + (yc === y0 || xw + wW > xc - g3 ? hW : 0)) + g3;
-    const topH = Math.max(y0 + hS, yc + hW, yw + hW + (aiBadge ? LH + 2 * s : 0)) - y0; R.hudTop = y0 + topH;
+    const topH = Math.max(y0 + hS, yc + hW, yw + hW + envY + (envSt ? LH + 2 * s : 0)) - y0; R.hudTop = y0 + topH;
     U.hud.length = 0; U.hudHot = false;
     const hotW = callable && over(xw, yw, wW, hW); U.waveRect = callable ? { id: 'wave', x: xw, y: yw, w: wW, h: hW, hot: hotW, fn: callWave, hud: true } : null; if (callable) U.hud.push(U.waveRect); if (hotW) U.hudHot = true;
     plate(xw, yw, wW, hW, hotW ? { bd: COLR.bdHi, bg: COLR.bg2 } : callable && tch ? { bd: '#8a6a3a' } : {});
@@ -5066,6 +5144,7 @@ const UI = (() => {
     } else text(sub, W / 2, yw + pad + LH + s, callable && (tch || hotW) ? COLR.tx : COLR.dim, { align: 'c' });
     if (frac >= 0) { c.fillStyle = '#2a2620'; c.fillRect(xw + 3 * s, yw + hW - 3 * s, wW - 6 * s, s); c.fillStyle = COLR.amber; c.fillRect(xw + 3 * s, yw + hW - 3 * s, Math.round((wW - 6 * s) * sat(frac)), s); }
     if (aiBadge) text('AI assisted · max 2 stars', W / 2, yw + hW + 2 * s, COLR.dim, { align: 'c', outline: COLR.dark });
+    if (envSt) text(envSt[0], W / 2, yw + hW + 2 * s + envY, envSt[1] ? ENV_HUD[G.env.kind] : COLR.dim, { align: 'c', outline: COLR.dark });
     const hotC = over(xc, yc, cW, hW); U.cmdRect = { id: 'cmd', x: xc, y: yc, w: cW, h: hW, hot: hotC, fn: toggleCommand, hud: true }; U.hud.push(U.cmdRect); if (hotC) U.hudHot = true;
     plate(xc, yc, cW, hW, hotC ? { bd: COLR.bdHi, bg: COLR.bg2 } : you ? { bd: COLR.bdHi } : {});
     PX.icon(c, ic, xc + pad, yc + pad - s, s); text(ct, xc + pad + icw + 3 * s, yc + pad, you ? COLR.amber : COLR.tx); text(cs, xc + pad, yc + pad + LH + s, COLR.dim);
@@ -5242,18 +5321,19 @@ const UI = (() => {
       if (a > 0) {
         const sc = s * 2, t1 = 'Cinderwatch', commander = 'The commander plays until you take over.';
         const full = G.B.bio.name + ' · ' + commander, maxW = Wr - iL - 6 * s - pad * 4;
-        let t2;
+        let t2, tipK = 99;
         if (campaign) {
           t2 = [stageLabel + ' · ' + G.B.bio.name];
           if (G.manual) t2.push('Your command.');
           else if (tw(commander) > maxW) t2.push('The commander plays', 'until you take over.');
           else t2.push(commander);
+          const er = envRule(); if (er) { tipK = t2.length; if (tw(er.tip) > maxW) { const i = er.tip.indexOf(': '); t2.push(er.tip.slice(0, i + 1), er.tip.slice(i + 2)); } else t2.push(er.tip); }
         } else {
           t2 = tw(full) > maxW ? [G.B.bio.name, 'The commander plays', 'until you take over.'] : [full];
           if (G.best > 5) t2.push('Best run: wave ' + G.best);
         }
         let w = PX.measure(t1) * sc; for (const l of t2) w = Math.max(w, tw(l)); w += pad * 4; const h = PX.LINE * sc + LH * t2.length + pad * 2 + 2 * s, yy = (cTop || Hb - 7 * s - zb) - h - 5 * s;
-        c.globalAlpha = a; plate(Math.round(W / 2 - w / 2), yy, w, h); PX.text(c, t1, W / 2, yy + pad, sc, '#ffd9a8', { align: 'c' }); t2.forEach((l, k) => text(l, W / 2, yy + pad + PX.LINE * sc + s + k * LH, k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, { align: 'c' })); c.globalAlpha = 1;
+        c.globalAlpha = a; plate(Math.round(W / 2 - w / 2), yy, w, h); PX.text(c, t1, W / 2, yy + pad, sc, '#ffd9a8', { align: 'c' }); t2.forEach((l, k) => text(l, W / 2, yy + pad + PX.LINE * sc + s + k * LH, k >= tipK ? COLR.amber : k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, { align: 'c' })); c.globalAlpha = 1;
       }
     }
     if (HASH.fps) { text(R.fpsText || '', 6 * s + iL, Hb - 30 * s, COLR.ok, { outline: COLR.dark }); }
@@ -6444,11 +6524,12 @@ function presentStep(dt, rdt) {
     if (vrnd() < dt * 16) { const tau = vrr(.05, .5), o = f.ext + f.v0 * tau, sd = vrr(-.9, .9) * f.w; fxPart(f.x + f.ox * o + ax * sd, f.y - 4.5 * tau * tau, f.z + f.oz * o + az * sd, f.ox * vrr(.8, 1.6) + vrr(-.3, .3), vrr(-1, .6) - 9 * tau, f.oz * vrr(.8, 1.6) + vrr(-.3, .3), vrr(.5, .9), vrr(.04, .065), .3, .42, .62, { grav: 9, drag: .2 }); }
   }
   updateDebris(dt, FX.groundAt, d => { UI.coinFrom(d.p.x, d.p.y, d.p.z, d.value || 0); fxTimed(5, d.p.x, d.p.y, d.p.z, .5, .5, 2.4, 1.8, .6, .8, .12); });
+  envLook(dt);
   presentPhase(dt);
   updateCamera(dt);
   updateLights(dt, G.t, CAM.x, CAM.z);
   UI.update(rdt);
-  if (AU.ready) { const lit = litTowerCount(); AU.setAmbience(sat((.3 + lit * .06) * LT.beaconOn + .05), sat((G.phase === 'play' ? .5 : .85) * B.bio.wind), G.bossAlive && G.phase === 'play' ? 1 : 0); AU.update(rdt); }
+  if (AU.ready) { const lit = litTowerCount(); AU.setAmbience(sat((.3 + lit * .06) * LT.beaconOn + .05), sat((G.phase === 'play' ? .5 : .85) * B.bio.wind + envWind()), G.bossAlive && G.phase === 'play' ? 1 : 0); AU.update(rdt); }
 }
 
 // 每幀在所有模擬 sub-step 完成後執行一次，填入 PartBatch、每幀光暈與血條，再更新火把光源並送出 GPU 緩衝。
@@ -6469,6 +6550,7 @@ function presentDraw(dt) {
         FX.add.push(p.x, p.y + .07, p.z, sz, sz, 0, 0, 2.6, 1.6, .55, a, 4, 0, .52, 1);
       }
     }
+    envDraw();
   }
   drawDebris();
   _ptorch.length = 0;
@@ -6516,6 +6598,89 @@ function titleCamera(dt) {
   CAM.yaw = PI / 4 + (T.t - T.T) * .045 - 1.2 * (1 - e); CAM.elev = lerp(60, 36, e) * PI / 180; CAM.zoom = lerp(.45, .64, e);
   CAM.x = CAM.sx = CAM.fx = 0; CAM.z = CAM.sz = CAM.fz = 0; CAM.y = lerp(-3, 1.2, e);
 }
+
+// 戰役環境規則的表現層：天氣強度、霧與色調、篝火暖圈、泥淖、噴口與古墓裂口特效。只讀 G.env 與 envRule()，不改模擬狀態。
+const ENVV = { B: null, rule: null, e: 0, vent: 0, bio: null, base: null, storm: null, vents: [], rifts: [], gust: [0, 0, 0] };
+// 暴風期間的光照目標，以該 biome 原本的 lookOf 為基礎換算
+const ENV_STORM = {
+  blizzard: { speed: 7, extra: .34, look: b => ({ mAmb: [.3, .36, .46], mist: [b.mist[0], b.mist[1] * 1.9, b.mist[2] * 1.8, b.mist[3] * 1.7], clear: [.03, .042, .065], grade: [b.grade[0] * .78, b.grade[1] * 1.05], lift: [.03, .038, .056], wamb: b.wamb.map(v => v * 1.35) }) },
+  sand: { speed: 9, extra: .5, look: b => ({ mAmb: [.36, .24, .13], mist: [b.mist[0], b.mist[1] * 2.3, b.mist[2] * 1.9, b.mist[3] * 1.8], clear: [.05, .032, .02], grade: [b.grade[0] * .85, b.grade[1] * 1.04], lift: [.034, .02, .009], wamb: b.wamb.map(v => v * 1.3) }) },
+};
+function envVisReset() { for (const v of ENVV.vents) removeFlame(v.f); ENVV.vents.length = 0; ENVV.rifts.length = 0; }
+function envBuildVents(B) {
+  for (const pad of envHotPads(B)) {
+    const x = pad.x - Math.sin(pad.face) * 1.75 + Math.cos(pad.face) * .5, z = pad.z - Math.cos(pad.face) * 1.75 - Math.sin(pad.face) * .5, y = B.heightAt(x, z);
+    let pc = null, bd = 1e9; for (const p of B.pieces) if (p.kind === 'chunk') { const d = dist2(p.cx, p.cz, x, z); if (d < bd) { bd = d; pc = p; } }
+    const T = new Soup(); PROP.vent(T, makeRng(B.seed * 31 + ENVV.vents.length)); const P = T.P;
+    for (let i = 0; i < P.length; i += 3) { P[i] += x - pc.cx; P[i + 1] += y - pc.cy; P[i + 2] += z - pc.cz; }
+    const mesh = new THREE.Mesh(T.build(), MAT.world); mesh.receiveShadow = true; pc.mesh.add(mesh);
+    ENVV.vents.push({ pad, x, y, z, f: addFlame({ x, y: y + .2, z, size: .62, layers: 2, embers: 2.4, glow: 1.4, smoke: 5, on: 0 }) });
+  }
+}
+function envLook(dt) {
+  const B = G.B, V = ENVV;
+  if (V.B !== B) { envVisReset(); V.B = B; V.rule = envRule(); if (V.rule && V.rule.kind === 'vents' && G.phase !== 'title') envBuildVents(B); }
+  if (G.phase === 'crumble' && V.vents.length) envVisReset();
+  const E = G.env, play = G.phase === 'play' && E && E.rule === V.rule, S = V.rule && ENV_STORM[V.rule.kind];
+  V.e = damp(V.e, play && E.on && S ? 1 : 0, .9, dt); V.vent = damp(V.vent, play && E.on && E.kind === 'vents' ? 1 : 0, 4, dt);
+  const u = WX.u, e = V.e;
+  if (S && LOOK.to) {
+    if (LOOK.bio !== V.bio) { V.bio = LOOK.bio; V.base = lookOf(LOOK.bio); V.storm = S.look(V.base); }
+    const w = LOOK.bio.wx.velB, l = Math.hypot(w[0], w[2]) || 1;
+    for (const k in V.storm) { const a = V.base[k], b = V.storm[k], o = LOOK.to[k]; for (let i = 0; i < o.length; i++) o[i] = a[i] + (b[i] - a[i]) * e; }
+    V.gust[0] += w[0] / l * S.speed * e * dt; V.gust[2] += w[2] / l * S.speed * e * dt; V.gust[1] -= .6 * e * dt;
+    u.uStorm.value.set(Math.min(S.extra, 1 - LOOK.bio.wx.n[0] - LOOK.bio.wx.n[1]) * sat(e * 3), e); u.uGust.value.fromArray(V.gust); u.uGustV.value.set(w[0] / l * S.speed * e, 0, w[2] / l * S.speed * e);
+  } else if (u.uStorm.value.x || u.uGustV.value.x) { u.uStorm.value.set(0, 0); u.uGustV.value.set(0, 0, 0); }
+  for (const v of V.vents) {
+    v.f.on = V.vent;
+    if (G.phase === 'play' && vrnd() < dt * (.7 + V.vent * 6)) fxSmoke(v.x + vrr(-.2, .2), v.y + .3, v.z + vrr(-.2, .2), vrr(-.15, .15), vrr(.6, 1.4) * (1 + V.vent), vrr(-.15, .15), vrr(1.8, 3.2), .35, 1.1 + V.vent, .14, .12, .12, .3 + .2 * V.vent, { drag: .4, rise: .2 });
+    if (V.vent > .5 && vrnd() < dt * 18) fxPart(v.x + vrr(-.15, .15), v.y + .2, v.z + vrr(-.15, .15), vrr(-.6, .6), vrr(2.5, 4.5), vrr(-.6, .6), vrr(.5, 1), vrr(.05, .09), 2.8, 1.1, .2, { grav: 4, drag: .3 });
+  }
+  if (E && E.kind === 'wet' && E.road && G.phase === 'play' && vrnd() < dt * 2.5) {
+    const i = Math.floor(vrnd() * E.road.length); if (E.road[i] === 2) { const l = vrr(-1, 1); fxSmoke(B.px[i] - B.tz[i] * l, B.py[i] + .1, B.pz[i] + B.tx[i] * l, 0, vrr(.2, .4), 0, vrr(1, 1.6), .18, .35, .2, .24, .14, .3, { drag: 1.5 }); }
+  }
+  for (let i = V.rifts.length - 1; i >= 0; i--) { const r = V.rifts[i]; r.t += dt; if (r.t > 7 || G.phase !== 'play') { swapRemove(V.rifts, i); continue; } if (vrnd() < dt * 6 * (1 - r.t / 7)) fxPart(r.x + vrr(-.6, .6), r.y + .1, r.z + vrr(-.6, .6), vrr(-.2, .2), vrr(.5, 1.3), vrr(-.2, .2), vrr(.6, 1.2), vrr(.04, .07), 1.1, .6, 2.2, { drag: .4, wob: 1 }); }
+}
+function envWind() { return ENVV.e * .55; }
+const _ep = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
+// 地面 sprite 是水平面，塔位旁地形常比塔位高；改成沿圓周放小光點、各自貼地形高度。
+// SpriteBatch 的地面模式從上方看是順時針（背面被剔除），所以地面 sprite 一律傳負的 h 翻成正面
+function envRing(x, z, r, n, sz, cr, cg, cb, a) { const B = G.B; for (let i = 0; i < n; i++) { const u = i / n * TAU, px = x + Math.cos(u) * r, pz = z + Math.sin(u) * r; FX.add.push(px, B.heightAt(px, pz) + .1, pz, sz, -sz, 0, 0, cr, cg, cb, a * (.75 + .25 * Math.sin(G.t * 2.4 + i * 1.3)), 2, 0, 0, 1); } }
+// 每幀地面光圈：暖圈（暴風雪中）、過熱位、泥淖斑塊、裂口餘光
+function envDraw() {
+  const E = G.env, V = ENVV, B = G.B, A = FX.add, e = V.e; if (!E || E.rule !== V.rule) return;
+  if (E.kind === 'blizzard' && e > .01) {
+    for (const t of G.towers) {
+      if (!t.alive || t.state !== 'active' || t.def.fire || t.def.ai.blocker) continue; const o = envWarm(t); if (!o) continue;
+      envRing(t.x, t.z, 1.7, 10, 1.8, 2.8, 1.2, .35, 2.2 * e); envRing(o.x, o.z, 4.8, 30, 1.3, 2.6, 1.1, .3, 1.5 * e);
+    }
+  }
+  if (E.kind === 'vents') for (const v of V.vents) {
+    const k = .22 + V.vent * .9, w = .5 + .5 * Math.sin(G.t * 3 + v.x);
+    A.push(v.x, v.y + .08, v.z, 1.6 + V.vent, -1.6 - V.vent, 0, 0, 2.6, .9, .2, (.25 + .1 * w) * k, 2, 0, 0, 1);
+    if (V.vent > .02 && v.pad.tower) envRing(v.pad.x, v.pad.z, 1.7, 10, 1.8, 2.4, .8, .18, .8 * V.vent);
+  }
+  if (E.kind === 'wet' && E.road) for (let i = 2, j = 0; i < E.road.length; i += 4, j++) {
+    if (E.road[i] !== 2) continue; const l = (j & 1 ? .55 : -.55) + Math.sin(i * 1.7) * .2;
+    FX.alpha.push(B.px[i] - B.tz[i] * l, B.py[i] + .05, B.pz[i] + B.tx[i] * l, 2.1, -1.7, i * .7, 0, 1.25, 1.05, .55, .55, 0, i * 3.1 % 50, .45, 1);
+  }
+  for (const r of V.rifts) A.push(r.x, r.y + .06, r.z, 3.2, -3.2, 0, 0, .9, .45, 1.8, .5 * (1 - r.t / 7), 2, 0, 0, 1);
+}
+Object.assign(EV_HANDLERS, {
+  envStorm(e) {
+    if (e.kind === 'vents' && e.on) for (const v of ENVV.vents) { lightFlash(v.x, v.y + 1, v.z, 0xff6a20, 900, .6, 14); fxEmbers(v.x, v.y + .3, v.z, 14, .3); sfx('ignite', v.x, v.z, .7, .2); }
+    for (const f of e.burned) { fxEmbers(f.x, f.y + .6, f.z, 8, .25); fxTimed(5, f.x, f.y + .8, f.z, 1.2, 1.2, 2.6, 1, .2, .7, .25); }
+  },
+  envRift(e) {
+    const B = G.B, p = pathAt(B, e.s, _ep), y = B.heightAt(p.x, p.z);
+    FX.decals.add(B.heightAt, p.x, p.z, 1.7, .03, .02, .03, .9, 30);
+    fxTimed(4, p.x, y + .08, p.z, 5, -5, .8, .4, 1.8, .9, .8, { ground: true }); fxDust(p.x, y + .1, p.z, 14, 1.6, { speed: 3.2, c: [.3, .27, .3] });
+    lightFlash(p.x, y + 1, p.z, 0x9a70ff, 500, .7, 14); FX.shake = Math.min(1.2, FX.shake + .5);
+    sfx('bossStep', p.x, p.z, .9, .3); sfx('boneRattle', p.x, p.z, 1, .5);
+    for (const m of e.kids) fxDust(m.x, m.y + .1, m.z, 4, .6, { a: .45 });
+    ENVV.rifts.push({ x: p.x, y, z: p.z, t: 0 });
+  },
+});
 
 
 const CAM = { yaw: PI / 4, elev: 38 * PI / 180, dist: 90, x: 0, y: 0, z: 0, zoom: 1, fx: 0, fz: 0, sx: 0, sz: 0, man: false, mx: 0, mz: 0, mzoom: 1, base: 27, aspect: 1.6, za: null };
