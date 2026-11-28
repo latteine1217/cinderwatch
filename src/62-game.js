@@ -48,7 +48,7 @@ function buildWave(k, level) {
 }
 function startWave() {
   G.k = G.k % 5 + 1; G.queue = buildWave(G.k, G.level);
-  const num = waveNumber(); if (num > G.best) G.best = num;
+  const num = waveNumber(); if (G.mode === 'endless' && num > G.best) G.best = num;
   G.waveT = 0; G.spawning = true; G.bossWave = G.k === 5; G.waveKills = 0; G.waveLeaks = 0; G.bossDown = false; G.trickle = 6; G.trickleN = 0;
   emit('wave', { num, best: G.best, boss: G.bossWave, bossName: G.bossWave ? MON[bossType()].name : null, x: G.B.cave.x, z: G.B.cave.z });
 }
