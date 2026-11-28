@@ -67,7 +67,7 @@ const TRAITS = {
     init(m, p) { m.stT = p.every * .6; },
     tick(m, dt, c, p) {
       if (!m.vis) return; m.stT -= dt; if (m.stT > 0) return;
-      m.stT = p.every; const stunned = [];
+      m.stT = p.every; m.stompN = (m.stompN || 0) + 1; const stunned = [];
       for (const tw of G.towers) if (tw.alive && tw.state === 'active' && dist2(tw.x, tw.z, m.x, m.z) < p.r * p.r) { tw.stun = p.stun; stunned.push(tw); }
       emit('stomp', { m, r: p.r, stunned });
     },
@@ -135,6 +135,38 @@ const TRAITS = {
       if (m.chgT <= 0) { m.chg = p.dur; m.chgT = p.every; m.chgHit = false; emit('charge', { m }); }
     },
   },
+  // 以下為戰役第 5 關世界 boss 強化用 trait，追加在尾端以維持既有 hook 與 rnd 順序。
+  sweep: {
+    init(m, p) { m.swpT = p.every * .55; },
+    tick(m, dt, c, p) {
+      if (!m.vis || m.dying) return;
+      m.swpT -= dt; if (m.swpT > 0) return;
+      m.swpT = p.every; const r2 = p.r * p.r, hits = [];
+      for (const f of G.men) {
+        if (f.dead || f.gone) continue;
+        const dx = f.x - m.x, dz = f.z - m.z, d2 = dx * dx + dz * dz;
+        if (d2 >= r2) continue;
+        const l = Math.sqrt(d2), ux = l > 1e-4 ? dx / l : Math.sin(m.yaw), uz = l > 1e-4 ? dz / l : Math.cos(m.yaw);
+        f.hp -= p.dmg * G.dmgMul * envManHurt(f); f.flash = 1; f.flinch = 1;
+        f.x = clamp(f.x + ux * p.kb, -BH + 1, BH - 1); f.z = clamp(f.z + uz * p.kb, -BH + 1, BH - 1);
+        if (m.foe === f) m.foe = null;
+        hits.push(f);
+        if (f.hp <= 0) killFootman(f, ux, uz);
+      }
+      emit('sweep', { m, r: p.r, hits });
+    },
+  },
+  stompStorm: {
+    init(m) { m._stN = 0; },
+    tick(m, dt, c, p) { if ((m.stompN || 0) > m._stN) { m._stN = m.stompN; envForceStorm(p); } },
+  },
+  summonZone: {
+    init(m) { m._smN = 0; },
+    tick(m, dt, c, p) { if (m.sumN > m._smN) { m._smN = m.sumN; addZone(m.x, m.y, m.z, p); } },
+  },
+  stormShield: {
+    tick(m, dt, c, p) { if (m.maxSh > 0 && m.sh < m.maxSh && !m.dying && envIs('sand') && G.env.on) m.sh = Math.min(m.maxSh, m.sh + m.maxSh * p * dt); },
+  },
 };
 for (const ty in MON) { const d = MON[ty]; d.traits = Object.keys(TRAITS).filter(k => d[k]); d.intang = d.traits.some(k => TRAITS[k].intang); }
 
@@ -146,10 +178,12 @@ function spawnMonster(type, o = {}) {
     flash: 0, flinch: 0, atk: -1, cd: rr(.1, .5), foe: null, prog: 0, vis: false, dead: false, dying: 0, ks: 0, kl: 0, hop: rnd(), rad: def.rad * (o.radMul || 1), mass: def.mass,
     hitH: def.hitH, scale: def.scale, fly: !!def.fly, torch: false, flame: null, tint: (bt && bt[type]) || def.tint || null, men: 0, struck: false, step: 0, alive: true, lI: 0, lx: 0, ly: 0, lz: 0, lseed: rnd() * 9, vx: 0, vz: 0, pop: o.pop || 0,
     haste: 0, hitAt: -9, beat: 0, eth: false, gT: rnd() * 4, cast: 0, sumN: 0, sumT: 0, stT: 0, rage: false,
-    sh: 0, maxSh: 0, hexT: 0, burT: 0, burrowed: false, hazT: 0, downT: 0, revN: 0, chgT: 0, chg: 0, chgHit: false, zHaste: 0,
+    sh: 0, maxSh: 0, hexT: 0, burT: 0, burrowed: false, hazT: 0, downT: 0, revN: 0, chgT: 0, chg: 0, chgHit: false, zHaste: 0, ex: null, xt: null,
   };
   const si = (m.lseed * 1e6) | 0; m.ph = h2(si, 1, 7) * 6; m.scale = def.scale * (.95 + h2(si, 2, 7) * .1); m.beat = h2(si, 3, 7) * 6;
+  if (o.extra) { const xt = Object.keys(TRAITS).filter(k => o.extra[k]); m.ex = o.extra; if (xt.length) m.xt = xt; }
   for (const k of def.traits) { const T = TRAITS[k]; if (T.init) T.init(m, def[k]); }
+  if (m.xt) for (const k of m.xt) { const T = TRAITS[k]; if (T.init) T.init(m, m.ex[k]); }
   m.home = m.lane = m.lat;
   if (def.glow) { m.glowL = true; m.lI = def.glow; m.lCol = B.bio.wispHex || 0xb0a0ff; }
   if (m.fly) {
@@ -172,7 +206,7 @@ function hitMonster(m, dmg, kind, dx, dz, tower) {
   if (m.eth) { if (kind === 'arrow' || kind === 'sword') { emit('monHit', { m, kind, ethMiss: true }); return false; } dmg *= .5; }
   let dealt = 0;
   if (m.sh > 0) {
-    const w = m.def.shield && m.def.shield.weak === kind ? 1.5 : 1, sd = dmg * w;
+    const sh = (m.ex && m.ex.shield) || m.def.shield, w = sh && sh.weak === kind ? 1.5 : 1, sd = dmg * w;
     if (sd < m.sh) { m.sh -= sd; dealt = sd; dmg = 0; }
     else { dealt = m.sh; dmg -= m.sh / w; m.sh = 0; emit('shieldBreak', { m }); }
   }
@@ -190,9 +224,9 @@ function blastAround(m, ex) {
   for (const f of G.men) { if (f.dead) continue; const d = Math.hypot(f.x - m.x, f.z - m.z); if (d < ex.r) { f.hp -= ex.men * G.dmgMul * .6 * envManHurt(f); f.flash = 1; f.flinch = 1; if (f.hp <= 0) killFootman(f, (f.x - m.x) / (d || 1), (f.z - m.z) / (d || 1)); } }
 }
 function killMonster(m, kind, dx, dz, tower) {
-  const def = m.def;
-  if (def.revive && m.revN < def.revive.max) {
-    m.revN++; m.hp = 0; m.downT = def.revive.delay; m.foe = null; m.atk = -1; m.mv = 0; m.slowT = 0; m.slowF = 0;
+  const def = m.def, rev = (m.ex && m.ex.revive) || def.revive;
+  if (rev && m.revN < rev.max) {
+    m.revN++; m.hp = 0; m.downT = rev.delay; m.foe = null; m.atk = -1; m.mv = 0; m.slowT = 0; m.slowF = 0;
     emit('monDown', { m, kind, dx: dx || 0, dz: dz || 0 }); return;
   }
   if (tower) tower.kills++;
@@ -202,8 +236,10 @@ function killMonster(m, kind, dx, dz, tower) {
   G.gold += bounty;
   emit('monKill', { m, kind, dx: dx || 0, dz: dz || 0, bounty, coins });
   for (const k of def.traits) { const T = TRAITS[k]; if (T.onDeath) T.onDeath(m, def[k]); }
+  if (m.xt) for (const k of m.xt) { const T = TRAITS[k]; if (T.onDeath) T.onDeath(m, m.ex[k]); }
   removeMonster(m);
   for (const k of def.traits) { const T = TRAITS[k]; if (T.onGone) T.onGone(m, def[k]); }
+  if (m.xt) for (const k of m.xt) { const T = TRAITS[k]; if (T.onGone) T.onGone(m, m.ex[k]); }
 }
 function finishBoss(m) {
   G.slain++; G.waveKills++;
@@ -289,7 +325,10 @@ function updateUnits(dt) {
   for (let i = men.length - 1; i >= 0; i--) { const f = men[i]; if (f.gone) { swapRemove(men, i); continue; } footmanThink(f, dt); if (f.gone) swapRemove(men, i); }
   _units.length = 0;
   for (const m of mons) { m.haste = 0; if (!m.dead && !m.fly && !m.def.intang && !m.burrowed && !(m.downT > 0)) _units.push(m); }
-  for (const d of mons) if (!d.dead) for (const k of d.def.traits) { const T = TRAITS[k]; if (T.pre) T.pre(d, mons, d.def[k]); }
+  for (const d of mons) if (!d.dead) {
+    for (const k of d.def.traits) { const T = TRAITS[k]; if (T.pre) T.pre(d, mons, d.def[k]); }
+    if (d.xt) for (const k of d.xt) { const T = TRAITS[k]; if (T.pre) T.pre(d, mons, d.ex[k]); }
+  }
   for (const f of men) if (!f.dead && f.onRoad) _units.push(f);
   const U = _units, nu = U.length;
   for (const m of mons) {
@@ -304,7 +343,9 @@ function updateUnits(dt) {
     }
     if (m.foe && (m.foe.dead || m.foe.gone)) m.foe = null;
     const c = _trc; c.want = def.spd * m.spdMul * (1 - m.slowF) * (1 + m.haste + (m.zHaste || 0)) * envSpd(m); c.gait = 1;
-    let gone = false; for (const k of def.traits) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, def[k])) { gone = true; break; } }
+    let gone = false;
+    for (const k of def.traits) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, def[k])) { gone = true; break; } }
+    if (!gone && m.xt) for (const k of m.xt) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, m.ex[k])) { gone = true; break; } }
     if (gone) continue;
     const want = c.want; let v = want * c.gait, obstacle = null, og = 9;
     if (def.boss) {
@@ -362,7 +403,7 @@ function updateUnits(dt) {
     const p = pathAt(B, m.s, _ap); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat;
     let yaw = Math.atan2(p.tx, p.tz); if (m.foe) yaw = Math.atan2(m.foe.x - m.x, m.foe.z - m.z);
     m.yaw = angDamp(m.yaw, yaw, m.def.boss ? 4 : 9, dt);
-    m.prog = m.s / L; if (!m.vis && m.s > B.cave.s + 1.7) { m.vis = true; emit('monSeen', { mon: m.type }); }
+    m.prog = m.s / L; if (!m.vis && m.s > B.cave.s + 1.7) { m.vis = true; emit('monSeen', { mon: m.type, m }); }
     if (m.pop > 0) m.pop = Math.max(0, m.pop - dt * 3);
   }
 }
@@ -370,6 +411,7 @@ function updateBat(m, dt) {
   const B = G.B, b = B.beacon, def = m.def, c = _trc;
   c.want = def.spd * m.spdMul * (1 - m.slowF); c.gait = 1;
   if (def.traits.length) for (const k of def.traits) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, def[k])) return; }
+  if (m.xt) for (const k of m.xt) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, m.ex[k])) return; }
   const v = c.want;
   m.s = Math.min(B.L, m.s + v * dt);
   const f = clamp(m.s / PATH_STEP, 0, B.n - 1.001), i = Math.floor(f), u = f - i, dxp = B.ax[i + 1] - B.ax[i], dzp = B.az[i + 1] - B.az[i], dl = Math.hypot(dxp, dzp) || 1;

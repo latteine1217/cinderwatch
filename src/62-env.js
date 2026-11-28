@@ -15,7 +15,7 @@ function envIs(kind) { return !!G.env && G.env.kind === kind; }
 function envHotPads(B) { const n = B.pads.length >= 9 ? 3 : 2; return B.pads.map((p, i) => [padCoverage(p, 6.5), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, n).map(e => B.pads[e[1]]); }
 function envBegin() {
   const r = envRule(), B = G.B; G.env = null; if (!r) return;
-  const E = G.env = { rule: r, kind: r.kind, every: r.every || 0, dur: r.dur || 0, t: 0, on: false, n: 0, k: 0, riftAt: -1, rifts: 0, waves: r.waves ? r.waves.filter(w => w <= G.maxK) : null, road: null };
+  const E = G.env = { rule: r, kind: r.kind, every: r.every || 0, dur: r.dur || 0, t: 0, on: false, force: 0, n: 0, k: 0, riftAt: -1, rifts: 0, waves: r.waves ? r.waves.filter(w => w <= G.maxK) : null, road: null };
   // road：1 = 冰面（橋與冰凍溪流旁 +15%），2 = 泥淖（池塘旁 −15%）
   if (r.kind === 'blizzard') { E.road = new Uint8Array(B.n); for (let i = 0; i < B.n; i++) if (B.dStrAt(B.px[i], B.pz[i]) < 2.6) E.road[i] = 1; }
   // 泥淖：沼澤溪流兩側，加上離道路 7.5 內的每個池塘在最近路點前後 2.4 的路段（有些戰場沒有池塘，溪流保證至少一段）
@@ -38,11 +38,18 @@ function envRate(t) {
   return 1;
 }
 function envRange(pad) { const E = G.env; return E && E.kind === 'sand' && E.on && !pad.oasis ? .82 : 1; }
+function envForceStorm(sec) {
+  const E = G.env; if (!E || !E.every || G.phase !== 'play') return;
+  const u = E.t % E.every, nat = u >= E.every - E.dur ? E.every - u : 0;
+  E.force = Math.max(E.force, nat) + sec;
+  if (!E.on) { E.on = true; E.n++; emit('envStorm', { kind: E.kind, on: true, t: E.t, burned: [] }); }
+}
 function envStep(dt) {
   const E = G.env; if (!E || G.phase !== 'play') return;
   E.t += dt;
   if (E.every) {
-    const on = E.t % E.every >= E.every - E.dur;
+    if (E.force > 0) E.force = Math.max(0, E.force - dt);
+    const on = E.t % E.every >= E.every - E.dur || E.force > 0;
     if (on !== E.on) {
       E.on = on; if (on) E.n++; const burned = [];
       if (on && E.kind === 'vents') for (const t of G.towers) if (t.alive && t.pad.hot) for (const f of t.men) if (!f.dead) { f.hp -= 8; f.flash = 1; burned.push(f); if (f.hp <= 0) killFootman(f, 0, 0); }
@@ -62,7 +69,7 @@ function envStep(dt) {
 // HUD 一行狀態；[文字, 是否進行中]
 function envStatus() {
   const E = G.env; if (!E) return null; const r = E.rule;
-  if (E.every) { const u = E.t % E.every; return E.on ? [r.now + Math.ceil(E.every - u) + 's', true] : [r.soon + Math.ceil(E.every - E.dur - u) + 's', false]; }
+  if (E.every) { const u = E.t % E.every, nat = u >= E.every - E.dur ? E.every - u : 0; return E.on ? [r.now + Math.ceil(Math.max(nat, E.force)) + 's', true] : [r.soon + Math.ceil(E.every - E.dur - u) + 's', false]; }
   if (E.kind === 'rift') {
     if (E.riftAt >= 0) return ['Crypt rift stirs', true];
     const w = E.waves.find(w => w > G.k); return [w ? 'Crypt rift on wave ' + w : 'Crypt rift sleeps', false];

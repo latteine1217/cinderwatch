@@ -33,6 +33,16 @@ function waveMenu(k, level) {
   return menu;
 }
 function bossType() { const b = G.B.bio.boss; return b[Math.floor(G.level / BIOMES.length) % b.length]; }
+// 戰役第 5 關世界 boss 強化表；只在 campaign stage 4 套用到 boss instance，不改 MON 定義。
+const BOSS_EX = {
+  giant: { enrage: [.45, 1.2], sweep: { every: 9, r: 2.8, dmg: 28, kb: 1.4 }, tag: 'enrages & sweeps', tip: 'Enrages below 45% health and sweeps nearby footmen back every 9s.' },
+  ogre: { enrage: [.45, 1.25], tag: 'enrages at half health', tip: 'Enrages below 45% health, charging forward faster.' },
+  jotun: { stompStorm: 3, tag: 'stomp calls blizzards', tip: 'Its stomp freezes nearby towers and whips up a 3s blizzard.' },
+  queen: { summonZone: { r: 1.6, dur: 4, dps: 6, kind: 'poison' }, tag: 'spawns venom pools', tip: 'Hatches spiders and leaves a toxic pool underfoot each time.' },
+  colossus: { hazard: { mode: 'step', r: 1.5, dur: 3.5, dps: 9, kind: 'lava' }, tag: 'leaves lava trail', tip: 'Enrages near death and leaves a burning lava trail underfoot.' },
+  king: { shield: { max: .3, delay: 7, weak: 'bolt' }, stormShield: .04, tag: 'sandstorm shield', tip: 'Guarded by a ward weak to lightning that recharges faster in sandstorms.' },
+};
+function bossExtra(ty) { return G.mode === 'campaign' && G.stage === 4 ? BOSS_EX[ty] || null : null; }
 const STAGE_SPECS = [
   { L: [66, 84], pads: [10, 11], bias: 'even' },
   { L: [60, 76], pads: [9, 10], bias: 'front' },
@@ -46,7 +56,7 @@ function buildWave(k, level, maxK = 5) {
   const hpMul = (1 + .13 * (k - 1)) * (1 + .27 * level) * (.85 + .15 * G.press);
   const menu = waveMenu(k, level), tot = menu.reduce((a, b) => a + b[1], 0);
   let t = .6;
-  if (boss) q.push({ t: 2.2, type: bossType(), hpMul: (1 + .4 * level) * Math.pow(G.press, .4) });
+  if (boss) { const ty = bossType(), ex = bossExtra(ty); q.push({ t: 2.2, type: ty, hpMul: (1 + .4 * level) * Math.pow(G.press, .4), extra: ex }); }
   while (budget > 0) {
     let r = rnd() * tot, type = 'skel'; for (const [ty, w] of menu) { r -= w; if (r <= 0) { type = ty; break; } }
     let R = ROSTER[type];
@@ -63,7 +73,8 @@ function startWave() {
   G.k = G.k % G.maxK + 1; G.queue = buildWave(G.k, G.level, G.maxK);
   const num = waveNumber(); if (G.mode === 'endless' && num > G.best) G.best = num;
   G.waveT = 0; G.spawning = true; G.bossWave = G.k === G.maxK; G.waveKills = 0; G.waveLeaks = 0; G.bossDown = false; G.trickle = 6; G.trickleN = 0;
-  emit('wave', { num, best: G.best, boss: G.bossWave, bossName: G.bossWave ? MON[bossType()].name : null, x: G.B.cave.x, z: G.B.cave.z });
+  const bTy = G.bossWave ? bossType() : null, bEx = bTy ? bossExtra(bTy) : null;
+  emit('wave', { num, best: G.best, boss: G.bossWave, bossName: bTy ? MON[bTy].name : null, bossTag: bEx ? bEx.tag : null, x: G.B.cave.x, z: G.B.cave.z });
 }
 function endWave() {
   const l = G.waveLeaks;
@@ -79,7 +90,7 @@ function updateWaves(dt) {
     G.waveT += dt;
     while (G.queue.length && G.queue[0].t <= G.waveT) {
       if (G.mons.length > 84) break;
-      const e = G.queue.shift(); spawnMonster(e.type, { hpMul: e.hpMul });
+      const e = G.queue.shift(); spawnMonster(e.type, e.extra ? { hpMul: e.hpMul, extra: e.extra } : { hpMul: e.hpMul });
     }
     if (!G.queue.length) {
       G.bossAlive = G.mons.some(m => m.def.boss && !m.dead);

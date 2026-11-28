@@ -242,9 +242,15 @@ const TRAIT_LOOK = {
   shield(m, t) {
     if (!(m.sh > 0)) return;
     const sc = m.scale, f = sat(m.sh / (m.maxSh || 1)), p = .85 + .15 * Math.sin(t * 6 + m.lseed), cy = m.y + (m.hitH || .7) * .95;
-    const ice = m.def.shield && m.def.shield.weak === 'arrow', r = ice ? .45 : 1.35, g = ice ? 1.15 : 1.05, b = ice ? 2.1 : .42;
+    const sd = (m.ex && m.ex.shield) || m.def.shield, ice = sd && sd.weak === 'arrow', r = ice ? .45 : 1.35, g = ice ? 1.15 : 1.05, b = ice ? 2.1 : .42;
     FX.add.push(m.x, cy, m.z, 2.2 * sc, 2.4 * sc, 0, 0, r, g, b, (.55 + .35 * f) * p, 4, 0, .44, 0);
     FX.add.push(m.x, cy, m.z, 1.9 * sc, 2.2 * sc, 0, 0, r * .55, g * .55, b * .55, (.18 + .16 * f) * p, 2, 0, 0, 0);
+  },
+  enrage(m, t) {
+    if (!m.rage) return;
+    const sc = m.scale, p = .8 + .2 * Math.sin(t * 14 + m.lseed), cy = m.y + (m.hitH || .8) * .85;
+    FX.add.push(m.x, cy, m.z, 2.2 * sc, 2.4 * sc, 0, 0, 2.2, .45, .15, .32 * p, 2, 0, 0, 0);
+    FX.add.push(m.x, m.y + .14, m.z, 2.0 * sc, -2.0 * sc, 0, 0, 2.3, .55, .16, .6 * p, 4, 0, .42, 1);
   },
   hex(m, t) { const sc = m.scale; FX.add.push(m.x, m.y + .7 * sc, m.z, 2.2 * sc, 2.4 * sc, 0, 0, .75, .35, 1.45, .24 + .08 * Math.sin(t * 9 + m.lseed), 2, 0, 0, 0); },
   burrow(m, t) {
@@ -294,6 +300,7 @@ function drawMonster(m, t) {
   }
   if (b.fx) b.fx(m, t, tw);
   for (const k of m.def.traits) { const fn = TRAIT_LOOK[k]; if (fn) fn(m, t, tw); }
+  if (m.xt) for (const k of m.xt) { const fn = TRAIT_LOOK[k]; if (fn) fn(m, t, tw); }
   if (m.torch && m.flame) { const p = RIGOUT.torch; m.flame.x = p.x; m.flame.y = p.y; m.flame.z = p.z; m.lx = p.x; m.ly = p.y + .2; m.lz = p.z; }
   if ((m.vis || m.fly) && !(m.downT > 0)) G.hbars.push({ x: m.x, y: m.y + m.def.top * sc / m.def.scale + .22, z: m.z, f: sat(m.hp / m.maxHp), boss: !!m.def.boss, man: false, name: m.def.boss ? m.def.name : null });
 }
@@ -316,6 +323,8 @@ function presentMonsters(dt) {
       if (vrnd() < dt * 16) fxPart(m.x + vrr(-.2, .2), m.y + .26, m.z + vrr(-.2, .2), vrr(-.3, .3), vrr(.3, .9), vrr(-.3, .3), .32, .048, .85, 1.5, 2.6, { drag: 1 });
     }
     if (m.downT > 0 && vrnd() < dt * 12) fxSmoke(m.x + vrr(-.25, .25), m.y + .15, m.z + vrr(-.25, .25), vrr(-.2, .2), vrr(.3, .8), vrr(-.2, .2), vrr(.5, .9), .28, .5, .45, .12, .1, .45, { drag: 1.5, rise: .25 });
+    if (m.rage && vrnd() < dt * 22) fxPart(m.x + vrr(-.45, .45) * (m.scale * .42), m.y + vrr(.3, (m.hitH || 1) * 1.4), m.z + vrr(-.45, .45) * (m.scale * .42), vrr(-.3, .3), vrr(.7, 1.9), vrr(-.3, .3), vrr(.45, .85), vrr(.05, .085), 2.8, .7, .15, { drag: .4, rise: .3 });
+    if (m.ex && m.ex.stormShield && m.maxSh > 0 && envIs('sand') && G.env.on && vrnd() < dt * 18) fxPart(m.x + vrr(-.8, .8), m.y + vrr(.4, m.hitH * 1.3), m.z + vrr(-.8, .8), vrr(-.25, .25), vrr(.5, 1.4), vrr(-.25, .25), vrr(.4, .8), vrr(.055, .09), 2.2, 1.65, .55, { drag: .6, rise: .25 });
   }
 }
 
@@ -433,9 +442,9 @@ const EV_HANDLERS = {
   monSpawn(e) {
     const m = e.m, b = MON_VIS[m.type];
     if (b && b.dress) b.dress(m);
-    if (m.vis) UI.sawMonster(m.type);
+    if (m.vis) UI.sawMonster(m.type, m);
   },
-  monSeen(e) { UI.sawMonster(e.mon); },
+  monSeen(e) { UI.sawMonster(e.mon, e.m); },
   monRemove(e) { const m = e.m; if (m.flame) { removeFlame(m.flame); m.flame = null; } },
   monHit(e) {
     const m = e.m;
@@ -517,7 +526,7 @@ const EV_HANDLERS = {
     try { if (G.mode === 'endless' && e.best) localStorage.setItem('cinderwatch.best', '' + e.best); } catch (err) {}
     sfx(e.boss ? 'hornBoss' : 'horn', e.x, e.z, 1.1);
     const label = G.mode === 'campaign' ? `Wave ${G.k}/${G.maxK}` : 'Wave ' + e.num;
-    UI.banner(e.boss ? label + ' · ' + e.bossName : label, e.boss ? 3.6 : 2.2, e.boss);
+    UI.banner(e.boss ? label + ' · ' + e.bossName + (e.bossTag ? ' (' + e.bossTag + ')' : '') : label, e.boss ? 3.6 : 2.2, e.boss);
   },
   spell(e) {
     const fr = e.kind === 'frost';
@@ -568,7 +577,7 @@ const EV_HANDLERS = {
     }
   },
   shieldBreak(e) {
-    const m = e.m, ice = m.def.shield && m.def.shield.weak === 'arrow';
+    const m = e.m, sd = (m.ex && m.ex.shield) || m.def.shield, ice = sd && sd.weak === 'arrow';
     const r = ice ? .7 : 2.2, g = ice ? 1.7 : 1.7, b = ice ? 3.2 : .7;
     fxSparks(m.x, m.y + m.hitH, m.z, 12, 4.2, r, g, b, { size: .065, grav: 5 });
     fxTimed(5, m.x, m.y + m.hitH, m.z, 2.2 * m.scale, 2.2 * m.scale, r, g, b, .9, .24);
@@ -612,6 +621,15 @@ const EV_HANDLERS = {
     fxDust(f.x, f.y + .1, f.z, 7, .85, { speed: 2.8, c: [.75, .88, 1] });
     fxSparks(f.x, f.y + .55, f.z, 8, 4, 1.2, 2.0, 3.2, { size: .06 });
     sfx('clash', f.x, f.z, .85, .3);
+  },
+  sweep(e) {
+    const m = e.m;
+    FX.shake = Math.min(1.2, FX.shake + .65);
+    sfx('bossStep', m.x, m.z, 1, .85); sfx('slash', m.x, m.z, 1, .4);
+    fxTimed(4, m.x, m.y + .14, m.z, e.r * 2.2, -e.r * 2.2, 2.4, 1.15, .35, .95, .65, { ground: true });
+    fxTimed(7, m.x, m.y + m.hitH * .55, m.z, e.r * 2.1, e.r * 2.1, 2.4, 1.6, .7, .95, .32, { rot: vrnd() * PI });
+    fxDust(m.x, m.y + .1, m.z, 14, e.r * .65, { speed: 3.6, c: [.55, .45, .38] });
+    for (const f of e.hits) fxSparks(f.x, f.y + .6, f.z, 8, 4.2, 3, 2.1, .9, { size: .065, grav: 6 });
   },
 };
 

@@ -3217,7 +3217,7 @@ const TRAITS = {
     init(m, p) { m.stT = p.every * .6; },
     tick(m, dt, c, p) {
       if (!m.vis) return; m.stT -= dt; if (m.stT > 0) return;
-      m.stT = p.every; const stunned = [];
+      m.stT = p.every; m.stompN = (m.stompN || 0) + 1; const stunned = [];
       for (const tw of G.towers) if (tw.alive && tw.state === 'active' && dist2(tw.x, tw.z, m.x, m.z) < p.r * p.r) { tw.stun = p.stun; stunned.push(tw); }
       emit('stomp', { m, r: p.r, stunned });
     },
@@ -3285,6 +3285,38 @@ const TRAITS = {
       if (m.chgT <= 0) { m.chg = p.dur; m.chgT = p.every; m.chgHit = false; emit('charge', { m }); }
     },
   },
+  // 以下為戰役第 5 關世界 boss 強化用 trait，追加在尾端以維持既有 hook 與 rnd 順序。
+  sweep: {
+    init(m, p) { m.swpT = p.every * .55; },
+    tick(m, dt, c, p) {
+      if (!m.vis || m.dying) return;
+      m.swpT -= dt; if (m.swpT > 0) return;
+      m.swpT = p.every; const r2 = p.r * p.r, hits = [];
+      for (const f of G.men) {
+        if (f.dead || f.gone) continue;
+        const dx = f.x - m.x, dz = f.z - m.z, d2 = dx * dx + dz * dz;
+        if (d2 >= r2) continue;
+        const l = Math.sqrt(d2), ux = l > 1e-4 ? dx / l : Math.sin(m.yaw), uz = l > 1e-4 ? dz / l : Math.cos(m.yaw);
+        f.hp -= p.dmg * G.dmgMul * envManHurt(f); f.flash = 1; f.flinch = 1;
+        f.x = clamp(f.x + ux * p.kb, -BH + 1, BH - 1); f.z = clamp(f.z + uz * p.kb, -BH + 1, BH - 1);
+        if (m.foe === f) m.foe = null;
+        hits.push(f);
+        if (f.hp <= 0) killFootman(f, ux, uz);
+      }
+      emit('sweep', { m, r: p.r, hits });
+    },
+  },
+  stompStorm: {
+    init(m) { m._stN = 0; },
+    tick(m, dt, c, p) { if ((m.stompN || 0) > m._stN) { m._stN = m.stompN; envForceStorm(p); } },
+  },
+  summonZone: {
+    init(m) { m._smN = 0; },
+    tick(m, dt, c, p) { if (m.sumN > m._smN) { m._smN = m.sumN; addZone(m.x, m.y, m.z, p); } },
+  },
+  stormShield: {
+    tick(m, dt, c, p) { if (m.maxSh > 0 && m.sh < m.maxSh && !m.dying && envIs('sand') && G.env.on) m.sh = Math.min(m.maxSh, m.sh + m.maxSh * p * dt); },
+  },
 };
 for (const ty in MON) { const d = MON[ty]; d.traits = Object.keys(TRAITS).filter(k => d[k]); d.intang = d.traits.some(k => TRAITS[k].intang); }
 
@@ -3296,10 +3328,12 @@ function spawnMonster(type, o = {}) {
     flash: 0, flinch: 0, atk: -1, cd: rr(.1, .5), foe: null, prog: 0, vis: false, dead: false, dying: 0, ks: 0, kl: 0, hop: rnd(), rad: def.rad * (o.radMul || 1), mass: def.mass,
     hitH: def.hitH, scale: def.scale, fly: !!def.fly, torch: false, flame: null, tint: (bt && bt[type]) || def.tint || null, men: 0, struck: false, step: 0, alive: true, lI: 0, lx: 0, ly: 0, lz: 0, lseed: rnd() * 9, vx: 0, vz: 0, pop: o.pop || 0,
     haste: 0, hitAt: -9, beat: 0, eth: false, gT: rnd() * 4, cast: 0, sumN: 0, sumT: 0, stT: 0, rage: false,
-    sh: 0, maxSh: 0, hexT: 0, burT: 0, burrowed: false, hazT: 0, downT: 0, revN: 0, chgT: 0, chg: 0, chgHit: false, zHaste: 0,
+    sh: 0, maxSh: 0, hexT: 0, burT: 0, burrowed: false, hazT: 0, downT: 0, revN: 0, chgT: 0, chg: 0, chgHit: false, zHaste: 0, ex: null, xt: null,
   };
   const si = (m.lseed * 1e6) | 0; m.ph = h2(si, 1, 7) * 6; m.scale = def.scale * (.95 + h2(si, 2, 7) * .1); m.beat = h2(si, 3, 7) * 6;
+  if (o.extra) { const xt = Object.keys(TRAITS).filter(k => o.extra[k]); m.ex = o.extra; if (xt.length) m.xt = xt; }
   for (const k of def.traits) { const T = TRAITS[k]; if (T.init) T.init(m, def[k]); }
+  if (m.xt) for (const k of m.xt) { const T = TRAITS[k]; if (T.init) T.init(m, m.ex[k]); }
   m.home = m.lane = m.lat;
   if (def.glow) { m.glowL = true; m.lI = def.glow; m.lCol = B.bio.wispHex || 0xb0a0ff; }
   if (m.fly) {
@@ -3322,7 +3356,7 @@ function hitMonster(m, dmg, kind, dx, dz, tower) {
   if (m.eth) { if (kind === 'arrow' || kind === 'sword') { emit('monHit', { m, kind, ethMiss: true }); return false; } dmg *= .5; }
   let dealt = 0;
   if (m.sh > 0) {
-    const w = m.def.shield && m.def.shield.weak === kind ? 1.5 : 1, sd = dmg * w;
+    const sh = (m.ex && m.ex.shield) || m.def.shield, w = sh && sh.weak === kind ? 1.5 : 1, sd = dmg * w;
     if (sd < m.sh) { m.sh -= sd; dealt = sd; dmg = 0; }
     else { dealt = m.sh; dmg -= m.sh / w; m.sh = 0; emit('shieldBreak', { m }); }
   }
@@ -3340,9 +3374,9 @@ function blastAround(m, ex) {
   for (const f of G.men) { if (f.dead) continue; const d = Math.hypot(f.x - m.x, f.z - m.z); if (d < ex.r) { f.hp -= ex.men * G.dmgMul * .6 * envManHurt(f); f.flash = 1; f.flinch = 1; if (f.hp <= 0) killFootman(f, (f.x - m.x) / (d || 1), (f.z - m.z) / (d || 1)); } }
 }
 function killMonster(m, kind, dx, dz, tower) {
-  const def = m.def;
-  if (def.revive && m.revN < def.revive.max) {
-    m.revN++; m.hp = 0; m.downT = def.revive.delay; m.foe = null; m.atk = -1; m.mv = 0; m.slowT = 0; m.slowF = 0;
+  const def = m.def, rev = (m.ex && m.ex.revive) || def.revive;
+  if (rev && m.revN < rev.max) {
+    m.revN++; m.hp = 0; m.downT = rev.delay; m.foe = null; m.atk = -1; m.mv = 0; m.slowT = 0; m.slowF = 0;
     emit('monDown', { m, kind, dx: dx || 0, dz: dz || 0 }); return;
   }
   if (tower) tower.kills++;
@@ -3352,8 +3386,10 @@ function killMonster(m, kind, dx, dz, tower) {
   G.gold += bounty;
   emit('monKill', { m, kind, dx: dx || 0, dz: dz || 0, bounty, coins });
   for (const k of def.traits) { const T = TRAITS[k]; if (T.onDeath) T.onDeath(m, def[k]); }
+  if (m.xt) for (const k of m.xt) { const T = TRAITS[k]; if (T.onDeath) T.onDeath(m, m.ex[k]); }
   removeMonster(m);
   for (const k of def.traits) { const T = TRAITS[k]; if (T.onGone) T.onGone(m, def[k]); }
+  if (m.xt) for (const k of m.xt) { const T = TRAITS[k]; if (T.onGone) T.onGone(m, m.ex[k]); }
 }
 function finishBoss(m) {
   G.slain++; G.waveKills++;
@@ -3439,7 +3475,10 @@ function updateUnits(dt) {
   for (let i = men.length - 1; i >= 0; i--) { const f = men[i]; if (f.gone) { swapRemove(men, i); continue; } footmanThink(f, dt); if (f.gone) swapRemove(men, i); }
   _units.length = 0;
   for (const m of mons) { m.haste = 0; if (!m.dead && !m.fly && !m.def.intang && !m.burrowed && !(m.downT > 0)) _units.push(m); }
-  for (const d of mons) if (!d.dead) for (const k of d.def.traits) { const T = TRAITS[k]; if (T.pre) T.pre(d, mons, d.def[k]); }
+  for (const d of mons) if (!d.dead) {
+    for (const k of d.def.traits) { const T = TRAITS[k]; if (T.pre) T.pre(d, mons, d.def[k]); }
+    if (d.xt) for (const k of d.xt) { const T = TRAITS[k]; if (T.pre) T.pre(d, mons, d.ex[k]); }
+  }
   for (const f of men) if (!f.dead && f.onRoad) _units.push(f);
   const U = _units, nu = U.length;
   for (const m of mons) {
@@ -3454,7 +3493,9 @@ function updateUnits(dt) {
     }
     if (m.foe && (m.foe.dead || m.foe.gone)) m.foe = null;
     const c = _trc; c.want = def.spd * m.spdMul * (1 - m.slowF) * (1 + m.haste + (m.zHaste || 0)) * envSpd(m); c.gait = 1;
-    let gone = false; for (const k of def.traits) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, def[k])) { gone = true; break; } }
+    let gone = false;
+    for (const k of def.traits) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, def[k])) { gone = true; break; } }
+    if (!gone && m.xt) for (const k of m.xt) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, m.ex[k])) { gone = true; break; } }
     if (gone) continue;
     const want = c.want; let v = want * c.gait, obstacle = null, og = 9;
     if (def.boss) {
@@ -3512,7 +3553,7 @@ function updateUnits(dt) {
     const p = pathAt(B, m.s, _ap); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat;
     let yaw = Math.atan2(p.tx, p.tz); if (m.foe) yaw = Math.atan2(m.foe.x - m.x, m.foe.z - m.z);
     m.yaw = angDamp(m.yaw, yaw, m.def.boss ? 4 : 9, dt);
-    m.prog = m.s / L; if (!m.vis && m.s > B.cave.s + 1.7) { m.vis = true; emit('monSeen', { mon: m.type }); }
+    m.prog = m.s / L; if (!m.vis && m.s > B.cave.s + 1.7) { m.vis = true; emit('monSeen', { mon: m.type, m }); }
     if (m.pop > 0) m.pop = Math.max(0, m.pop - dt * 3);
   }
 }
@@ -3520,6 +3561,7 @@ function updateBat(m, dt) {
   const B = G.B, b = B.beacon, def = m.def, c = _trc;
   c.want = def.spd * m.spdMul * (1 - m.slowF); c.gait = 1;
   if (def.traits.length) for (const k of def.traits) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, def[k])) return; }
+  if (m.xt) for (const k of m.xt) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, m.ex[k])) return; }
   const v = c.want;
   m.s = Math.min(B.L, m.s + v * dt);
   const f = clamp(m.s / PATH_STEP, 0, B.n - 1.001), i = Math.floor(f), u = f - i, dxp = B.ax[i + 1] - B.ax[i], dzp = B.az[i + 1] - B.az[i], dl = Math.hypot(dxp, dzp) || 1;
@@ -3593,7 +3635,7 @@ function envIs(kind) { return !!G.env && G.env.kind === kind; }
 function envHotPads(B) { const n = B.pads.length >= 9 ? 3 : 2; return B.pads.map((p, i) => [padCoverage(p, 6.5), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, n).map(e => B.pads[e[1]]); }
 function envBegin() {
   const r = envRule(), B = G.B; G.env = null; if (!r) return;
-  const E = G.env = { rule: r, kind: r.kind, every: r.every || 0, dur: r.dur || 0, t: 0, on: false, n: 0, k: 0, riftAt: -1, rifts: 0, waves: r.waves ? r.waves.filter(w => w <= G.maxK) : null, road: null };
+  const E = G.env = { rule: r, kind: r.kind, every: r.every || 0, dur: r.dur || 0, t: 0, on: false, force: 0, n: 0, k: 0, riftAt: -1, rifts: 0, waves: r.waves ? r.waves.filter(w => w <= G.maxK) : null, road: null };
   // road：1 = 冰面（橋與冰凍溪流旁 +15%），2 = 泥淖（池塘旁 −15%）
   if (r.kind === 'blizzard') { E.road = new Uint8Array(B.n); for (let i = 0; i < B.n; i++) if (B.dStrAt(B.px[i], B.pz[i]) < 2.6) E.road[i] = 1; }
   // 泥淖：沼澤溪流兩側，加上離道路 7.5 內的每個池塘在最近路點前後 2.4 的路段（有些戰場沒有池塘，溪流保證至少一段）
@@ -3616,11 +3658,18 @@ function envRate(t) {
   return 1;
 }
 function envRange(pad) { const E = G.env; return E && E.kind === 'sand' && E.on && !pad.oasis ? .82 : 1; }
+function envForceStorm(sec) {
+  const E = G.env; if (!E || !E.every || G.phase !== 'play') return;
+  const u = E.t % E.every, nat = u >= E.every - E.dur ? E.every - u : 0;
+  E.force = Math.max(E.force, nat) + sec;
+  if (!E.on) { E.on = true; E.n++; emit('envStorm', { kind: E.kind, on: true, t: E.t, burned: [] }); }
+}
 function envStep(dt) {
   const E = G.env; if (!E || G.phase !== 'play') return;
   E.t += dt;
   if (E.every) {
-    const on = E.t % E.every >= E.every - E.dur;
+    if (E.force > 0) E.force = Math.max(0, E.force - dt);
+    const on = E.t % E.every >= E.every - E.dur || E.force > 0;
     if (on !== E.on) {
       E.on = on; if (on) E.n++; const burned = [];
       if (on && E.kind === 'vents') for (const t of G.towers) if (t.alive && t.pad.hot) for (const f of t.men) if (!f.dead) { f.hp -= 8; f.flash = 1; burned.push(f); if (f.hp <= 0) killFootman(f, 0, 0); }
@@ -3640,7 +3689,7 @@ function envStep(dt) {
 // HUD 一行狀態；[文字, 是否進行中]
 function envStatus() {
   const E = G.env; if (!E) return null; const r = E.rule;
-  if (E.every) { const u = E.t % E.every; return E.on ? [r.now + Math.ceil(E.every - u) + 's', true] : [r.soon + Math.ceil(E.every - E.dur - u) + 's', false]; }
+  if (E.every) { const u = E.t % E.every, nat = u >= E.every - E.dur ? E.every - u : 0; return E.on ? [r.now + Math.ceil(Math.max(nat, E.force)) + 's', true] : [r.soon + Math.ceil(E.every - E.dur - u) + 's', false]; }
   if (E.kind === 'rift') {
     if (E.riftAt >= 0) return ['Crypt rift stirs', true];
     const w = E.waves.find(w => w > G.k); return [w ? 'Crypt rift on wave ' + w : 'Crypt rift sleeps', false];
@@ -3683,6 +3732,16 @@ function waveMenu(k, level) {
   return menu;
 }
 function bossType() { const b = G.B.bio.boss; return b[Math.floor(G.level / BIOMES.length) % b.length]; }
+// 戰役第 5 關世界 boss 強化表；只在 campaign stage 4 套用到 boss instance，不改 MON 定義。
+const BOSS_EX = {
+  giant: { enrage: [.45, 1.2], sweep: { every: 9, r: 2.8, dmg: 28, kb: 1.4 }, tag: 'enrages & sweeps', tip: 'Enrages below 45% health and sweeps nearby footmen back every 9s.' },
+  ogre: { enrage: [.45, 1.25], tag: 'enrages at half health', tip: 'Enrages below 45% health, charging forward faster.' },
+  jotun: { stompStorm: 3, tag: 'stomp calls blizzards', tip: 'Its stomp freezes nearby towers and whips up a 3s blizzard.' },
+  queen: { summonZone: { r: 1.6, dur: 4, dps: 6, kind: 'poison' }, tag: 'spawns venom pools', tip: 'Hatches spiders and leaves a toxic pool underfoot each time.' },
+  colossus: { hazard: { mode: 'step', r: 1.5, dur: 3.5, dps: 9, kind: 'lava' }, tag: 'leaves lava trail', tip: 'Enrages near death and leaves a burning lava trail underfoot.' },
+  king: { shield: { max: .3, delay: 7, weak: 'bolt' }, stormShield: .04, tag: 'sandstorm shield', tip: 'Guarded by a ward weak to lightning that recharges faster in sandstorms.' },
+};
+function bossExtra(ty) { return G.mode === 'campaign' && G.stage === 4 ? BOSS_EX[ty] || null : null; }
 const STAGE_SPECS = [
   { L: [66, 84], pads: [10, 11], bias: 'even' },
   { L: [60, 76], pads: [9, 10], bias: 'front' },
@@ -3696,7 +3755,7 @@ function buildWave(k, level, maxK = 5) {
   const hpMul = (1 + .13 * (k - 1)) * (1 + .27 * level) * (.85 + .15 * G.press);
   const menu = waveMenu(k, level), tot = menu.reduce((a, b) => a + b[1], 0);
   let t = .6;
-  if (boss) q.push({ t: 2.2, type: bossType(), hpMul: (1 + .4 * level) * Math.pow(G.press, .4) });
+  if (boss) { const ty = bossType(), ex = bossExtra(ty); q.push({ t: 2.2, type: ty, hpMul: (1 + .4 * level) * Math.pow(G.press, .4), extra: ex }); }
   while (budget > 0) {
     let r = rnd() * tot, type = 'skel'; for (const [ty, w] of menu) { r -= w; if (r <= 0) { type = ty; break; } }
     let R = ROSTER[type];
@@ -3713,7 +3772,8 @@ function startWave() {
   G.k = G.k % G.maxK + 1; G.queue = buildWave(G.k, G.level, G.maxK);
   const num = waveNumber(); if (G.mode === 'endless' && num > G.best) G.best = num;
   G.waveT = 0; G.spawning = true; G.bossWave = G.k === G.maxK; G.waveKills = 0; G.waveLeaks = 0; G.bossDown = false; G.trickle = 6; G.trickleN = 0;
-  emit('wave', { num, best: G.best, boss: G.bossWave, bossName: G.bossWave ? MON[bossType()].name : null, x: G.B.cave.x, z: G.B.cave.z });
+  const bTy = G.bossWave ? bossType() : null, bEx = bTy ? bossExtra(bTy) : null;
+  emit('wave', { num, best: G.best, boss: G.bossWave, bossName: bTy ? MON[bTy].name : null, bossTag: bEx ? bEx.tag : null, x: G.B.cave.x, z: G.B.cave.z });
 }
 function endWave() {
   const l = G.waveLeaks;
@@ -3729,7 +3789,7 @@ function updateWaves(dt) {
     G.waveT += dt;
     while (G.queue.length && G.queue[0].t <= G.waveT) {
       if (G.mons.length > 84) break;
-      const e = G.queue.shift(); spawnMonster(e.type, { hpMul: e.hpMul });
+      const e = G.queue.shift(); spawnMonster(e.type, e.extra ? { hpMul: e.hpMul, extra: e.extra } : { hpMul: e.hpMul });
     }
     if (!G.queue.length) {
       G.bossAlive = G.mons.some(m => m.def.boss && !m.dead);
@@ -4876,7 +4936,7 @@ const UI = (() => {
   function togglePause() { G.paused = !G.paused; sfx('uiClick', CAM.x, CAM.z, .6); }
   function cycleSpeed() { G.speed = G.speed % 3 + 1; if (G.paused) G.paused = false; sfx('uiClick', CAM.x, CAM.z, .6); }
   function soundTap() { if (AU.ready && U.sndArmed) setMute(!AU.muted); }
-  U.sawMonster = type => { if (G.seen[type]) return; G.seen[type] = 1; if (MON[type].tip && U.tips.length < 4) U.tips.push(type); };
+  U.sawMonster = (type, m) => { const ex = m && m.ex && m.ex.tip, k = ex ? type + ':ex' : type; if (G.seen[k]) return; G.seen[k] = 1; const tip = ex || MON[type].tip; if (tip && U.tips.length < 4) U.tips.push({ type, tip, ex: !!ex }); };
   U.keepAwake = () => { try { if (navigator.wakeLock && !document.hidden && (!U.wake || U.wake.released)) navigator.wakeLock.request('screen').then(w => { U.wake = w; }, () => {}); } catch (e) {} };
   U.dropTouches = () => { U.ptrs.clear(); U.gest = null; U.press = null; if (U.touch) U.inside = false; };
   function fixPageZoom() {
@@ -5204,7 +5264,7 @@ const UI = (() => {
     U.panning = !!(U.gest && U.gest.mode === 'pan');
     if (AU.ready && !U.ptrs.size) U.sndArmed = true;
     if (U.keys.size) { let kx = 0, ky = 0; for (const k of U.keys) { kx += PAN[k][0]; ky += PAN[k][1]; } if (kx || ky) { CAM.za = null; camPan(kx * R.dh * .9 * dt, ky * R.dh * .9 * dt); } }
-    if (U.tip) { U.tip.t += dt; if (U.tip.t > 5.2) U.tip = null; } else if (U.tips.length && U.titleT > 7.5) U.tip = { type: U.tips.shift(), t: 0 };
+    if (U.tip) { U.tip.t += dt; if (U.tip.t > 5.2) U.tip = null; } else if (U.tips.length && U.titleT > 7.5) { const q = U.tips.shift(); U.tip = typeof q === 'string' ? { type: q, tip: MON[q].tip, ex: false, t: 0 } : { type: q.type, tip: q.tip, ex: q.ex, t: 0 }; }
     if (window.visualViewport && Math.abs(window.visualViewport.scale - 1) > .02) fixPageZoom();
     pollGamepad(dt);
     if (U.menu) { U.menu.t += dt; if ((U.menu.tower && !U.menu.tower.alive) || G.phase !== 'play') U.menu = null; else if (U.menu.pad.tower !== U.menu.tower) U.menu.tower = U.menu.pad.tower; }
@@ -5354,7 +5414,7 @@ const UI = (() => {
     const boxW = Wr - iL - 10 * s;
     if (G.paused) { const k = s + 1, t1 = 'Paused', w = PX.measure(t1) * k + pad * 4, h = PX.LINE * k + pad * 2; plate(Math.round(W / 2 - w / 2), yUp - h, w, h, { bd: COLR.bdHi }); PX.text(c, t1, W / 2, yUp - h + pad, k, COLR.amber, { align: 'c' }); yUp -= h + g3; }
     if (U.tip && !U.menu) {
-      const d = MON[U.tip.type], a = sat(Math.min(U.tip.t * 4, (5.2 - U.tip.t) * 2)), head = (d.boss ? 'Boss: ' : 'New: ') + d.name, lines = wrap(d.tip, Math.min(boxW - pad * 2, 46 * 6 * s));
+      const d = MON[U.tip.type], a = sat(Math.min(U.tip.t * 4, (5.2 - U.tip.t) * 2)), head = (d.boss ? (U.tip.ex ? 'World Boss: ' : 'Boss: ') : 'New: ') + d.name, lines = wrap(U.tip.tip || d.tip, Math.min(boxW - pad * 2, 46 * 6 * s));
       let w = tw(head); for (const l of lines) w = Math.max(w, tw(l)); w += pad * 2; const h = LH * (lines.length + 1) + pad * 2 - s, x = Math.round((iL + Wr - w) / 2), y = yUp - h;
       c.globalAlpha = a; plate(x, y, w, h, { bd: d.boss ? COLR.ember : '#8a6a3a' }); text(head, x + w / 2, y + pad - s, COLR.amber, { align: 'c' }); lines.forEach((l, k) => text(l, x + w / 2, y + pad - s + (k + 1) * LH, COLR.tx, { align: 'c' })); c.globalAlpha = 1; yUp = y - g3;
     } else {
@@ -6342,9 +6402,15 @@ const TRAIT_LOOK = {
   shield(m, t) {
     if (!(m.sh > 0)) return;
     const sc = m.scale, f = sat(m.sh / (m.maxSh || 1)), p = .85 + .15 * Math.sin(t * 6 + m.lseed), cy = m.y + (m.hitH || .7) * .95;
-    const ice = m.def.shield && m.def.shield.weak === 'arrow', r = ice ? .45 : 1.35, g = ice ? 1.15 : 1.05, b = ice ? 2.1 : .42;
+    const sd = (m.ex && m.ex.shield) || m.def.shield, ice = sd && sd.weak === 'arrow', r = ice ? .45 : 1.35, g = ice ? 1.15 : 1.05, b = ice ? 2.1 : .42;
     FX.add.push(m.x, cy, m.z, 2.2 * sc, 2.4 * sc, 0, 0, r, g, b, (.55 + .35 * f) * p, 4, 0, .44, 0);
     FX.add.push(m.x, cy, m.z, 1.9 * sc, 2.2 * sc, 0, 0, r * .55, g * .55, b * .55, (.18 + .16 * f) * p, 2, 0, 0, 0);
+  },
+  enrage(m, t) {
+    if (!m.rage) return;
+    const sc = m.scale, p = .8 + .2 * Math.sin(t * 14 + m.lseed), cy = m.y + (m.hitH || .8) * .85;
+    FX.add.push(m.x, cy, m.z, 2.2 * sc, 2.4 * sc, 0, 0, 2.2, .45, .15, .32 * p, 2, 0, 0, 0);
+    FX.add.push(m.x, m.y + .14, m.z, 2.0 * sc, -2.0 * sc, 0, 0, 2.3, .55, .16, .6 * p, 4, 0, .42, 1);
   },
   hex(m, t) { const sc = m.scale; FX.add.push(m.x, m.y + .7 * sc, m.z, 2.2 * sc, 2.4 * sc, 0, 0, .75, .35, 1.45, .24 + .08 * Math.sin(t * 9 + m.lseed), 2, 0, 0, 0); },
   burrow(m, t) {
@@ -6394,6 +6460,7 @@ function drawMonster(m, t) {
   }
   if (b.fx) b.fx(m, t, tw);
   for (const k of m.def.traits) { const fn = TRAIT_LOOK[k]; if (fn) fn(m, t, tw); }
+  if (m.xt) for (const k of m.xt) { const fn = TRAIT_LOOK[k]; if (fn) fn(m, t, tw); }
   if (m.torch && m.flame) { const p = RIGOUT.torch; m.flame.x = p.x; m.flame.y = p.y; m.flame.z = p.z; m.lx = p.x; m.ly = p.y + .2; m.lz = p.z; }
   if ((m.vis || m.fly) && !(m.downT > 0)) G.hbars.push({ x: m.x, y: m.y + m.def.top * sc / m.def.scale + .22, z: m.z, f: sat(m.hp / m.maxHp), boss: !!m.def.boss, man: false, name: m.def.boss ? m.def.name : null });
 }
@@ -6416,6 +6483,8 @@ function presentMonsters(dt) {
       if (vrnd() < dt * 16) fxPart(m.x + vrr(-.2, .2), m.y + .26, m.z + vrr(-.2, .2), vrr(-.3, .3), vrr(.3, .9), vrr(-.3, .3), .32, .048, .85, 1.5, 2.6, { drag: 1 });
     }
     if (m.downT > 0 && vrnd() < dt * 12) fxSmoke(m.x + vrr(-.25, .25), m.y + .15, m.z + vrr(-.25, .25), vrr(-.2, .2), vrr(.3, .8), vrr(-.2, .2), vrr(.5, .9), .28, .5, .45, .12, .1, .45, { drag: 1.5, rise: .25 });
+    if (m.rage && vrnd() < dt * 22) fxPart(m.x + vrr(-.45, .45) * (m.scale * .42), m.y + vrr(.3, (m.hitH || 1) * 1.4), m.z + vrr(-.45, .45) * (m.scale * .42), vrr(-.3, .3), vrr(.7, 1.9), vrr(-.3, .3), vrr(.45, .85), vrr(.05, .085), 2.8, .7, .15, { drag: .4, rise: .3 });
+    if (m.ex && m.ex.stormShield && m.maxSh > 0 && envIs('sand') && G.env.on && vrnd() < dt * 18) fxPart(m.x + vrr(-.8, .8), m.y + vrr(.4, m.hitH * 1.3), m.z + vrr(-.8, .8), vrr(-.25, .25), vrr(.5, 1.4), vrr(-.25, .25), vrr(.4, .8), vrr(.055, .09), 2.2, 1.65, .55, { drag: .6, rise: .25 });
   }
 }
 
@@ -6533,9 +6602,9 @@ const EV_HANDLERS = {
   monSpawn(e) {
     const m = e.m, b = MON_VIS[m.type];
     if (b && b.dress) b.dress(m);
-    if (m.vis) UI.sawMonster(m.type);
+    if (m.vis) UI.sawMonster(m.type, m);
   },
-  monSeen(e) { UI.sawMonster(e.mon); },
+  monSeen(e) { UI.sawMonster(e.mon, e.m); },
   monRemove(e) { const m = e.m; if (m.flame) { removeFlame(m.flame); m.flame = null; } },
   monHit(e) {
     const m = e.m;
@@ -6617,7 +6686,7 @@ const EV_HANDLERS = {
     try { if (G.mode === 'endless' && e.best) localStorage.setItem('cinderwatch.best', '' + e.best); } catch (err) {}
     sfx(e.boss ? 'hornBoss' : 'horn', e.x, e.z, 1.1);
     const label = G.mode === 'campaign' ? `Wave ${G.k}/${G.maxK}` : 'Wave ' + e.num;
-    UI.banner(e.boss ? label + ' · ' + e.bossName : label, e.boss ? 3.6 : 2.2, e.boss);
+    UI.banner(e.boss ? label + ' · ' + e.bossName + (e.bossTag ? ' (' + e.bossTag + ')' : '') : label, e.boss ? 3.6 : 2.2, e.boss);
   },
   spell(e) {
     const fr = e.kind === 'frost';
@@ -6668,7 +6737,7 @@ const EV_HANDLERS = {
     }
   },
   shieldBreak(e) {
-    const m = e.m, ice = m.def.shield && m.def.shield.weak === 'arrow';
+    const m = e.m, sd = (m.ex && m.ex.shield) || m.def.shield, ice = sd && sd.weak === 'arrow';
     const r = ice ? .7 : 2.2, g = ice ? 1.7 : 1.7, b = ice ? 3.2 : .7;
     fxSparks(m.x, m.y + m.hitH, m.z, 12, 4.2, r, g, b, { size: .065, grav: 5 });
     fxTimed(5, m.x, m.y + m.hitH, m.z, 2.2 * m.scale, 2.2 * m.scale, r, g, b, .9, .24);
@@ -6712,6 +6781,15 @@ const EV_HANDLERS = {
     fxDust(f.x, f.y + .1, f.z, 7, .85, { speed: 2.8, c: [.75, .88, 1] });
     fxSparks(f.x, f.y + .55, f.z, 8, 4, 1.2, 2.0, 3.2, { size: .06 });
     sfx('clash', f.x, f.z, .85, .3);
+  },
+  sweep(e) {
+    const m = e.m;
+    FX.shake = Math.min(1.2, FX.shake + .65);
+    sfx('bossStep', m.x, m.z, 1, .85); sfx('slash', m.x, m.z, 1, .4);
+    fxTimed(4, m.x, m.y + .14, m.z, e.r * 2.2, -e.r * 2.2, 2.4, 1.15, .35, .95, .65, { ground: true });
+    fxTimed(7, m.x, m.y + m.hitH * .55, m.z, e.r * 2.1, e.r * 2.1, 2.4, 1.6, .7, .95, .32, { rot: vrnd() * PI });
+    fxDust(m.x, m.y + .1, m.z, 14, e.r * .65, { speed: 3.6, c: [.55, .45, .38] });
+    for (const f of e.hits) fxSparks(f.x, f.y + .6, f.z, 8, 4.2, 3, 2.1, .9, { size: .065, grav: 6 });
   },
 };
 
