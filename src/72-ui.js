@@ -92,6 +92,7 @@ const UI = (() => {
       if (k >= '1' && k <= '9' && +k <= TOWER_KINDS.length) { pickKind(TOWER_KINDS[+k - 1]); e.preventDefault(); }
       else if (k === ' ' || k === 'Enter') { callWave(); e.preventDefault(); }
       else if (k === 'Escape') { U.closeMenu(); }
+      else if (SPELL_KINDS.some(q => SPELLS[q].key === k.toUpperCase())) { doSpell(SPELL_KINDS.find(q => SPELLS[q].key === k.toUpperCase())); }
       else if (k === 'u' || k === 'U') { const t = (U.menu && U.menu.tower) || (U.hover && U.hover.tower); if (t) { touchInput(); doUpgrade(t); } }
       else if (k === 'x' || k === 'X' || k === 'Delete' || k === 'Backspace') { const t = U.menu && U.menu.tower; if (t) { touchInput(); if (U.menu.sellArm) doSell(t); else { U.menu.sellArm = true; sfx('uiHover', t.x, t.z, .8); } } }
       else if (k === 'p' || k === 'P') { togglePause(); }
@@ -138,6 +139,7 @@ const UI = (() => {
   function deny() { U.deny = 1; sfx('uiDeny', CAM.x, CAM.z, .6); buzz([18, 40, 18]); }
   function doBuild(pad, kind) { touchInput(); if (buildTower(pad, kind, true)) { sfx('uiClick', pad.x, pad.z, .8); buzz(12); U.menu = null; U.armed = null; return true; } deny(); return false; }
   function doUpgrade(t) { if (upgradeTower(t, true)) { sfx('uiClick', t.x, t.z, .8); buzz(12); U.menu = null; return true; } deny(); return false; }
+  function doSpell(k) { touchInput(); if (castSpell(k, true)) { buzz(14); return true; } deny(); return false; }
   function doSell(t) { if (sellTower(t)) { U.menu = null; return true; } return false; }
   function pickKind(kind) {
     touchInput();
@@ -278,8 +280,8 @@ const UI = (() => {
     const hotC = over(xc, yc, cW, hW); U.cmdRect = { id: 'cmd', x: xc, y: yc, w: cW, h: hW, hot: hotC, fn: toggleCommand, hud: true }; U.hud.push(U.cmdRect); if (hotC) U.hudHot = true;
     plate(xc, yc, cW, hW, hotC ? { bd: COLR.bdHi, bg: COLR.bg2 } : you ? { bd: COLR.bdHi } : {});
     PX.icon(c, ic, xc + pad, yc + pad - s, s); text(ct, xc + pad + icw + 3 * s, yc + pad, you ? COLR.amber : COLR.tx); text(cs, xc + pad, yc + pad + LH + s, COLR.dim);
-    const dpr = R.dpr || 1, hB = LH + pad * 2 - s, zb = tch ? Math.max(22 * s, Math.round(40 * dpr)) : hB, yB = Hb - zb - 5 * s; let tipB = null;
-    const sq = (id, x, w, fn, tip, icon, on) => {
+    const dpr = R.dpr || 1, hB = LH + pad * 2 - s, zb = tch ? Math.max(22 * s, Math.round(40 * dpr)) : hB, yB = Hb - zb - 5 * s, yB0 = yB; let tipB = null, ySp = 0;
+    const sq = (id, x, w, fn, tip, icon, on, yB = yB0) => {
       const r = { id, x, y: yB, w, h: zb, fn, hud: true }, hot = over(x, yB, w, zb), down = U.press === id, dy = down ? s : 0; U.hud.push(r); if (hot) { U.hudHot = true; tipB = { x: x + w / 2, tip }; }
       plate(x, yB + dy, w, zb, hot || down ? { bd: COLR.bdHi, bg: COLR.bg2 } : on ? { bd: '#8a6a3a' } : {}); icon(x, yB + dy, hot || down); return r;
     };
@@ -295,11 +297,21 @@ const UI = (() => {
       const wide = !AU.ready && xl + wl + g3 + rightW + 5 * s + iR <= W;
       U.soundRect = sq('sound', xl, wide ? wl : zb, soundTap, AU.ready ? (AU.muted ? 'Sound is off (M)' : 'Sound is on (M)') : 'Sound', (x, y) => { if (wide) { PX.icon(c, icn, x + pad, y + Math.round((zb - ih2 * s) / 2), s, .85); text(lbl, x + pad + iw2 * s + 3 * s, y + Math.round((zb - LH) / 2) + s, COLR.tx); } else PX.icon(c, icn, x + Math.round((zb - iw2 * k) / 2), y + Math.round((zb - ih2 * k) / 2), k, AU.ready ? 1 : .8); }, !AU.ready);
       xl += (wide ? wl : zb) + g3; }
+    const spW = k => { const S = SPELLS[k]; return PX.iconSize(S.icon)[0] * s + 3 * s + tw('' + S.cost(G.level)) + pad * 2; }, spAll = SPELL_KINDS.reduce((a, k) => a + spW(k) + g3, 0);
+    let xs = xl; if (G.phase === 'play' && xl + spAll + rightW + 5 * s + iR > W) { xs = 5 * s + iL; ySp = yB - zb - g3; }
+    if (G.phase === 'play') for (const k of SPELL_KINDS) {
+      const S = SPELLS[k], cost = S.cost(G.level), cd = G.spellCd[k], ok = cd <= 0 && G.gold >= cost, [iw3, ih3] = PX.iconSize(S.icon), lbl = '' + cost, w3 = iw3 * s + 3 * s + tw(lbl) + pad * 2;
+      sq('sp_' + k, xs, w3, () => doSpell(k), S.name + ' (' + S.key + ') · ' + cost + ' gold · ' + S.desc, (x, y) => {
+        PX.icon(c, S.icon, x + pad, y + Math.round((zb - ih3 * s) / 2), s, ok ? 1 : .4); text(lbl, x + pad + iw3 * s + 3 * s, y + Math.round((zb - LH) / 2) + s, ok ? COLR.tx : (cd > 0 ? COLR.dim : COLR.red));
+        if (cd > 0) { c.fillStyle = COLR.amber; c.fillRect(x + 2 * s, y + zb - 3 * s, Math.round((w3 - 4 * s) * (1 - cd / S.cd)), s); }
+      }, ok, ySp || yB); xs += w3 + g3;
+    }
+    if (!ySp) xl = xs;
     let xr = Wr - 5 * s - zb; const cur = camZoomNow();
     if (nR === 3) { sq('full', xr, zb, toggleFull, 'Full screen', corners, false); xr -= zb + g3; }
     sq('zin', xr, zb, () => camZoomBy(1.5), 'Zoom in (+)', glyph('+', cur < 2.99 ? COLR.tx : '#5a5448'), false); xr -= zb + g3;
     sq('zout', xr, zb, () => camZoomBy(1 / 1.5), 'Zoom out (-)', glyph('-', cur > camZoomMin() + .01 ? COLR.tx : '#5a5448'), false);
-    let yUp = yB - g3;
+    let yUp = (ySp || yB) - g3;
     if (CAM.man && play) {
       const lbl = 'Follow the fight', w = tw(lbl) + pad * 2, fits = xr - g3 - w >= xl, xf2 = fits ? xr - g3 - w : Wr - w - 5 * s, yf = fits ? yB + Math.round((zb - hB) / 2) : yB - g3 - hB, hotF = over(xf2, yf, w, hB);
       plate(xf2, yf, w, hB, hotF ? { bd: COLR.bdHi, bg: COLR.bg2 } : { bd: '#8a6a3a' }); text(lbl, xf2 + pad, yf + pad - s, COLR.tx);
@@ -389,7 +401,7 @@ const UI = (() => {
       const a = sat(Math.min((U.titleT - .4) * 1.5, (6.6 - U.titleT) * 1.2));
       if (a > 0) {
         const sc = s * 2, t1 = 'Cinderwatch', full = G.B.bio.name + ' · The commander plays until you take over.', t2 = tw(full) + pad * 4 > Wr - iL - 6 * s ? [G.B.bio.name, 'The commander plays', 'until you take over.'] : [full]; if (G.best > 5) t2.push('Best run: wave ' + G.best);
-        let w = PX.measure(t1) * sc; for (const l of t2) w = Math.max(w, tw(l)); w += pad * 4; const h = PX.LINE * sc + LH * t2.length + pad * 2 + 2 * s, yy = Hb - h - 12 * s - zb;
+        let w = PX.measure(t1) * sc; for (const l of t2) w = Math.max(w, tw(l)); w += pad * 4; const h = PX.LINE * sc + LH * t2.length + pad * 2 + 2 * s, yy = (ySp || Hb - 7 * s - zb) - h - 5 * s;
         c.globalAlpha = a; plate(Math.round(W / 2 - w / 2), yy, w, h); PX.text(c, t1, W / 2, yy + pad, sc, '#ffd9a8', { align: 'c' }); t2.forEach((l, k) => text(l, W / 2, yy + pad + PX.LINE * sc + s + k * LH, k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, { align: 'c' })); c.globalAlpha = 1;
       }
     }

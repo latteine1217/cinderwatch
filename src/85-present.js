@@ -481,6 +481,11 @@ const EV_HANDLERS = {
     sfx(e.boss ? 'hornBoss' : 'horn', e.x, e.z, 1.1);
     UI.banner(e.boss ? 'Wave ' + e.num + ' · ' + e.bossName : 'Wave ' + e.num, e.boss ? 3.6 : 2.2, e.boss);
   },
+  spell(e) {
+    const fr = e.kind === 'frost';
+    for (const p of e.pts.slice(0, 24)) { if (fr) { fxDust(p[0], p[1] + .2, p[2], 5, .9, { speed: 2.2, c: [.62, .82, 1], a: .6 }); fxSparks(p[0], p[1] + .6, p[2], 8, 3, 1.2, 2, 3.2, { size: .06 }); } else fxExplosion(p[0], p[1], p[2], .5); }
+    sfx(fr ? 'zap' : 'explode', CAM.x, CAM.z, 1.2, .2); FX.shake = Math.min(1.2, FX.shake + (fr ? .25 : .6));
+  },
   goldSpend(e) {
     UI.goldShown = Math.min(UI.goldShown, e.gold);
     UI.ping(e.x, e.y, e.z, e.byPlayer);

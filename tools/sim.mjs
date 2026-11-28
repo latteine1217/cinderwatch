@@ -48,7 +48,7 @@ function fingerprint() {
 function bossFingerprint() {
   return JSON.stringify([G.phase, G.lives, G.gold, G.slain, G.mons.filter(m => !m.dead).map(m => m.type).join(','), G.mons.filter(m => m.def.boss).map(m => [m.type, +m.s.toFixed(3), +m.hp.toFixed(2), m.sumN])]);
 }
-return { G, EV, MON, TOWER, TOWER_KINDS, AI, step, run, build, buildTower, upgradeTower, sellTower, callWaveEarly, setManual, setPhase, spawnMonster, hitMonster, fingerprint, bossFingerprint };
+return { G, EV, MON, TOWER, TOWER_KINDS, AI, step, run, build, buildTower, upgradeTower, sellTower, callWaveEarly, castSpell, setManual, setPhase, spawnMonster, hitMonster, fingerprint, bossFingerprint };
 `;
 
   const code = `(function(THREE, OPTS){\n'use strict';\n${parts.join('\n')}\n${boot}\n})`;

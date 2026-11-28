@@ -19,6 +19,7 @@ This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwat
   - war drummers that speed up everything near them, and necromancers that raise more skeletons
   - bog toads, mummies that burst into scarabs, and brood mothers that burst into spiders
   - trolls that heal, stone golems that shrug off arrows, and gargoyles and glowing wisps in the air
+- **Two battle spells** for spare gold, each on a cooldown: a fire volley that burns every monster in sight, and a frost ward that slows them all for six seconds. They cost more on later battlefields. The AI commander casts them when monsters near the gate or a boss gets halfway.
 - **A boss on every fifth wave, one per land**: the Bone Giant, the Frost Jotun that freezes towers, the Brood Queen, the Magma Colossus and the Buried King, with the Ogre waiting on a second visit to Ashen Pass. Each land also favors its own monsters, and tints some of them to match.
 - **Battlefields that rebuild themselves.** After each boss the slab crumbles away and a new one, with a different road, assembles out of the dark.
 - **Five lands.** Each new battlefield is in the next one: Ashen Pass, Frostfall (snow, a frozen stream and falling snow), Mirefen (bog pools, willows, glowing mushrooms and fireflies), Emberscar (a lava river, charred trees and ash) and Duskmesa (dunes, palms and an oasis). A page opened without a seed starts in a random one.
@@ -44,6 +45,7 @@ The game needs no input. Your first command puts you in charge, and the AI comma
 | `U` | Upgrade the hovered or selected tower |
 | `X` | Sell the selected tower (press twice, or click Sell twice, to confirm) |
 | `Space` | Call the next wave early |
+| `Q`, `E`, or the spell buttons at the bottom | Cast the fire volley or the frost ward |
 | `C`, or click the commander plate | Hand command back to the AI, or take it |
 | `M` | Mute (remembered for next time) |
 | `P` | Pause; you can still look around and build |
@@ -68,6 +70,7 @@ The game plays in portrait and in landscape, and follows the screen when it turn
 | Tap a tower in the menu | Show what it does and its range; tap it again to build |
 | Tap a built tower | Upgrade, or sell (sell asks for a second tap) |
 | Tap the wave plate | Call the next wave early |
+| Tap a spell button at the bottom | Cast it; it shows its cost, and a bar fills while it recharges |
 | Tap the commander plate | Hand command back to the AI, or take it |
 | Drag | Move the view |
 | Pinch, or the + and - buttons | Zoom, out to the whole battlefield |

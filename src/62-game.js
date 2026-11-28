@@ -1,6 +1,6 @@
 // 波次、經濟、AI 指揮官、階段轉換與純模擬步進；所有視覺／音效／HUD 改以事件通知 85-present.js。
 Object.assign(G, {
-  press: 1, bountyMul: 1, dmgMul: 1, waveKills: 0, waveLeaks: 0, leaks: 0, leakTypes: {}, slowmo: 0, bossDown: false,
+  press: 1, bountyMul: 1, dmgMul: 1, waveKills: 0, waveLeaks: 0, leaks: 0, leakTypes: {}, slowmo: 0, bossDown: false, spellCd: { volley: 0, frost: 0 },
   queue: [], waveT: 0, nextIn: 0, spawning: false, bossWave: false, bossAlive: false, k: 0, phaseT: 0, banner: null, started: false, timeScale: 1, trickle: 0, clearT: 0, paused: false, speed: 1, best: 0, seen: {}, manual: false,
 });
 
@@ -77,6 +77,29 @@ function updateWaves(dt) {
   }
   if (G.lives <= 0 && G.phase === 'play') setPhase('defeat');
 }
+// 戰術技能：後期金幣的出口（塔的投資額有上限）。價格隨 level 成長，冷卻在每個戰場重設
+const SPELLS = {
+  volley: { name: 'Fire volley', key: 'Q', icon: 'flame', cd: 30, cost: L => 100 + 50 * L, desc: 'burns every foe in sight' },
+  frost: { name: 'Frost ward', key: 'E', icon: 'hourglass', cd: 40, cost: L => 80 + 40 * L, desc: 'slows every foe for 6s' },
+};
+const SPELL_KINDS = Object.keys(SPELLS);
+function castSpell(kind, byPlayer) {
+  const S = SPELLS[kind], c = S.cost(G.level); if (G.phase !== 'play' || G.spellCd[kind] > 0 || G.gold < c) return false;
+  const hit = G.mons.filter(m => !m.dead && m.hp > 0 && m.vis); if (!hit.length) return false;
+  G.gold -= c; G.spellCd[kind] = S.cd; const B = G.B;
+  emit('spell', { kind, pts: hit.map(m => [m.x, m.y, m.z]) });
+  emit('goldSpend', { gold: G.gold, x: B.beacon.x, y: B.beacon.y, z: B.beacon.z, byPlayer });
+  if (kind === 'volley') { const d = 50 * (1 + .27 * G.level); for (const m of hit) hitMonster(m, d, 'blast', 0, 0, null); }
+  else for (const m of hit) slowMonster(m, .55, 6);
+  return true;
+}
+function aiSpell(rich) {
+  let danger = 0, boss = null;
+  for (const m of G.mons) { if (m.dead || !m.vis || m.hp <= 0) continue; if (m.def.boss) boss = m; else if (m.prog > .6) danger += m.def.lives || 1; }
+  if ((boss && boss.prog > .45) || danger >= (rich ? 3 : 6)) if (castSpell('frost', false)) return true;
+  if (danger >= (rich ? 3 : 5)) if (castSpell('volley', false)) return true;
+  return false;
+}
 function callWaveEarly() { if (G.phase === 'play' && !G.spawning && !G.bossWave && G.nextIn > .4) { G.gold += Math.round(G.nextIn * 3); G.nextIn = .05; return true; } return false; }
 
 function padCoverage(pad, range) {
@@ -110,6 +133,7 @@ function aiThink(dt) {
   const cnt = {}; for (const k of TOWER_KINDS) cnt[k] = 0; for (const t of towers) cnt[t.kind]++;
   const lt = G.leakTypes; let air = 0, armor = 0, swarm = 0; for (const ty in lt) { const c = MON[ty].cat; if (c === 'air') air += lt[ty]; else if (c === 'armor') armor += lt[ty]; else if (c === 'swarm') swarm += lt[ty]; }
   const gatePress = sat(G.leaks / 8), ctx = { N, cnt, air, armor, swarm, towers, rel: 0 };
+  if (aiSpell(!empty.length && towers.every(t => t.lvl >= 2))) return;
   const opts = [];
   for (const kind of TOWER_KINDS) {
     const def = TOWER[kind], ai = def.ai;
@@ -178,7 +202,7 @@ function startRise() {
 function beginBattle(first) {
   const B = G.B;
   G.lives = G.maxLives; G.gold = 300 + 80 * G.level; G.bountyMul = 1 + .18 * G.level; G.dmgMul = 1; G.press = lerp(G.press, 1, .5);
-  G.k = 0; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
+  for (const k of SPELL_KINDS) G.spellCd[k] = 0; G.k = 0; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
   const n = 4 + Math.min(3, G.level);
   for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.cave.s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
   G.phase = 'play'; G.phaseT = 0;
@@ -216,6 +240,7 @@ function simStep(rdt) {
   G.t += dt;
   const live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
   if (live) {
+    for (const k of SPELL_KINDS) G.spellCd[k] = Math.max(0, G.spellCd[k] - dt);
     updateWaves(dt); aiThink(dt);
     for (const t of G.towers) if (t.alive) t.update(dt);
     updateUnits(dt);
