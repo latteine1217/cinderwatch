@@ -6912,7 +6912,7 @@ function envDraw() {
   }
   if (E.kind === 'wet' && E.road) for (let i = 2, j = 0; i < E.road.length; i += 4, j++) {
     if (E.road[i] !== 2) continue; const l = (j & 1 ? .55 : -.55) + Math.sin(i * 1.7) * .2;
-    FX.alpha.push(B.px[i] - B.tz[i] * l, B.py[i] + .05, B.pz[i] + B.tx[i] * l, 2.1, -1.7, i * .7, 0, 1.25, 1.05, .55, .55, 0, i * 3.1 % 50, .45, 1);
+    FX.alpha.push(B.px[i] - B.tz[i] * l, B.py[i] + .05, B.pz[i] + B.tx[i] * l, 2.4, -1.9, i * .7, 0, .5, .44, .22, .82, 0, i * 3.1 % 50, .45, 1);
   }
   for (const r of V.rifts) A.push(r.x, r.y + .06, r.z, 3.2, -3.2, 0, 0, .9, .45, 1.8, .5 * (1 - r.t / 7), 2, 0, 0, 1);
 }
