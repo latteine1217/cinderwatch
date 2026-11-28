@@ -561,9 +561,9 @@ const UI = (() => {
     else if (G.phase === 'defeat') sub = campaign ? (G.manual ? 'The fire has died' : 'The fire has died · retrying') : 'The fire has died';
     else if (G.phase === 'clear') sub = campaign ? (G.stage === 4 ? 'World cleared' : 'Stage cleared') : 'Boss defeated';
     else sub = 'A new pass awaits';
-    const clrStars = campaign && G.phase === 'clear', clrTag = clrStars && G.clearAssisted ? 'AI -1' : '', aiBadge = campaign && G.aiAssisted && (G.phase === 'play' || G.phase === 'defeat');
+    const clrStars = campaign && G.phase === 'clear', clrTag = clrStars && G.clearAssisted ? '· AI -1' : '', aiBadge = campaign && G.aiAssisted && (G.phase === 'play' || G.phase === 'defeat');
     const defeatPanel = campaign && G.phase === 'defeat' && G.manual;
-    const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub) + (clrStars ? 20 * s + (clrTag ? 3 * s + tw(clrTag) : 0) : 0), tw('Next wave in 0'), tw('Tap to call · +00')) + pad * 2 + 4 * s, hW = LH * 2 + pad * 2 + s;
+    const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub) + (clrStars ? 26 * s + (clrTag ? 7 * s + tw(clrTag) : 0) : 0), tw('Next wave in 0'), tw('Tap to call · +00')) + pad * 2 + 4 * s, hW = LH * 2 + pad * 2 + s;
     const you = U.playerActive(), ct = you ? 'You command' : 'AI commander', cs = tch ? (you ? 'Tap for the AI' : 'Tap a pad to play') : (you ? 'Click here for the AI' : 'Click a pad to take over');
     const ic = you ? 'hand' : 'helm', icw = PX.iconSize(ic)[0] * s, cW = Math.max(icw + 3 * s + tw(ct), tw(cs)) + pad * 2 + 2 * s, xc = Wr - cW - 5 * s, g3 = 3 * s;
     const xw = Math.round(W / 2 - wW / 2);
@@ -577,10 +577,10 @@ const UI = (() => {
     const tx0 = Math.round(W / 2 - (bw + 3 * s + tw(wn)) / 2);
     PX.icon(c, 'banner', tx0, yw + pad - s, s); text(wn, tx0 + bw + 3 * s, yw + pad, COLR.amber);
     if (clrStars) {
-      const sw = 17 * s, totW = tw(sub) + 3 * s + sw + (clrTag ? 3 * s + tw(clrTag) : 0), sx0 = Math.round(W / 2 - totW / 2), sy = yw + pad + LH + s, ix0 = sx0 + tw(sub) + 3 * s;
+      const sw = 19 * s, totW = tw(sub) + 7 * s + sw + (clrTag ? 7 * s + tw(clrTag) : 0), sx0 = Math.round(W / 2 - totW / 2), sy = yw + pad + LH + s, ix0 = sx0 + tw(sub) + 7 * s;
       text(sub, sx0, sy, COLR.amber);
-      for (let i = 0; i < 3; i++) PX.icon(c, i < G.clearStars ? 'star' : 'starEmpty', ix0 + i * 6 * s, sy + s, s, G.clearAssisted && i === 2 ? .4 : 1);
-      if (clrTag) text(clrTag, ix0 + sw + 3 * s, sy, COLR.dim);
+      for (let i = 0; i < 3; i++) PX.icon(c, i < G.clearStars ? 'star' : 'starEmpty', ix0 + i * 7 * s, sy + s, s, G.clearAssisted && i === 2 ? .4 : 1);
+      if (clrTag) text(clrTag, ix0 + sw + 7 * s, sy, COLR.dim);
     } else text(sub, W / 2, yw + pad + LH + s, callable && (tch || hotW) ? COLR.tx : COLR.dim, { align: 'c' });
     if (frac >= 0) { c.fillStyle = '#2a2620'; c.fillRect(xw + 3 * s, yw + hW - 3 * s, wW - 6 * s, s); c.fillStyle = COLR.amber; c.fillRect(xw + 3 * s, yw + hW - 3 * s, Math.round((wW - 6 * s) * sat(frac)), s); }
     if (aiBadge) text('AI assisted · max 2 stars', W / 2, yw + hW + 2 * s, COLR.dim, { align: 'c', outline: COLR.dark });
@@ -607,10 +607,10 @@ const UI = (() => {
     const CW = 34, CH = 57, xR0 = Wr - 5 * s - rightW, kMin = tch ? Math.max(2, Math.ceil(40 * dpr / CW)) : 2, cw0 = k => 2 * CW * k + 2 * k;
     let cTop = 0, cL = 0, cR = 0;
     if (G.phase === 'play') {
-      // 技能卡優先放在底列左右按鈕之間；放不下就整排移到底列上方置中。卡高上限為畫面 20%，避免吃掉戰場
-      let k = s, row = true; const roomR = xR0 - xl - 2 * g3, roomF = Wr - iL - 10 * s;
-      while (k > kMin && (CH * k > H * .2 || cw0(k) > roomR)) k--;
-      if (cw0(k) > roomR) { row = false; k = s; while (k > kMin && (CH * k > H * .2 || cw0(k) > roomF)) k--; }
+      // 技能卡優先放在底列左右按鈕之間；放不下就整排移到底列上方置中。卡高上限：觸控 20%（直向空間有限），桌機 29%（1280×720 至少 k=3）
+      const hc = tch ? .2 : .29, k0 = tch ? s : Math.max(s, Math.floor(H * hc / CH)), roomR = xR0 - xl - 2 * g3, roomF = Wr - iL - 10 * s; let k = k0, row = true;
+      while (k > kMin && (CH * k > H * hc || cw0(k) > roomR)) k--;
+      if (cw0(k) > roomR) { row = false; k = k0; while (k > kMin && (CH * k > H * hc || cw0(k) > roomF)) k--; }
       const u = k, w = CW * u, h = CH * u, tot = cw0(u), cx = row ? clamp(W / 2, xl + g3 + tot / 2, xR0 - g3 - tot / 2) : (iL + Wr) / 2, yb = row ? Hb - 5 * s : yB - g3 - 2 * u;
       cL = Math.round(cx - tot / 2); cR = cL + tot; cTop = yb - h - 2 * u;
       const box = (bx, by, bw, bh, bd, bg) => { c.fillStyle = bd; c.fillRect(bx + u, by, bw - 2 * u, bh); c.fillRect(bx, by + u, bw, bh - 2 * u); c.fillStyle = bg; c.fillRect(bx + 2 * u, by + u, bw - 4 * u, bh - 2 * u); c.fillRect(bx + u, by + 2 * u, bw - 2 * u, bh - 4 * u); };
