@@ -502,7 +502,7 @@ const EV_HANDLERS = {
         presentCrumbleTower(t, best);
       }
       if (B.flames) { for (const f of B.flames) removeFlame(f); B.flames.length = 0; }
-      for (const p of B.pieces) { p.t = 0; p.dusted = false; p.delay = Math.min(CRUMBLE_T - 2.6, .25 + vrnd() * .9 + sat((36 - (p.cx + p.cz)) / 72) * 1.3 + (p.kind !== 'chunk' ? .2 : 0)); p.vy = 0; }
+      for (const p of B.pieces) { p.t = 0; p.dusted = false; p.vy = 0; }
       FX.groundAt = () => -500; clearFX(); setBoardCasting(B, true);
       sfx('crumble', 0, 0, 1.3); FX.shake = 1.2;
     } else if (e.phase === 'rise') {
@@ -510,7 +510,7 @@ const EV_HANDLERS = {
       for (let i = 0; i < LT.emitters.length; i++) LT.emitters[i] = null;
       const B = e.B;
       R.scene.add(B.group); activateBoard(B, false); setBoardCasting(B, true);
-      for (const p of B.pieces) { p.t = 0; p.set = false; p.delay = Math.min(RISE_IGNITE - (p.kind === 'chunk' ? 1.2 : .85), sat((p.cx + p.cz + 36) / 72) * 1.7 + vrnd() * .25 + (p.kind === 'chunk' ? 0 : 2.0 + vrnd() * .3)); p.mesh.visible = false; }
+      for (const p of B.pieces) { p.t = 0; p.set = false; p.mesh.visible = false; }
       sfx('rise', 0, 0, 1.2); UI.banner(B.bio.name, 3.6, false);
     } else if (e.phase === 'ignite') {
       const b = e.B.beacon;

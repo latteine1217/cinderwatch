@@ -1,5 +1,4 @@
 // 波次、經濟、AI 指揮官、階段轉換與純模擬步進；所有視覺／音效／HUD 改以事件通知 85-present.js。
-const CRUMBLE_T = 4.8, RISE_IGNITE = 4.1, RISE_T = 4.8;
 Object.assign(G, {
   press: 1, bountyMul: 1, dmgMul: 1, waveKills: 0, waveLeaks: 0, leaks: 0, leakTypes: {}, slowmo: 0, bossDown: false,
   queue: [], waveT: 0, nextIn: 0, spawning: false, bossWave: false, bossAlive: false, k: 0, phaseT: 0, banner: null, started: false, timeScale: 1, trickle: 0, clearT: 0, paused: false, speed: 1, best: 0, seen: {}, manual: false,
@@ -163,13 +162,17 @@ function startCrumble() {
   for (const f of men) { f.dead = f.gone = true; f.alive = false; }
   G.mons.length = 0; G.men.length = 0; G.arrows.length = 0; G.shells.length = 0;
   for (const t of towers) { t.archers.length = 0; t.alive = false; t.state = 'gone'; }
+  // 碎片 delay 決定轉場長度，屬模擬；用每個戰場自己的 RNG，Node 與瀏覽器才會一致
+  const q = makeRng(B.seed * 613 + 29);
+  for (const p of B.pieces) p.delay = .25 + q() * .9 + sat((36 - (p.cx + p.cz)) / 72) * 1.3 + (p.kind !== 'chunk' ? .2 : 0);
   emit('phase', { phase: 'crumble', B, mons, men, towers });
 }
 function startRise() {
   const prevB = G.B, prevTowers = G.towers.slice();
   G.towers.length = 0;
   const B = G.B = buildBoard(G.boardSeed++, G.boardIndex++);
-  B.lit = false;
+  B.lit = false; B.igniteAt = 0; const q = makeRng(B.seed * 619 + 31);
+  for (const p of B.pieces) p.delay = sat((p.cx + p.cz + 36) / 72) * 1.7 + q() * .25 + (p.kind === 'chunk' ? 0 : 2.0 + q() * .3);
   emit('phase', { phase: 'rise', B, prevB, prevTowers });
 }
 function beginBattle(first) {
@@ -187,10 +190,12 @@ function updatePhase(dt) {
   else if (G.phase === 'defeat') {
     if (t > 4.4) { G.level = 0; G.press = Math.max(.8, G.press * .85); G.run++; setPhase('crumble'); }
   } else if (G.phase === 'crumble') {
-    if (t >= CRUMBLE_T) { if (G.advance) { G.level++; G.advance = false; } setPhase('rise'); }
+    let done = true; for (const p of B.pieces) { const u = t - p.delay; if (u < 0 || p.cy - 9 * u * u - u * 1.2 > -60) { done = false; break; } }
+    if (done || t > 5.2) { if (G.advance) { G.level++; G.advance = false; } setPhase('rise'); }
   } else if (G.phase === 'rise') {
-    if (!B.lit && t >= RISE_IGNITE) { B.lit = true; emit('phase', { phase: 'ignite', B }); }
-    if (t >= RISE_T) beginBattle(false);
+    if (!B.igniteAt) { let done = true; for (const p of B.pieces) if (t - p.delay < (p.kind === 'chunk' ? 1.15 : .8)) { done = false; break; } if (done) B.igniteAt = t + .25; }
+    if (B.igniteAt && t > B.igniteAt && !B.lit) { B.lit = true; emit('phase', { phase: 'ignite', B }); }
+    if (B.lit && t > B.igniteAt + .7) beginBattle(false);
   }
 }
 
