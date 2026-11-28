@@ -1,5 +1,5 @@
 defTower('spire', {
-  name: 'Storm spire', short: 'Spire', icon: 'spire', cost: [110, 120, 180, 260], range: [5.5, 6.0, 6.5, 7.0], dmg: [17, 25, 35, 47], jumps: [3, 4, 6, 8], rate: [2.3, 2.1, 1.9, 1.7], slow: [.36, .42, .48, .54], slowT: [1.3, 1.5, 1.7, 1.9], air: true, ground: true, light: [16, 20, 26, 32], desc: ['Chain lightning that slows.', 'Can hit flyers.'], fire: false, lightR: 10.5, debris: 'rubble',
+  name: 'Storm spire', short: 'Spire', icon: 'spire', cost: [110, 120, 180, 260], range: [5.5, 6.0, 6.5, 7.0], dmg: [20, 30, 42, 56], jumps: [3, 4, 6, 8], rate: [2.3, 2.1, 1.9, 1.7], slow: [.36, .42, .48, .54], slowT: [1.3, 1.5, 1.7, 1.9], air: true, ground: true, light: [16, 20, 26, 32], desc: ['Chain lightning that slows.', 'Can hit flyers.'], fire: false, lightR: 10.5, debris: 'rubble',
   ai: { ideal: .2, need: c => c.air * .12 + c.armor * .1, upMul: c => 1 + c.armor * .05 },
   info: rangeInfo,
   model(P, lvl) {
