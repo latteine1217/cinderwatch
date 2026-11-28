@@ -11,6 +11,8 @@ Changes in this fork since upstream `6640b81` (Make flyers follow the road and r
 - Dynamic difficulty can now rise to 3 instead of 2.2. The AI used to hit the old cap by the third wave of every board. In automated play the share of waves at the cap fell from 23% to 13%.
 - Two spells spend spare gold: a fire volley (`Q`) that burns every monster in sight and a frost ward (`E`) that slows them all for six seconds. Each has a cooldown and costs more on later boards. The AI casts them when monsters near the gate or a boss gets halfway.
 - Each tower kind has a fourth level, a costly masterwork marked by a gold plinth and banner. With the spells, the gold the AI has left at the end of the fourth board fell from about 2200 to about 150.
+- Gargoyles have 75 health instead of 90. They were the monster that cost the most lives, mostly by slipping through before any tower reached its top level.
+- Bosses are closer in difficulty across lands. The Buried King is weaker and summons mummies less often, and they are frailer, since his summons and the scarabs they burst into caused most of his losses. The Magma Colossus turns more arrows and speeds up more when nearly dead. The Bone Giant and the Ogre have about 8% more health. In automated play, lives lost on boss waves now range from 30 to 60 per land, where they used to range from 19 to 162.
 - Board transitions (crumble and rise) still last as long as their piece animation, about 4.5 to 4.9 s per board. The piece timing now comes from a per-board random stream, so a seed reaches its next board at the same moment in every build.
 
 ### Controls
