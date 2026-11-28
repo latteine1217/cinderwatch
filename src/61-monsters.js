@@ -71,11 +71,12 @@ function spawnMonster(type, o = {}) {
   const B = G.B, def = MON[type], hpMul = o.hpMul || 1, bt = B.bio.tints;
   const m = {
     type, def, hp: def.hp * hpMul, maxHp: def.hp * hpMul, s: o.s === undefined ? .7 + rnd() * .5 : o.s, lat: o.lat === undefined ? rr(-.85, .85) : o.lat,
-    x: 0, y: 0, z: 0, yaw: 0, ph: vrnd() * 6, mv: 1, vf: def.spd, spdNow: def.spd, spdMul: rr(.93, 1.07) * (o.spdMul || 1), slowT: 0, slowF: 0,
+    x: 0, y: 0, z: 0, yaw: 0, ph: 0, mv: 1, vf: def.spd, spdNow: def.spd, spdMul: rr(.93, 1.07) * (o.spdMul || 1), slowT: 0, slowF: 0,
     flash: 0, flinch: 0, atk: -1, cd: rr(.1, .5), foe: null, prog: 0, vis: false, dead: false, dying: 0, ks: 0, kl: 0, hop: rnd(), rad: def.rad * (o.radMul || 1), mass: def.mass,
-    hitH: def.hitH, scale: def.scale * vrr(.95, 1.05), fly: !!def.fly, torch: false, flame: null, tint: (bt && bt[type]) || def.tint || null, men: 0, struck: false, step: 0, alive: true, lI: 0, lx: 0, ly: 0, lz: 0, lseed: rnd() * 9, vx: 0, vz: 0, pop: o.pop || 0,
-    haste: 0, hitAt: -9, beat: vrnd() * 6, eth: false, gT: rnd() * 4, cast: 0, sumN: 0, sumT: 0, stT: 0, rage: false,
+    hitH: def.hitH, scale: def.scale, fly: !!def.fly, torch: false, flame: null, tint: (bt && bt[type]) || def.tint || null, men: 0, struck: false, step: 0, alive: true, lI: 0, lx: 0, ly: 0, lz: 0, lseed: rnd() * 9, vx: 0, vz: 0, pop: o.pop || 0,
+    haste: 0, hitAt: -9, beat: 0, eth: false, gT: rnd() * 4, cast: 0, sumN: 0, sumT: 0, stT: 0, rage: false,
   };
+  const si = (m.lseed * 1e6) | 0; m.ph = h2(si, 1, 7) * 6; m.scale = def.scale * (.95 + h2(si, 2, 7) * .1); m.beat = h2(si, 3, 7) * 6;
   for (const k of def.traits) { const T = TRAITS[k]; if (T.init) T.init(m, def[k]); }
   m.home = m.lane = m.lat;
   if (def.glow) { m.glowL = true; m.lI = def.glow; m.lCol = B.bio.wispHex || 0xb0a0ff; }
@@ -130,7 +131,7 @@ function spawnFootman(tower) {
   const f = {
     isMan: true, tower, slot, x: door.x, y: door.y, z: door.z, yaw: tower.yaw, ph: 0, mv: 0, atk: -1, flinch: 0, flash: 0, hp: d.hp[lvl], maxHp: d.hp[lvl], dmg: d.dmg[lvl],
     rad: .26, mass: 7, s: tower.pad.s, lat: 0, onRoad: false, state: 'march', target: null, cd: rr(.2, .6), torch: slot === 0, gone: false, dead: false, vf: 0, scale: .9 + lvl * .05,
-    struck: false, alive: true, lI: slot === 0 ? 32 : 0, lx: 0, ly: 0, lz: 0, lseed: vrnd() * 9, flame: null, leave: false, lvlUp: false, weapon: null, shield: null, age: 0, foes: 0,
+    struck: false, alive: true, lI: slot === 0 ? 32 : 0, lx: 0, ly: 0, lz: 0, lseed: 0, flame: null, leave: false, lvlUp: false, weapon: null, shield: null, age: 0, foes: 0,
   };
   emit('manSpawn', { f, door });
   tower.men.push(f); G.men.push(f); return f;
@@ -273,7 +274,7 @@ function updateUnits(dt) {
     const p = pathAt(B, m.s, _ap); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat;
     let yaw = Math.atan2(p.tx, p.tz); if (m.foe) yaw = Math.atan2(m.foe.x - m.x, m.foe.z - m.z);
     m.yaw = angDamp(m.yaw, yaw, m.def.boss ? 4 : 9, dt);
-    m.prog = m.s / L; if (!m.vis && m.s > B.cave.s + 1.7) { m.vis = true; emit('monSeen', { type: m.type }); }
+    m.prog = m.s / L; if (!m.vis && m.s > B.cave.s + 1.7) { m.vis = true; emit('monSeen', { mon: m.type }); }
     if (m.pop > 0) m.pop = Math.max(0, m.pop - dt * 3);
   }
 }

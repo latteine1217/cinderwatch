@@ -8,44 +8,35 @@ import { fileURLToPath } from 'url';
 import * as THREE from '../vendor/three.module.min.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const SIM_FILES = [
-  '00-util.js', '10-gfx.js', '29-biome.js', '30-layout.js', '31-terrain.js',
-  '32-props.js', '33-flora.js', '60-towers.js', '61-monsters.js', '62-game.js',
-  '63-tower-archer.js', '64-tower-bombard.js', '65-tower-spire.js', '66-tower-guard.js',
-];
+const SIM_PREFIX = /^(00|10|29|30|31|32|33|60|61|62|6[3-9])-.*\.js$/;
+const SIM_FILES = fs.readdirSync(path.join(ROOT, 'src')).filter(f => SIM_PREFIX.test(f)).sort();
 
 export function createSim(opts = {}) {
-  const seed = opts.seed !== undefined ? +opts.seed : 4;
-  const board = opts.board !== undefined ? +opts.board : 0;
-  const level = opts.level !== undefined ? +opts.level : 0;
-  const biome = opts.biome;
-  const k = opts.k !== undefined ? +opts.k : 0;
+  const simOpts = {
+    seed: opts.seed !== undefined ? +opts.seed : 4,
+    board: opts.board !== undefined ? +opts.board : 0,
+    level: opts.level !== undefined ? +opts.level : 0,
+    biome: opts.biome,
+    k: opts.k !== undefined ? +opts.k : 0,
+  };
   const parts = SIM_FILES.map(f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8'));
 
-  // 模擬本身不需要任何瀏覽器物件；只給 buildBoard 的 mesh 建構留 3 行最小 MAT stub。
+  // 模擬本身不需要任何瀏覽器物件；只給 buildBoard 的 mesh 建構留 2 行最小 MAT stub。
   const boot = `
 MAT.world = new THREE.MeshBasicMaterial();
 MAT.inst = MAT.world; MAT.water = MAT.world; MAT.dark = MAT.world; MAT.caster = MAT.world; MAT.fall = MAT.world;
-G.boardSeed = ${seed}; G.boardIndex = ${board}; G.level = ${level};
-{
-  const bio = ${JSON.stringify(biome)};
-  const bi = bio === undefined ? -1 : BIOMES.findIndex(b => b.key === bio || b.name.toLowerCase() === String(bio).toLowerCase());
-  BIOME.start = (bi >= 0 ? bi : bio !== undefined && isFinite(+bio) ? +bio : 0) - G.boardIndex;
-}
-G.B = buildBoard(G.boardSeed++, G.boardIndex++);
-beginBattle(true); EV.length = 0;
-if (${k}) G.k = ${k};
+simInit(OPTS); EV.length = 0;
 function step(rdt) {
-  EV.length = 0;
   simStep(rdt);
-  return EV.slice();
+  const out = EV.slice(); EV.length = 0;
+  return out;
 }
 function run(sec, hz = 30) {
   const n = Math.round(sec * hz), dt = 1 / hz;
   for (let i = 0; i < n; i++) step(dt);
 }
 function build(i, kind, lvl) {
-  const pad = G.B.pads[i]; if (pad.tower) return;
+  const pad = G.B.pads[i]; if (!pad || pad.tower) return;
   G.gold += 999; const t = buildTower(pad, kind, false);
   for (let j = 0; j < 90; j++) step(1 / 30);
   for (let l = 0; l < (lvl || 0); l++) { G.gold += 999; upgradeTower(t); for (let j = 0; j < 90; j++) step(1 / 30); }
@@ -60,12 +51,12 @@ function bossFingerprint() {
 return { G, EV, MON, TOWER, TOWER_KINDS, AI, step, run, build, buildTower, upgradeTower, sellTower, callWaveEarly, setManual, setPhase, spawnMonster, hitMonster, fingerprint, bossFingerprint };
 `;
 
-  const code = `(function(THREE){\n'use strict';\n${parts.join('\n')}\n${boot}\n})`;
+  const code = `(function(THREE, OPTS){\n'use strict';\n${parts.join('\n')}\n${boot}\n})`;
   const ctx = {
     console, Math, Array, Object, Set, Map, Float32Array, Uint16Array, Uint8Array, Int32Array,
     Error, JSON, isFinite, Number, String, location: { hash: '' },
   };
-  return vm.runInNewContext(code, ctx)(THREE);
+  return vm.runInNewContext(code, ctx)(THREE, simOpts);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

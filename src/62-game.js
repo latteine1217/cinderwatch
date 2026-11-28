@@ -169,7 +169,7 @@ function startRise() {
   const prevB = G.B, prevTowers = G.towers.slice();
   G.towers.length = 0;
   const B = G.B = buildBoard(G.boardSeed++, G.boardIndex++);
-  G.padCov = null; B.igniteAt = RISE_IGNITE; B.lit = false;
+  B.lit = false;
   emit('phase', { phase: 'rise', B, prevB, prevTowers });
 }
 function beginBattle(first) {
@@ -194,6 +194,17 @@ function updatePhase(dt) {
   }
 }
 
+function simInit(o = {}) {
+  const hasSeed = o.seed !== undefined && o.seed !== '';
+  G.boardSeed = hasSeed ? +o.seed : 1 + Math.floor(Math.random() * 9000);
+  G.boardIndex = +(o.board || 0); G.level = +(o.level || 0);
+  const bio = o.biome, bi = bio === undefined ? -1 : BIOMES.findIndex(b => b.key === bio || b.name.toLowerCase() === String(bio).toLowerCase());
+  BIOME.start = (bi >= 0 ? bi : bio !== undefined && isFinite(+bio) ? +bio : hasSeed ? 0 : Math.floor(Math.random() * BIOMES.length)) - G.boardIndex;
+  const B = G.B = buildBoard(G.boardSeed++, G.boardIndex++);
+  beginBattle(true);
+  if (o.k) G.k = +o.k;
+  return B;
+}
 function simStep(rdt) {
   G.slowmo = Math.max(0, G.slowmo - rdt);
   const dt = rdt * (G.slowmo > 0 ? lerp(1, .32, sat(G.slowmo / .35)) : 1);

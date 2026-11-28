@@ -1,7 +1,7 @@
 
 // 模擬向表現層傳遞離散事件的佇列；每 step 結束由 85-present.js 消化並清空。
 const EV = [];
-function emit(type, d) { EV.push(d ? Object.assign({ type }, d) : { type }); }
+function emit(type, d) { EV.push(d ? Object.assign({}, d, { type }) : { type }); }
 const G = {
   B: null, t: 0, gold: 0, lives: 20, maxLives: 20, wave: 0, slain: 0, level: 0, run: 1,
   towers: [], mons: [], men: [], arrows: [], shells: [], hbars: [], phase: 'play',
@@ -54,14 +54,14 @@ class Tower {
     this.x = pad.x; this.y = pad.y; this.z = pad.z; this.yaw = pad.face; this.cs = Math.cos(this.yaw); this.sn = Math.sin(this.yaw);
     this.spent = this.def.cost[0]; this.state = 'build'; this.bt = 0; this.cool = rr(.2, .8); this.kills = 0; this.dealt = 0; this.alive = true; this.recent = 0;
     this.archers = []; this.men = []; this.respawn = 0; this.stun = 0;
-    this.gunYaw = 0; this.recoil = 0; this.charge = 0; this.hover = 0; this.appear = 0;
+    this.gunYaw = 0; this.recoil = 0; this.charge = 0; this.appear = 0;
     pad.tower = this;
     this.begin();
   }
   get range() { return this.def.range[this.lvl]; }
   w(l, out) { out.x = this.x + l[0] * this.cs + l[2] * this.sn; out.y = this.y + l[1]; out.z = this.z - l[0] * this.sn + l[2] * this.cs; return out; }
   begin() {
-    const bp = blueprint(this.kind, this.lvl); this.bp = bp; this.mounts = bp.mounts; this.bt = 0; this.state = this.lvl ? 'upgrade' : 'build';
+    const bp = blueprint(this.kind, this.lvl); this.mounts = bp.mounts; this.bt = 0; this.state = this.lvl ? 'upgrade' : 'build';
     const n = bp.pieces.length, gap = Math.min(.2, 1.45 / n);
     this.tEnd = .32 + n * gap + .3;
     this.archers.length = 0;
@@ -93,7 +93,6 @@ class Tower {
     d.update(this, dt, d, lvl);
     TOWER_STUN = false;
   }
-  dispose() { this.alive = false; this.pad.tower = null; emit('towerDispose', { t: this }); }
 }
 const _ap2 = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
 

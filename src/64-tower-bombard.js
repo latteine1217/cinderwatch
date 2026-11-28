@@ -1,3 +1,4 @@
+const BOMBARD_GUN = { y: .4, pitch: -.42, rz: -.3, rx: -.1, muz: .2 };
 defTower('bombard', {
   name: 'Bombard', short: 'Bombard', icon: 'bombard', cost: [120, 130, 190], range: [7.4, 8.0, 8.6], minRange: 2.3, dmg: [36, 60, 98], splash: [1.55, 1.8, 2.1], rate: [2.9, 2.7, 2.5], air: false, ground: true, light: [50, 62, 80], desc: ['Slow shells that burst.', 'Ground targets only.'], fire: true, lightR: 10.5, debris: 'rubble',
   ai: { ideal: .22, need: c => c.armor * .08 + c.swarm * .06 + (c.N >= 2 && c.cnt.bombard === 0 ? .5 : 0) },
@@ -37,8 +38,8 @@ defTower('bombard', {
       const dist = Math.hypot(tgt.x - t.x, tgt.z - t.z), T = clamp(dist / 7.2, .75, 1.45), q = aimPoint(tgt, T, _ap2);
       const want = Math.atan2(q.x - t.x, q.z - t.z); t.gunYaw = angDamp(t.gunYaw, want, 5, dt); aligned = Math.abs(angDiff(t.gunYaw, want)) < .12;
       if (aligned && t.cool <= 0) {
-        const k0 = t.recoil, L = t.mounts.gunLen - .2, rx = -.42 - .1 * k0 * k0, gp = t.w(t.mounts.gun, _ap);
-        const dx = Math.sin(t.gunYaw), dz = Math.cos(t.gunYaw), zc = -.3 * k0 * k0 + L * Math.cos(rx), yc = .4 - L * Math.sin(rx);
+        const k0 = t.recoil, L = t.mounts.gunLen - BOMBARD_GUN.muz, rx = BOMBARD_GUN.pitch + BOMBARD_GUN.rx * k0 * k0, gp = t.w(t.mounts.gun, _ap);
+        const dx = Math.sin(t.gunYaw), dz = Math.cos(t.gunYaw), zc = BOMBARD_GUN.rz * k0 * k0 + L * Math.cos(rx), yc = BOMBARD_GUN.y - L * Math.sin(rx);
         const mx = gp.x + dx * zc, my = gp.y + yc, mz = gp.z + dz * zc;
         t.cool = d.rate[lvl] * rr(.95, 1.08); t.recoil = 1;
         const gy = G.B.heightAt(q.x, q.z);

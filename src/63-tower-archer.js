@@ -57,7 +57,7 @@ defTower('archer', {
   update(t, dt, d, lvl) {
     const tgt = findTarget(t.x, t.z, d.range[lvl], true, true);
     for (const a of t.archers) {
-      const p = t.w(a.l, _ap), e = a.e; e.x = p.x; e.y = p.y - (1 - easeOut(t.appear)) * .5; e.z = p.z; e.scale = .82 * (.3 + .7 * t.appear);
+      const p = t.w(a.l, _ap), e = a.e;
       a.cool -= dt;
       if (tgt) {
         const T = clamp(Math.hypot(tgt.x - p.x, tgt.z - p.z) / 14, .22, .62), q = aimPoint(tgt, T, _ap2);

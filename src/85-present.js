@@ -1,7 +1,6 @@
 // 戰鬥表現層：消化模擬事件佇列 EV，並負責角色、塔模型、特效、光源、音效與轉場動畫。
 const TOWER_V = new Map(), STUCK = [];
-const _tv = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tm = new THREE.Matrix4(), _tz = new THREE.Vector3(0, 0, 1), _ts = new THREE.Vector3(1, 1, 1);
-const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pv = new THREE.Vector3(), _ps = new THREE.Vector3(1, 1, 1), _ptorch = [];
+const _tv = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tm = new THREE.Matrix4(), _tz = new THREE.Vector3(0, 0, 1), _ts = new THREE.Vector3(1, 1, 1), _ptorch = [];
 
 function scaffoldGeo(w, h) {
   const S = new Soup(), c = mulC(COL.woodL, .9), c2 = COL.wood;
@@ -20,7 +19,7 @@ function makeGun(t, v) {
   Bq.cyl(r, L, 0, 0, L / 2 - .28, br, Object.assign(o(), { rt: .8 })); Bq.cyl(r * 1.16, .12, 0, 0, L - .3, br, o()); Bq.cyl(r * .62, .03, 0, 0, L - .235, COL.black, Object.assign(o(), { jit: 0 }));
   for (const z of [-.2, L * .25, L * .55]) Bq.cyl(r * 1.1 - z * .03, .07, 0, 0, z, mulC(br, .8), o());
   Bq.sph(r * .9, 0, 0, -.3, br, { l: L_METAL, w: 6, h: 4, smooth: false, rough: .42 }); Bq.sph(r * .32, 0, 0, -.3 - r * .9, mulC(br, .8), { l: L_METAL, w: 5, h: 3, smooth: false });
-  v.barrel = new THREE.Mesh(Bq.build(), MAT.world); v.barrel.castShadow = v.barrel.receiveShadow = true; v.barrel.position.set(0, .4, 0); v.barrel.rotation.x = -.42; v.carriage.add(v.barrel);
+  v.barrel = new THREE.Mesh(Bq.build(), MAT.world); v.barrel.castShadow = v.barrel.receiveShadow = true; v.barrel.position.set(0, BOMBARD_GUN.y, 0); v.barrel.rotation.x = BOMBARD_GUN.pitch; v.carriage.add(v.barrel);
 }
 function makeCrystal(t, v) {
   const mt = t.mounts, mk = (sx, sy) => { const S = new Soup(); S.add(gOct(), { s: [sx, sy, sx], c: [1, 1, 1], jit: 0, cf: p => .55 + .45 * smooth(-sy, sy, p.y) + (p.x > 0 ? .12 : 0) }); return S.build(); };
@@ -46,7 +45,8 @@ function getTowerVis(t) {
 function clearTowerModel(v, keepLights) {
   for (const p of v.pieces) { v.group.remove(p.mesh); p.mesh.geometry.dispose(); } v.pieces.length = 0;
   for (const k of ['staticMesh', 'scaf', 'carriage', 'crystal']) if (v[k]) { v.group.remove(v[k]); v[k].traverse(o => { if (o.geometry) o.geometry.dispose(); }); v[k] = null; }
-  v.barrel = null; v.shards = null; v.ringG = null; v.cmat = null; v.core = null;
+  if (v.cmat) { v.cmat.dispose(); v.cmat = null; }
+  v.barrel = null; v.shards = null; v.ringG = null; v.core = null;
   removeFlame(v.flame); removeFlame(v.flame2); v.flame = v.flame2 = null; v.em.on = keepLights ? v.em.on * .4 : 0;
 }
 function disposeTowerVis(t) {
@@ -85,9 +85,9 @@ const TOWER_VIS = {
     update(t, v, dt) {
       if (!v.carriage) return;
       v.carriage.rotation.y = t.gunYaw - t.yaw;
-      const k = t.recoil; v.barrel.position.z = -.3 * k * k; v.barrel.rotation.x = -.42 - .1 * k * k;
+      const k = t.recoil; v.barrel.position.z = BOMBARD_GUN.rz * k * k; v.barrel.rotation.x = BOMBARD_GUN.pitch + BOMBARD_GUN.rx * k * k;
       if (t.cool > 0 && t.cool < 1.2 && vrnd() < dt * 5) {
-        v.carriage.updateMatrixWorld(true); const mz = _tv.set(0, 0, t.mounts.gunLen - .2).applyMatrix4(v.barrel.matrixWorld);
+        v.carriage.updateMatrixWorld(true); const mz = _tv.set(0, 0, t.mounts.gunLen - BOMBARD_GUN.muz).applyMatrix4(v.barrel.matrixWorld);
         fxSmoke(mz.x, mz.y, mz.z, vrr(-.1, .1), vrr(.3, .6), vrr(-.1, .1), 1.2, .18, .35, .3, .3, .3, .22, { drag: 1 });
       }
     },
@@ -187,7 +187,8 @@ function rigGear(kit, spec, gear) {
   return m => { for (const k of ks) m[k] = k === 'weapon' || k === 'shield' ? KIT.item[gear[k]] : gear[k]; return rigHuman(KIT[kit], SPEC[spec], m); };
 }
 function torchOn(m, size, embers, glow, lI) { m.torch = true; m.flame = addFlame({ x: 0, y: -50, z: 0, size, embers, glow }); m.lI = lI; }
-function wispFx(m, t, tw) { const k = m.tint || [1, 1, 1]; FX.add.push(m.x, m.y, m.z, .26, .26, 0, 0, k[0] * 2.2, k[1] * 2.2, k[2] * 2.2, tw, 0, 0, 0, 0); FX.add.push(m.x, m.y, m.z, 1.5, 1.5, 0, 0, k[0] * .5, k[1] * .5, k[2] * .5, .5 * tw, 2, 0, 0, 0); m.lx = m.x; m.ly = m.y; m.lz = m.z; if (vrnd() < .3) fxPart(m.x + vrr(-.05, .05), m.y + vrr(-.05, .05), m.z + vrr(-.05, .05), -m.vx * .2, vrr(-.2, .2), -m.vz * .2, vrr(.3, .6), .05, k[0] * 1.6, k[1] * 1.6, k[2] * 1.6, { drag: 1 }); }
+function wispFx(m, t, tw) { const k = m.tint || [1, 1, 1]; FX.add.push(m.x, m.y, m.z, .26, .26, 0, 0, k[0] * 2.2, k[1] * 2.2, k[2] * 2.2, tw, 0, 0, 0, 0); FX.add.push(m.x, m.y, m.z, 1.5, 1.5, 0, 0, k[0] * .5, k[1] * .5, k[2] * .5, .5 * tw, 2, 0, 0, 0); m.lx = m.x; m.ly = m.y; m.lz = m.z; }
+function wispStep(m) { const k = m.tint || [1, 1, 1]; if (vrnd() < .3) fxPart(m.x + vrr(-.05, .05), m.y + vrr(-.05, .05), m.z + vrr(-.05, .05), -m.vx * .2, vrr(-.2, .2), -m.vz * .2, vrr(.3, .6), .05, k[0] * 1.6, k[1] * 1.6, k[2] * 1.6, { drag: 1 }); }
 function magmaFx(m) { if (vrnd() < (m.rage ? .5 : .12)) fxPart(m.x + vrr(-.7, .7), m.y + vrr(.6, 3), m.z + vrr(-.7, .7), vrr(-.3, .3), vrr(.6, 1.8), vrr(-.3, .3), vrr(.6, 1.2), vrr(.05, .08), 2.6, .9, .15, { drag: .3, wob: 1, rise: .3 }); }
 
 const MON_VIS = {
@@ -204,7 +205,7 @@ const MON_VIS = {
   bomber: { rig: rigGear('skel', 'skel', { keg: true }), eyeAt: SKEL_EYE, dress(m) { torchOn(m, .3, .7, .7, 26); } },
   wraith: { rig: rigWraith, eyeAt: [.045, 1.04, .17, .055] },
   toad: { rig: rigToad, eyeAt: [.125, .345, .285, .035] },
-  wisp: { rig: rigWisp, eyeAt: null, fx: wispFx },
+  wisp: { rig: rigWisp, eyeAt: null, fx: wispFx, step: wispStep },
   drummer: { rig: rigGear('skel', 'skel', { weapon: 'stick', drum: true, standard: true }), eyeAt: SKEL_EYE },
   gargoyle: { rig: m => rigBat(m, KIT.garg, .1, .06), eyeAt: [.045, .15, .28, .045] },
   necro: { rig: rigGear('skel', 'skel', { weapon: 'staff', staff: true, hood: true, robe: true }), eyeAt: SKEL_EYE, cast: [.4, 1.6, .6] },
@@ -216,11 +217,11 @@ const MON_VIS = {
   ogre: { rig: rigGear('ogre', 'ogre', { weapon: 'club', wScale: 1.2, heavy: true }), eyeAt: OGRE_EYE },
   jotun: { rig: rigGear('ogre', 'ogre', { weapon: 'iceclub', wScale: 1.3, heavy: true }), eyeAt: OGRE_EYE },
   queen: { rig: rigSpider, eyeAt: [.05, .055, .19, .016], cast: [1.2, .5, 1.6] },
-  colossus: { rig: rigGear('golem', 'golem', { heavy: true }), eyeAt: [.04, .1, .17, .05], fx: magmaFx },
+  colossus: { rig: rigGear('golem', 'golem', { heavy: true }), eyeAt: [.04, .1, .17, .05], step: magmaFx },
   king: { rig: rigGear('giant', 'skel', { weapon: 'khopesh', wScale: 1.25, heavy: true, crown: true, wraps: true }), eyeAt: [.058, .185, .152, .075], cast: [.4, 1.5, 1.3] },
 };
 const TRAIT_LOOK = {
-  ghost(m, t) { const sc = m.scale, a = m.eth ? .5 + .2 * Math.sin(t * 23) : .16; FX.add.push(m.x, m.y + .75 * sc, m.z, 2.3 * sc, 2.6 * sc, 0, 0, .25, .55, 1.2, a, 2, 0, 0, 0); if (m.eth && vrnd() < .3) fxPart(m.x + vrr(-.25, .25), m.y + vrr(.1, 1.3), m.z + vrr(-.25, .25), 0, vrr(.3, .9), 0, vrr(.3, .6), .05, .5, 1.0, 2.0, { drag: .5 }); },
+  ghost(m, t) { const sc = m.scale, a = m.eth ? .5 + .2 * Math.sin(t * 23) : .16; FX.add.push(m.x, m.y + .75 * sc, m.z, 2.3 * sc, 2.6 * sc, 0, 0, .25, .55, 1.2, a, 2, 0, 0, 0); },
   summon(m) { if (m.cast > 0) { const g = (MON_VIS[m.type] && MON_VIS[m.type].cast) || [.4, 1.6, .6], sc = m.scale; FX.add.push(m.x, m.y + m.hitH * 1.6, m.z, 3.2 * m.cast * sc, 3.2 * m.cast * sc, 0, 0, g[0], g[1], g[2], .28 * m.cast, 2, 0, 0, 0); } },
 };
 const DEATHS = {
@@ -263,7 +264,6 @@ function drawMonster(m, t) {
   if (b.fx) b.fx(m, t, tw);
   for (const k of m.def.traits) { const fn = TRAIT_LOOK[k]; if (fn) fn(m, t, tw); }
   if (m.torch && m.flame) { const p = RIGOUT.torch; m.flame.x = p.x; m.flame.y = p.y; m.flame.z = p.z; m.lx = p.x; m.ly = p.y + .2; m.lz = p.z; }
-  if (m.slowT > 0 && vrnd() < .2) { const a = vrnd() * TAU; fxBolt([m.x, m.y + m.hitH, m.z], [m.x + Math.cos(a) * m.rad * 1.4, m.y + m.hitH + vrr(-.3, .4), m.z + Math.sin(a) * m.rad * 1.4], .08, [.4, .65, 1.3], .028); }
   if (m.vis || m.fly) G.hbars.push({ x: m.x, y: m.y + m.def.top * sc / m.def.scale + .22, z: m.z, f: sat(m.hp / m.maxHp), boss: !!m.def.boss, man: false, name: m.def.boss ? m.def.name : null });
 }
 function drawFootman(f) {
@@ -273,7 +273,13 @@ function drawFootman(f) {
   if (f.hp < f.maxHp) G.hbars.push({ x: f.x, y: f.y + 1.55 * f.scale, z: f.z, f: sat(f.hp / f.maxHp), boss: false, man: true });
 }
 function presentMonsters(dt) {
-  for (const m of G.mons) if (!m.dead && m.dying > 0 && vrnd() < dt * 14) fxDust(m.x + vrr(-.8, .8), m.y + vrr(.4, 2.6), m.z + vrr(-.8, .8), 1, .7, { a: .4 });
+  for (const m of G.mons) {
+    if (m.dead) continue;
+    if (m.dying > 0 && vrnd() < dt * 14) fxDust(m.x + vrr(-.8, .8), m.y + vrr(.4, 2.6), m.z + vrr(-.8, .8), 1, .7, { a: .4 });
+    const b = MON_VIS[m.type]; if (b && b.step) b.step(m);
+    if (m.eth && vrnd() < .3) fxPart(m.x + vrr(-.25, .25), m.y + vrr(.1, 1.3), m.z + vrr(-.25, .25), 0, vrr(.3, .9), 0, vrr(.3, .6), .05, .5, 1.0, 2.0, { drag: .5 });
+    if (m.slowT > 0 && vrnd() < .2) { const a = vrnd() * TAU; fxBolt([m.x, m.y + m.hitH, m.z], [m.x + Math.cos(a) * m.rad * 1.4, m.y + m.hitH + vrr(-.3, .4), m.z + Math.sin(a) * m.rad * 1.4], .08, [.4, .65, 1.3], .028); }
+  }
 }
 
 function activateBoard(B, lit) {
@@ -352,7 +358,6 @@ const EV_HANDLERS = {
     fxDust(t.x, t.y + .4, t.z, 16, 1.6, { speed: 2.6 }); sfx('sell', t.x, t.z, 1);
     disposeTowerVis(t);
   },
-  towerDispose(e) { disposeTowerVis(e.t); },
   arrowShoot(e) { sfx('bow', e.x, e.z, .6, vrnd()); },
   arrowHit(e) {
     fxSparks(e.x, e.y, e.z, 5, 3, 3, 1.5, .4, { size: .055, grav: 6 }); fxTimed(2, e.x, e.y, e.z, .9, .9, 1.6, .8, .25, .8, .12);
@@ -393,7 +398,7 @@ const EV_HANDLERS = {
     if (b && b.dress) b.dress(m);
     if (m.vis) UI.sawMonster(m.type);
   },
-  monSeen(e) { UI.sawMonster(e.type); },
+  monSeen(e) { UI.sawMonster(e.mon); },
   monRemove(e) { const m = e.m; if (m.flame) { removeFlame(m.flame); m.flame = null; } },
   monHit(e) {
     const m = e.m;
@@ -462,7 +467,7 @@ const EV_HANDLERS = {
       }
     }
   },
-  manSpawn(e) { const f = e.f; if (f.torch) f.flame = addFlame({ x: e.door.x, y: -50, z: e.door.z, size: .34, embers: .45, glow: .8 }); },
+  manSpawn(e) { const f = e.f; f.lseed = vrnd() * 9; if (f.torch) f.flame = addFlame({ x: e.door.x, y: -50, z: e.door.z, size: .34, embers: .45, glow: .8 }); },
   manDie(e) {
     const f = e.f;
     if (f.flame) { fxEmbers(f.flame.x, f.flame.y, f.flame.z, 6, .1); removeFlame(f.flame); f.flame = null; }
@@ -564,7 +569,7 @@ function presentDraw(dt) {
       const k0 = (G.gold >= 70 ? 1 : .5) * (UI.manual ? 1.25 : 1);
       for (let i = 0; i < B.pads.length; i++) {
         const p = B.pads[i]; if (p.tower) continue;
-        _pm.compose(_pv.set(p.x, p.y, p.z), _pq.setFromAxisAngle(_upv, p.face + Math.sin(G.t * 1.3 + i * 2.1) * .3), _ps); KIT.marker.put(_pm, 0, null);
+        _tm.compose(_tv.set(p.x, p.y, p.z), _tq.setFromAxisAngle(_upv, p.face + Math.sin(G.t * 1.3 + i * 2.1) * .3), _ts.set(1, 1, 1)); KIT.marker.put(_tm, 0, null);
         const w = .5 + .5 * Math.sin(G.t * 2.1 + i * 1.7), sz = 3.7 + .25 * w, a = (.55 + .45 * w) * k0;
         FX.add.push(p.x, p.y + .07, p.z, sz, sz, 0, 0, 2.6, 1.6, .55, a, 4, 0, .52, 1);
       }
