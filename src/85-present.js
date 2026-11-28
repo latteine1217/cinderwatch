@@ -324,6 +324,7 @@ function risePiece(p, u) {
 }
 
 const EV_HANDLERS = {
+  stageClear: e => SAVE.onClear(e),
   towerBuild(e) {
     const t = e.t, bp = e.bp, gap = e.gap, v = getTowerVis(t);
     clearTowerModel(v, true);
@@ -476,9 +477,10 @@ const EV_HANDLERS = {
   },
   manLeave(e) { const f = e.f; if (f.flame) { removeFlame(f.flame); f.flame = null; } fxDust(f.x, f.y + .3, f.z, 4, .6); },
   wave(e) {
-    try { if (e.best) localStorage.setItem('cinderwatch.best', '' + e.best); } catch (err) {}
+    try { if (G.mode === 'endless' && e.best) localStorage.setItem('cinderwatch.best', '' + e.best); } catch (err) {}
     sfx(e.boss ? 'hornBoss' : 'horn', e.x, e.z, 1.1);
-    UI.banner(e.boss ? 'Wave ' + e.num + ' · ' + e.bossName : 'Wave ' + e.num, e.boss ? 3.6 : 2.2, e.boss);
+    const label = G.mode === 'campaign' ? `Wave ${G.k}/5` : 'Wave ' + e.num;
+    UI.banner(e.boss ? label + ' · ' + e.bossName : label, e.boss ? 3.6 : 2.2, e.boss);
   },
   spell(e) {
     const fr = e.kind === 'frost';

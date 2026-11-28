@@ -3457,7 +3457,7 @@ function buildWave(k, level) {
 }
 function startWave() {
   G.k = G.k % 5 + 1; G.queue = buildWave(G.k, G.level);
-  const num = waveNumber(); if (num > G.best) G.best = num;
+  const num = waveNumber(); if (G.mode === 'endless' && num > G.best) G.best = num;
   G.waveT = 0; G.spawning = true; G.bossWave = G.k === 5; G.waveKills = 0; G.waveLeaks = 0; G.bossDown = false; G.trickle = 6; G.trickleN = 0;
   emit('wave', { num, best: G.best, boss: G.bossWave, bossName: G.bossWave ? MON[bossType()].name : null, x: G.B.cave.x, z: G.B.cave.z });
 }
@@ -4379,6 +4379,50 @@ const PX = (() => {
 })();
 
 
+const SAVE = (() => {
+  const key = 'cinderwatch.save.v1';
+  const defaults = () => ({ v: 1, unlocked: Array(BIOMES.length).fill(0), cleared: Array(BIOMES.length).fill(false), opts: { ai: true, diff: 'normal', mode: 'campaign' } });
+  return {
+    data: defaults(),
+    load() {
+      this.data = defaults();
+      let saved;
+      try { saved = JSON.parse(localStorage.getItem(key)); } catch (e) {}
+      if (saved?.v !== 1) return;
+      const { unlocked, cleared, opts } = this.data;
+      for (let w = 0; w < BIOMES.length; w++) {
+        const stage = Array.isArray(saved.unlocked) ? saved.unlocked[w] : undefined;
+        if (Number.isInteger(stage) && stage >= 0 && stage <= 4) unlocked[w] = stage;
+        if (Array.isArray(saved.cleared) && typeof saved.cleared[w] === 'boolean') cleared[w] = saved.cleared[w];
+      }
+      if (typeof saved.opts?.ai === 'boolean') opts.ai = saved.opts.ai;
+      if (['easy', 'normal', 'hard'].includes(saved.opts?.diff)) opts.diff = saved.opts.diff;
+      if (['campaign', 'endless'].includes(saved.opts?.mode)) opts.mode = saved.opts.mode;
+    },
+    write() {
+      try { localStorage.setItem(key, JSON.stringify(this.data)); } catch (e) {}
+    },
+    setOpt(key, value) {
+      this.data.opts[key] = value;
+      this.write();
+    },
+    startOpts() {
+      const { opts: { mode, diff, ai }, unlocked, cleared } = this.data;
+      if (mode === 'endless') return { mode, diff, ai };
+      const pending = [];
+      for (let w = 0; w < BIOMES.length; w++) if (!cleared[w]) pending.push(w);
+      const world = pending.length ? pending[Math.floor(Math.random() * pending.length)] : Math.floor(Math.random() * BIOMES.length);
+      return { mode, world, stage: cleared[world] ? 0 : unlocked[world], diff, ai, cleared: cleared.slice() };
+    },
+    onClear(e) {
+      const { unlocked } = this.data;
+      this.data.cleared = e.cleared.slice();
+      unlocked[e.world] = Math.max(unlocked[e.world], Math.min(4, e.stage + 1));
+      this.write();
+    },
+  };
+})();
+
 const UI = (() => {
   const U = {
     ctx: null, s: 3, insetTop: 0, goldShown: 0, hurt: 0, coins: [], msg: null, hover: null, menu: null, armed: null, idle: 99, mx: -1, my: -1, inside: false,
@@ -4464,6 +4508,7 @@ const UI = (() => {
     document.addEventListener('touchend', e => { audioGesture(); stop(e); if (!e.touches.length && U.ptrs.size) setTimeout(() => { if (U.ptrs.size) U.dropTouches(); }, 80); }, { passive: false });
     if (window.visualViewport) for (const ev of ['resize', 'scroll']) window.visualViewport.addEventListener(ev, fixPageZoom);
     try { if (localStorage.getItem('cinderwatch.muted') === '1') AU.muted = true; G.best = +localStorage.getItem('cinderwatch.best') || 0; } catch (e) {}
+    SAVE.load();
     window.addEventListener('keyup', e => { U.keys.delete(e.code); });
     window.addEventListener('blur', () => U.keys.clear());
     window.addEventListener('contextmenu', e => e.preventDefault());
@@ -4738,10 +4783,14 @@ const UI = (() => {
       PX.icon(c, st[0], x, iy, s, st[0] === 'flame' ? .55 + .45 * (G.lives / G.maxLives) : 1); if (st[0] === 'coin') { goldPos.x = x + iw * s / 2; goldPos.y = iy + ih * s / 2; }
       x += iw * s + 2 * s; text(st[1], x, y0 + Math.round((hS - LH) / 2) + s, st[2]); x += Math.max(tw(st[1]), tw('000')) + 6 * s;
     }
-    const wn = 'Wave ' + Math.max(1, waveNumber()), callable = G.phase === 'play' && !G.spawning && !G.bossWave && G.nextIn > .4;
+    const campaign = G.mode === 'campaign', stageLabel = campaign ? `W${G.world + 1}-${G.stage + 1}` : '';
+    const wn = campaign ? `${stageLabel} · Wave ${Math.max(1, G.k)}/5` : 'Wave ' + Math.max(1, waveNumber());
+    const callable = G.phase === 'play' && !G.spawning && !G.bossWave && G.nextIn > .4;
     let sub, frac = -1;
     if (G.phase === 'play') { if (!G.spawning && !G.bossWave && G.nextIn > 0) { sub = callable && (tch || over(U.waveRect ? U.waveRect.x : -1, U.waveRect ? U.waveRect.y : -1, U.waveRect ? U.waveRect.w : 0, U.waveRect ? U.waveRect.h : 0)) ? (tch ? 'Tap to call · +' : 'Call now · +') + Math.round(G.nextIn * 3) : 'Next wave in ' + Math.ceil(G.nextIn); frac = 1 - G.nextIn / 6.5; } else { const n = G.mons.length + G.queue.length; sub = n + ' on the road'; } }
-    else sub = G.phase === 'defeat' ? 'The fire has died' : G.phase === 'clear' ? 'Boss defeated' : 'A new pass awaits';
+    else if (G.phase === 'defeat') sub = campaign ? 'The fire has died · retrying' : 'The fire has died';
+    else if (G.phase === 'clear') sub = campaign ? (G.stage === 4 ? 'World cleared' : 'Stage cleared') : 'Boss defeated';
+    else sub = 'A new pass awaits';
     const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub), tw('Next wave in 0'), tw('Tap to call · +00')) + pad * 2 + 4 * s, hW = LH * 2 + pad * 2 + s;
     const you = U.playerActive(), ct = you ? 'You command' : 'AI commander', cs = tch ? (you ? 'Tap for the AI' : 'Tap a pad to play') : (you ? 'Click here for the AI' : 'Click a pad to take over');
     const ic = you ? 'hand' : 'helm', icw = PX.iconSize(ic)[0] * s, cW = Math.max(icw + 3 * s + tw(ct), tw(cs)) + pad * 2 + 2 * s, xc = Wr - cW - 5 * s, g3 = 3 * s;
@@ -4880,7 +4929,18 @@ const UI = (() => {
     if (U.titleT < 7 && !U.menu) {
       const a = sat(Math.min((U.titleT - .4) * 1.5, (6.6 - U.titleT) * 1.2));
       if (a > 0) {
-        const sc = s * 2, t1 = 'Cinderwatch', full = G.B.bio.name + ' · The commander plays until you take over.', t2 = tw(full) + pad * 4 > Wr - iL - 6 * s ? [G.B.bio.name, 'The commander plays', 'until you take over.'] : [full]; if (G.best > 5) t2.push('Best run: wave ' + G.best);
+        const sc = s * 2, t1 = 'Cinderwatch', commander = 'The commander plays until you take over.';
+        const full = G.B.bio.name + ' · ' + commander, maxW = Wr - iL - 6 * s - pad * 4;
+        let t2;
+        if (campaign) {
+          t2 = [stageLabel + ' · ' + G.B.bio.name];
+          if (G.manual) t2.push('Your command.');
+          else if (tw(commander) > maxW) t2.push('The commander plays', 'until you take over.');
+          else t2.push(commander);
+        } else {
+          t2 = tw(full) > maxW ? [G.B.bio.name, 'The commander plays', 'until you take over.'] : [full];
+          if (G.best > 5) t2.push('Best run: wave ' + G.best);
+        }
         let w = PX.measure(t1) * sc; for (const l of t2) w = Math.max(w, tw(l)); w += pad * 4; const h = PX.LINE * sc + LH * t2.length + pad * 2 + 2 * s, yy = (ySp || Hb - 7 * s - zb) - h - 5 * s;
         c.globalAlpha = a; plate(Math.round(W / 2 - w / 2), yy, w, h); PX.text(c, t1, W / 2, yy + pad, sc, '#ffd9a8', { align: 'c' }); t2.forEach((l, k) => text(l, W / 2, yy + pad + PX.LINE * sc + s + k * LH, k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, { align: 'c' })); c.globalAlpha = 1;
       }
@@ -5838,6 +5898,7 @@ function risePiece(p, u) {
 }
 
 const EV_HANDLERS = {
+  stageClear: e => SAVE.onClear(e),
   towerBuild(e) {
     const t = e.t, bp = e.bp, gap = e.gap, v = getTowerVis(t);
     clearTowerModel(v, true);
@@ -5990,9 +6051,10 @@ const EV_HANDLERS = {
   },
   manLeave(e) { const f = e.f; if (f.flame) { removeFlame(f.flame); f.flame = null; } fxDust(f.x, f.y + .3, f.z, 4, .6); },
   wave(e) {
-    try { if (e.best) localStorage.setItem('cinderwatch.best', '' + e.best); } catch (err) {}
+    try { if (G.mode === 'endless' && e.best) localStorage.setItem('cinderwatch.best', '' + e.best); } catch (err) {}
     sfx(e.boss ? 'hornBoss' : 'horn', e.x, e.z, 1.1);
-    UI.banner(e.boss ? 'Wave ' + e.num + ' · ' + e.bossName : 'Wave ' + e.num, e.boss ? 3.6 : 2.2, e.boss);
+    const label = G.mode === 'campaign' ? `Wave ${G.k}/5` : 'Wave ' + e.num;
+    UI.banner(e.boss ? label + ' · ' + e.bossName : label, e.boss ? 3.6 : 2.2, e.boss);
   },
   spell(e) {
     const fr = e.kind === 'frost';
