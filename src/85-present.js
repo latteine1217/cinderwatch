@@ -135,6 +135,7 @@ function presentTowers(dt) {
       if (vrnd() < dt * 5) { const a = vrnd() * TAU, h = vrr(.6, 3); fxBolt([t.x + Math.cos(a) * .8, t.y + h, t.z + Math.sin(a) * .8], [t.x + Math.cos(a + 1.2) * .8, t.y + h + vrr(-.5, .5), t.z + Math.sin(a + 1.2) * .8], .12, [.5, .85, 1.5], .03); }
       if (vrnd() < dt * 18) fxPart(t.x + vrr(-.7, .7), t.y + vrr(.4, 3.2), t.z + vrr(-.7, .7), 0, vrr(-.5, .1), 0, vrr(.4, .9), vrr(.05, .08), .6, 1.1, 2.0, { drag: .5 });
     }
+    if (t.hexT > 0 && vrnd() < dt * 10) fxPart(t.x + vrr(-.75, .75), t.y + vrr(.8, (t.mounts ? t.mounts.top : 2.2) + .4), t.z + vrr(-.75, .75), vrr(-.2, .2), vrr(.35, .9), vrr(-.2, .2), vrr(.35, .7), .055, .95, .45, 1.8, { drag: .8 });
     v.em.on = damp(v.em.on, stunned ? .12 : 1, stunned ? 8 : 3, dt);
     if (v.flame) v.flame.on = v.em.on; if (v.flame2) v.flame2.on = v.em.on;
     const tv = TOWER_VIS[t.kind]; if (tv && tv.update) tv.update(t, v, dt);
@@ -144,6 +145,11 @@ function drawTowers() {
   for (const t of G.towers) {
     if (!t.alive || t.state !== 'active') continue;
     if (t.stun > 0) FX.add.push(t.x, t.y + 1.7, t.z, 4.2, 5.6, 0, 0, .2, .5, 1.2, .3 * Math.min(1, t.stun * 2), 2, 0, 0, 0);
+    if (t.hexT > 0) {
+      const hy = t.y + (t.mounts ? t.mounts.top : 2.2) + .25, a = Math.min(1, t.hexT * 2);
+      FX.add.push(t.x, hy, t.z, 2.8, -2.8, 0, 0, .85, .38, 1.65, .75 * a, 4, 0, .38, 1);
+      FX.add.push(t.x, hy, t.z, 3.2, 3.2, 0, 0, .55, .22, 1.1, .28 * a, 2, 0, 0, 0);
+    }
     const tv = TOWER_VIS[t.kind]; if (tv && tv.draw) tv.draw(t);
   }
 }
@@ -219,10 +225,35 @@ const MON_VIS = {
   queen: { rig: rigSpider, eyeAt: [.05, .055, .19, .016], cast: [1.2, .5, 1.6] },
   colossus: { rig: rigGear('golem', 'golem', { heavy: true }), eyeAt: [.04, .1, .17, .05], step: magmaFx },
   king: { rig: rigGear('giant', 'skel', { weapon: 'khopesh', wScale: 1.25, heavy: true, crown: true, wraps: true }), eyeAt: [.058, .185, .152, .075], cast: [.4, 1.5, 1.3] },
+  revenant: { rig: rigGear('skel', 'skel', { weapon: 'sword', wScale: 1.25, shield: 'shieldR', shieldTint: [1.5, .42, .36], helm: true, plate: true, gearTint: [1.5, .42, .36] }), eyeAt: SKEL_EYE },
+  banshee: { rig: rigWraith, eyeAt: [.045, 1.04, .17, .055] },
+  frosthound: { rig: rigWolf, eyeAt: [.05, .27, .63, .045] },
+  rimeguard: { rig: rigGear('skel', 'skel', { weapon: 'sword', wScale: 1.15, shield: 'shieldR', shieldTint: [.85, 1.55, 2.2], helm: true, plate: true, gearTint: [.85, 1.4, 2.0] }), eyeAt: SKEL_EYE },
+  plaguebearer: { rig: rigGear('ogre', 'ogre', { claw: true, heavy: true }), eyeAt: OGRE_EYE },
+  marshfly: { rig: m => rigBat(m), eyeAt: [.04, .03, .16, .055] },
+  cinderknight: { rig: rigGear('skel', 'skel', { weapon: 'sword', wScale: 1.15, shield: 'shieldR', shieldTint: [1.7, .7, .25], helm: true, plate: true, keg: true, gearTint: [1.75, .72, .25] }), eyeAt: SKEL_EYE, step(m) { if (vrnd() < .25) fxPart(m.x + vrr(-.2, .2), m.y + 1.1, m.z + vrr(-.2, .2), vrr(-.2, .2), vrr(.4, 1.1), vrr(-.2, .2), .35, .045, 2.8, 1.1, .2, { drag: .6 }); } },
+  ashdrake: { rig: m => rigBat(m, KIT.garg, .1, .06), eyeAt: [.045, .15, .28, .05], step(m) { if (vrnd() < (m.rage ? .45 : .14)) fxPart(m.x + vrr(-.25, .25), m.y + vrr(-.1, .2), m.z + vrr(-.25, .25), vrr(-.2, .2), vrr(.2, .8), vrr(-.2, .2), .45, .05, 2.8, .9, .18, { drag: .4 }); } },
+  sandwurm: { rig: rigSpider, eyeAt: BUG_EYE },
+  anubis: { rig: rigGear('skel', 'skel', { weapon: 'staff', staff: true, hood: true, robe: true, gearTint: [1.95, 1.5, .62] }), eyeAt: SKEL_EYE, cast: [1.6, 1.3, .35] },
 };
 const TRAIT_LOOK = {
   ghost(m, t) { const sc = m.scale, a = m.eth ? .5 + .2 * Math.sin(t * 23) : .16; FX.add.push(m.x, m.y + .75 * sc, m.z, 2.3 * sc, 2.6 * sc, 0, 0, .25, .55, 1.2, a, 2, 0, 0, 0); },
   summon(m) { if (m.cast > 0) { const g = (MON_VIS[m.type] && MON_VIS[m.type].cast) || [.4, 1.6, .6], sc = m.scale; FX.add.push(m.x, m.y + m.hitH * 1.6, m.z, 3.2 * m.cast * sc, 3.2 * m.cast * sc, 0, 0, g[0], g[1], g[2], .28 * m.cast, 2, 0, 0, 0); } },
+  shield(m, t) {
+    if (!(m.sh > 0)) return;
+    const sc = m.scale, f = sat(m.sh / (m.maxSh || 1)), p = .85 + .15 * Math.sin(t * 6 + m.lseed), cy = m.y + (m.hitH || .7) * .95;
+    const ice = m.def.shield && m.def.shield.weak === 'arrow', r = ice ? .45 : 1.35, g = ice ? 1.15 : 1.05, b = ice ? 2.1 : .42;
+    FX.add.push(m.x, cy, m.z, 2.2 * sc, 2.4 * sc, 0, 0, r, g, b, (.55 + .35 * f) * p, 4, 0, .44, 0);
+    FX.add.push(m.x, cy, m.z, 1.9 * sc, 2.2 * sc, 0, 0, r * .55, g * .55, b * .55, (.18 + .16 * f) * p, 2, 0, 0, 0);
+  },
+  hex(m, t) { const sc = m.scale; FX.add.push(m.x, m.y + .7 * sc, m.z, 2.2 * sc, 2.4 * sc, 0, 0, .75, .35, 1.45, .24 + .08 * Math.sin(t * 9 + m.lseed), 2, 0, 0, 0); },
+  burrow(m, t) {
+    if (!m.burrowed) return;
+    FX.add.push(m.x, m.y + .18, m.z, 2.1 * m.scale, -2.1 * m.scale, 0, 0, 1.6, 1.2, .55, .7 + .15 * Math.sin(t * 14), 4, 0, .35, 1);
+    FX.add.push(m.x, m.y + .16, m.z, 1.5 * m.scale, -1.5 * m.scale, 0, 0, 1.0, .75, .35, .35, 2, 0, 0, 1);
+  },
+  revive(m, t) { if (m.downT > 0) FX.add.push(m.x, m.y + .22, m.z, 1.8 * m.scale, 1.8 * m.scale, 0, 0, 1.4, .28, .18, .28 + .14 * Math.sin(t * 12), 2, 0, 0, 0); },
+  charge(m) { if (m.chg > 0) FX.add.push(m.x, m.y + .38 * m.scale, m.z, 2.0 * m.scale, 1.5 * m.scale, 0, 0, .55, 1.2, 2.3, .38, 2, 0, 0, 0); },
 };
 const DEATHS = {
   bones(m, kind, ix, iz, up) { shatter(e => rigMonster(e), m, [ix, 1.2 * up, iz], { spread: kind === 'blast' ? 2.6 : 1.5, up }); sfx('boneRattle', m.x, m.z, .8, vrnd()); fxDust(m.x, m.y + .1, m.z, 3, .6, { a: .35 }); },
@@ -257,14 +288,14 @@ function spawnCoinDebris(x, y, z, bounty, n) {
 function rigMonster(m) { return MON_VIS[m.type].rig(m); }
 function drawMonster(m, t) {
   const b = MON_VIS[m.type], M = b.rig(m), ey = b.eyeAt, c = m.def.eye, sc = m.scale, tw = .8 + .2 * Math.sin(t * 9 + m.lseed * 7);
-  if (ey) {
+  if (ey && !m.burrowed && !(m.downT > 0)) {
     for (const sg of [-1, 1]) { _tv.set(sg * ey[0], ey[1], ey[2]).applyMatrix4(M); FX.add.push(_tv.x, _tv.y, _tv.z, ey[3] * sc * 1.5, ey[3] * sc * 1.5, 0, 0, c[0], c[1], c[2], tw, 0, 0, 0, 0); }
     _tv.set(0, ey[1], ey[2]).applyMatrix4(M); FX.add.push(_tv.x, _tv.y, _tv.z, ey[3] * sc * 9, ey[3] * sc * 9, 0, 0, c[0] * .3, c[1] * .3, c[2] * .3, .5 * tw, 2, 0, 0, 0);
   }
   if (b.fx) b.fx(m, t, tw);
   for (const k of m.def.traits) { const fn = TRAIT_LOOK[k]; if (fn) fn(m, t, tw); }
   if (m.torch && m.flame) { const p = RIGOUT.torch; m.flame.x = p.x; m.flame.y = p.y; m.flame.z = p.z; m.lx = p.x; m.ly = p.y + .2; m.lz = p.z; }
-  if (m.vis || m.fly) G.hbars.push({ x: m.x, y: m.y + m.def.top * sc / m.def.scale + .22, z: m.z, f: sat(m.hp / m.maxHp), boss: !!m.def.boss, man: false, name: m.def.boss ? m.def.name : null });
+  if ((m.vis || m.fly) && !(m.downT > 0)) G.hbars.push({ x: m.x, y: m.y + m.def.top * sc / m.def.scale + .22, z: m.z, f: sat(m.hp / m.maxHp), boss: !!m.def.boss, man: false, name: m.def.boss ? m.def.name : null });
 }
 function drawFootman(f) {
   f.weapon = KIT.item.blade; f.shield = f.torch ? null : KIT.item.shieldH; f.wScale = 1;
@@ -279,6 +310,12 @@ function presentMonsters(dt) {
     const b = MON_VIS[m.type]; if (b && b.step) b.step(m);
     if (m.eth && vrnd() < .3) fxPart(m.x + vrr(-.25, .25), m.y + vrr(.1, 1.3), m.z + vrr(-.25, .25), 0, vrr(.3, .9), 0, vrr(.3, .6), .05, .5, 1.0, 2.0, { drag: .5 });
     if (m.slowT > 0 && vrnd() < .2) { const a = vrnd() * TAU; fxBolt([m.x, m.y + m.hitH, m.z], [m.x + Math.cos(a) * m.rad * 1.4, m.y + m.hitH + vrr(-.3, .4), m.z + Math.sin(a) * m.rad * 1.4], .08, [.4, .65, 1.3], .028); }
+    if (m.burrowed && vrnd() < dt * 36) fxDust(m.x + vrr(-.28, .28), m.y + .08, m.z + vrr(-.28, .28), 2, .72, { speed: 1.4, a: .68, c: [.72, .58, .38] });
+    if (m.chg > 0) {
+      if (vrnd() < dt * 26) fxDust(m.x + vrr(-.15, .15), m.y + .06, m.z + vrr(-.15, .15), 1, .48, { speed: 1.5, c: [.72, .86, 1], a: .55 });
+      if (vrnd() < dt * 16) fxPart(m.x + vrr(-.2, .2), m.y + .26, m.z + vrr(-.2, .2), vrr(-.3, .3), vrr(.3, .9), vrr(-.3, .3), .32, .048, .85, 1.5, 2.6, { drag: 1 });
+    }
+    if (m.downT > 0 && vrnd() < dt * 12) fxSmoke(m.x + vrr(-.25, .25), m.y + .15, m.z + vrr(-.25, .25), vrr(-.2, .2), vrr(.3, .8), vrr(-.2, .2), vrr(.5, .9), .28, .5, .45, .12, .1, .45, { drag: 1.5, rise: .25 });
   }
 }
 
@@ -530,6 +567,52 @@ const EV_HANDLERS = {
       UI.onReturnTitle();
     }
   },
+  shieldBreak(e) {
+    const m = e.m, ice = m.def.shield && m.def.shield.weak === 'arrow';
+    const r = ice ? .7 : 2.2, g = ice ? 1.7 : 1.7, b = ice ? 3.2 : .7;
+    fxSparks(m.x, m.y + m.hitH, m.z, 12, 4.2, r, g, b, { size: .065, grav: 5 });
+    fxTimed(5, m.x, m.y + m.hitH, m.z, 2.2 * m.scale, 2.2 * m.scale, r, g, b, .9, .24);
+    sfx('clash', m.x, m.z, .8, .85);
+  },
+  hex(e) {
+    const m = e.m;
+    for (const tw of e.towers) {
+      const ty = tw.y + (tw.mounts ? tw.mounts.top : 2.2);
+      fxBolt([m.x, m.y + .7, m.z], [tw.x, ty, tw.z], .32, [.8, .38, 1.55], .045);
+      fxTimed(4, tw.x, ty, tw.z, 2.2, -2.2, .85, .4, 1.6, .65, .4, { ground: true });
+    }
+  },
+  burrow(e) {
+    const m = e.m, f = !!e.forced;
+    fxDust(m.x, m.y + .1, m.z, f ? 12 : 7, f ? 1.05 : .75, { speed: f ? 3.2 : 1.8, c: [.6, .48, .32] });
+    if (f) { fxTimed(4, m.x, m.y + .15, m.z, 2.8, -2.8, 1.4, 1.0, .5, .7, .4, { ground: true }); sfx('bossStep', m.x, m.z, .7, .8); }
+  },
+  zone(e) {
+    const z = e.z, poi = z.kind === 'poison';
+    fxTimed(4, z.x, z.y + .16, z.z, z.r * 2.2, -z.r * 2.2, poi ? .35 : 1.8, poi ? 1.55 : .65, poi ? .35 : .18, .75, .6, { ground: true });
+    fxDust(z.x, z.y + .1, z.z, 6, z.r * .45, { speed: 1.5, c: poi ? [.18, .42, .16] : [.42, .18, .12], a: .5 });
+    sfx(poi ? 'squelch' : 'ignite', z.x, z.z, .65, .3);
+  },
+  monDown(e) {
+    const m = e.m;
+    fxDust(m.x, m.y + .1, m.z, 6, .75, { speed: 1.5, c: [.38, .22, .2] });
+    sfx('boneRattle', m.x, m.z, .7, vrnd());
+  },
+  revive(e) {
+    const m = e.m;
+    fxTimed(4, m.x, m.y + .16, m.z, 2.8, -2.8, 1.9, .38, .22, .85, .55, { ground: true });
+    fxTimed(5, m.x, m.y + .85, m.z, 2.2, 2.2, 2.4, .55, .28, .9, .35);
+    for (let i = 0; i < 6; i++) fxSmoke(m.x + vrr(-.3, .3), m.y + vrr(.1, .8), m.z + vrr(-.3, .3), vrr(-.4, .4), vrr(.5, 1.3), vrr(-.4, .4), vrr(.6, 1.1), .35, .65, .5, .14, .12, .55, { drag: 1.8, rise: .3 });
+    fxEmbers(m.x, m.y + .3, m.z, 10, .4, 1.2, .35, .18);
+    sfx('ignite', m.x, m.z, .8, .25);
+  },
+  charge(e) { fxDust(e.m.x, e.m.y + .1, e.m.z, 5, .7, { speed: 2.2, c: [.75, .88, 1] }); },
+  chargeHit(e) {
+    const f = e.f;
+    fxDust(f.x, f.y + .1, f.z, 7, .85, { speed: 2.8, c: [.75, .88, 1] });
+    fxSparks(f.x, f.y + .55, f.z, 8, 4, 1.2, 2.0, 3.2, { size: .06 });
+    sfx('clash', f.x, f.z, .85, .3);
+  },
 };
 
 function drainEvents() {
@@ -546,7 +629,7 @@ function presentStep(dt, rdt) {
   updateFX(dt, G.t);
   drainEvents();
   const live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
-  if (live) { presentTowers(dt); presentProjectiles(dt); presentMonsters(dt); }
+  if (live) { presentTowers(dt); presentProjectiles(dt); presentMonsters(dt); presentZones(dt); }
   const spray = B.bio.spray, amb = live || G.phase === 'title';
   if (amb && B.fallAt && spray === 'lava') {
     const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
@@ -573,6 +656,7 @@ function presentDraw(dt) {
   if (live) {
     drawTowers();
     drawProjectiles();
+    drawZones();
     for (const m of G.mons) drawMonster(m, G.t);
     for (const f of G.men) if (!f.dead) drawFootman(f);
     if (G.phase === 'play') {
@@ -630,4 +714,35 @@ function titleCamera(dt) {
   const e = easeInOut(T.t / T.T);
   CAM.yaw = PI / 4 + (T.t - T.T) * .045 - 1.2 * (1 - e); CAM.elev = lerp(60, 36, e) * PI / 180; CAM.zoom = lerp(.45, .64, e);
   CAM.x = CAM.sx = CAM.fx = 0; CAM.z = CAM.sz = CAM.fz = 0; CAM.y = lerp(-3, 1.2, e);
+}
+
+// 地表危害區域視覺（hazard trait）：用 FX.add 與 fxTimed 呈現，不佔 FX.decals。
+function presentZones(dt) {
+  for (const z of G.zones) {
+    const poi = z.kind === 'poison';
+    z._p = (z._p === undefined ? .9 : z._p) - dt;
+    if (z._p <= 0) {
+      z._p = 1.05;
+      fxTimed(4, z.x, z.y + .16, z.z, z.r * 2.1, -z.r * 2.1, poi ? .3 : 1.7, poi ? 1.4 : .55, poi ? .3 : .15, .5, .85, { ground: true });
+    }
+    if (vrnd() < dt * 7) {
+      const a = vrnd() * TAU, d = Math.sqrt(vrnd()) * z.r * .85;
+      const sx = z.x + Math.cos(a) * d, sz = z.z + Math.sin(a) * d;
+      if (poi) {
+        fxSmoke(sx, z.y + .1, sz, vrr(-.15, .15), vrr(.3, .75), vrr(-.15, .15), vrr(.6, 1.1), .32, .55, .16, .46, .16, .42, { drag: 1.5, rise: .25 });
+        if (vrnd() < .45) fxPart(sx, z.y + .12, sz, vrr(-.1, .1), vrr(.4, .9), vrr(-.1, .1), vrr(.35, .65), .055, .45, 2.0, .4, { drag: .8 });
+      } else {
+        fxPart(sx, z.y + .12, sz, vrr(-.2, .2), vrr(.5, 1.3), vrr(-.2, .2), vrr(.4, .8), .055, 2.6, .85, .18, { drag: .6, wob: 1 });
+        if (vrnd() < .35) fxSmoke(sx, z.y + .1, sz, vrr(-.1, .1), vrr(.35, .8), vrr(-.1, .1), vrr(.6, 1.0), .28, .5, .24, .16, .14, .35, { drag: 1.4, rise: .2 });
+      }
+    }
+  }
+}
+function drawZones() {
+  for (const z of G.zones) {
+    const poi = z.kind === 'poison', fade = sat(z.t * 1.4), pulse = .88 + .12 * Math.sin(G.t * 5 + z.x);
+    const r = poi ? .35 : 2.1, g = poi ? 1.9 : .65, b = poi ? .28 : .16, y = z.y + .16;
+    FX.add.push(z.x, y, z.z, z.r * 2.05, -z.r * 2.05, 0, 0, r * .55, g * .55, b * .55, .42 * fade * pulse, 2, 0, 0, 1);
+    FX.add.push(z.x, y + .02, z.z, z.r * 2.25, -z.r * 2.25, 0, 0, r, g, b, .82 * fade * pulse, 4, 0, .46, 1);
+  }
 }

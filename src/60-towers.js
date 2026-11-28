@@ -4,7 +4,7 @@ const EV = [];
 function emit(type, d) { EV.push(d ? Object.assign({}, d, { type }) : { type }); }
 const G = {
   B: null, t: 0, gold: 0, lives: 20, maxLives: 20, wave: 0, slain: 0, level: 0, run: 1,
-  towers: [], mons: [], men: [], arrows: [], shells: [], hbars: [], phase: 'play',
+  towers: [], mons: [], men: [], arrows: [], shells: [], zones: [], hbars: [], phase: 'play',
 };
 // 塔種由 63-66 的 module 以 defTower 註冊；檔名數字決定 TOWER_KINDS 順序（選單與 AI 都依此順序）
 const TOWER = {}, TOWER_KINDS = [], TOWER_MAX = 3;
@@ -36,11 +36,11 @@ function blueprint(kind, lvl) {
 }
 
 let TOWER_STUN = false;
-function findTarget(x, z, range, air, ground, minRange = 0) {
+function findTarget(x, z, range, air, ground, minRange = 0, hitsBurrow = false) {
   if (G.phase !== 'play' || TOWER_STUN) return null;
   let best = null, bp = -1; const r2 = range * range, m2 = minRange * minRange;
   for (const m of G.mons) {
-    if (m.dead || m.hp <= 0 || !m.vis) continue; if (m.fly ? !air : !ground) continue;
+    if (m.dead || m.hp <= 0 || !m.vis || m.downT > 0 || (m.burrowed && !hitsBurrow)) continue; if (m.fly ? !air : !ground) continue;
     const d = dist2(x, z, m.x, m.z); if (d > r2 || d < m2) continue;
     const sc = m.prog + (m.fly ? 2 : 0) + (m.def.boss ? -.0 : 0); if (sc > bp) { bp = sc; best = m; }
   }
@@ -59,7 +59,7 @@ class Tower {
     this.pad = pad; this.kind = kind; this.idx = idx; this.lvl = 0; this.def = TOWER[kind];
     this.x = pad.x; this.y = pad.y; this.z = pad.z; this.yaw = pad.face; this.cs = Math.cos(this.yaw); this.sn = Math.sin(this.yaw);
     this.spent = this.def.cost[0]; this.state = 'build'; this.bt = 0; this.cool = rr(.2, .8); this.kills = 0; this.dealt = 0; this.alive = true; this.recent = 0;
-    this.archers = []; this.men = []; this.respawn = 0; this.stun = 0;
+    this.archers = []; this.men = []; this.respawn = 0; this.stun = 0; this.hexT = 0; this.hexMul = 1;
     this.gunYaw = 0; this.recoil = 0; this.charge = 0; this.appear = 0;
     pad.tower = this;
     this.begin();
@@ -95,8 +95,11 @@ class Tower {
     this.appear = Math.min(1, this.appear + dt * 2.2);
     TOWER_STUN = this.stun > 0;
     if (TOWER_STUN) this.stun -= dt;
-    this.cool -= dt;
-    d.update(this, dt, d, lvl);
+    let hm = 1;
+    if (this.hexT > 0) { this.hexT -= dt; if (this.hexT <= 0) { this.hexT = 0; this.hexMul = 1; } else hm = this.hexMul; }
+    const edt = hm === 1 ? dt : dt * hm;
+    this.cool -= edt;
+    d.update(this, edt, d, lvl);
     TOWER_STUN = false;
   }
 }
@@ -136,7 +139,7 @@ function updateProjectiles(dt) {
 function explodeAt(x, y, z, dmg, splash, tower) {
   emit('blast', { x, y, z, splash });
   for (const m of G.mons) {
-    if (m.dead || m.hp <= 0 || m.fly || !m.vis) continue;
+    if (m.dead || m.hp <= 0 || m.fly || !m.vis || m.downT > 0) continue;
     const d = Math.hypot(m.x - x, m.z - z); if (d > splash + m.rad) continue;
     const k = lerp(1, .45, sat(d / splash)), l = d || 1;
     hitMonster(m, dmg * k, 'blast', (m.x - x) / l, (m.z - z) / l, tower);
