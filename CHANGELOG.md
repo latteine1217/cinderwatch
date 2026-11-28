@@ -8,6 +8,9 @@ Changes in this fork since upstream `6640b81` (Make flyers follow the road and r
 
 - Cosmetic effects now draw from their own random stream (`vrnd`), so adding or tuning a visual effect no longer shifts gameplay. A given seed therefore plays out differently than it did upstream.
 - Monsters no longer deal extra damage to footmen. Upstream multiplied it by 1.55 on the first board and by 0.2 more on each later board, while footman health stayed the same, so footmen died before they could hold the road. In automated play the AI's average lives lost per board fell from 6.7–8.3 to 2.0–4.5.
+- Dynamic difficulty can now rise to 3 instead of 2.2. The AI used to hit the old cap by the third wave of every board. In automated play the share of waves at the cap fell from 23% to 13%.
+- Two spells spend spare gold: a fire volley (`Q`) that burns every monster in sight and a frost ward (`E`) that slows them all for six seconds. Each has a cooldown and costs more on later boards. The AI casts them when monsters near the gate or a boss gets halfway.
+- Each tower kind has a fourth level, a costly masterwork marked by a gold plinth and banner. With the spells, the gold the AI has left at the end of the fourth board fell from about 2200 to about 150.
 - Board transitions (crumble and rise) still last as long as their piece animation, about 4.5 to 4.9 s per board. The piece timing now comes from a per-board random stream, so a seed reaches its next board at the same moment in every build.
 
 ### Controls
