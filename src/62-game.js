@@ -186,7 +186,7 @@ function setPhase(p) {
   G.phase = p; G.phaseT = 0;
   if (p === 'clear') {
     G.advance = true; G.clearAssisted = G.aiAssisted;
-    G.clearStars = G.mode === 'campaign' ? (G.aiAssisted ? 0 : G.leaks === 0 ? 3 : G.lives >= 12 ? 2 : 1) : 0;
+    G.clearStars = G.mode === 'campaign' ? Math.max(0, (G.leaks === 0 ? 3 : G.lives >= 12 ? 2 : 1) - (G.aiAssisted ? 1 : 0)) : 0;
     emit('phase', { phase: 'clear', stars: G.clearStars, assisted: G.clearAssisted });
   }
   if (p === 'defeat') { emit('phase', { phase: 'defeat', B: G.B }); }
