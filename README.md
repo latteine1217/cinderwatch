@@ -4,7 +4,9 @@ A self-playing 3D isometric tower defense in a single HTML file.
 
 A handful of firelit towers hold the great beacon of a ruined keep against endless columns of monsters, across five lands from a dark mountain pass to a snowfield, a bog, a lava scar and a desert at dusk. An AI commander plays from the moment the page loads, and you can take over at any time.
 
-**[Play it in your browser](https://kevintngo.github.io/cinderwatch/)** · [Watch 20 seconds of gameplay](https://kevintngo.github.io/cinderwatch/media/gameplay-20s.mp4)
+This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwatch). It restructures the code so that towers, monster abilities and the battle simulation are easier to extend, and adds a Node harness that runs the battle without a browser. [CHANGELOG.md](CHANGELOG.md) lists what changed. To play this version, open `index.html` from a clone.
+
+**[Play the upstream version in your browser](https://kevintngo.github.io/cinderwatch/)** · [Watch 20 seconds of gameplay](https://kevintngo.github.io/cinderwatch/media/gameplay-20s.mp4)
 
 ![A bone giant falls apart between the towers](media/screenshot.jpg)
 
@@ -52,7 +54,7 @@ The game needs no input. Your first command puts you in charge, and the AI comma
 | Double-click the ground | Zoom in there; again to zoom back out |
 | `F`, `0`, or the Follow the fight button | Hand the view back to the camera |
 | `Esc` | Close the menu |
-| Gamepad | Stick or D-pad selects a pad, A opens and confirms, B closes, X upgrades, Y calls the next wave |
+| Gamepad | Stick or D-pad selects a pad and moves through the menu (up and down change rows when it wraps), A opens and confirms, B closes, X upgrades, Y calls the next wave |
 
 Browsers keep audio off until a gesture, so the first click, tap or key press turns the sound on.
 
@@ -103,15 +105,17 @@ This joins `src/*.js` into `index.html` and inlines three.js from `vendor/`.
 | `src/30-layout.js`, `31-terrain.js`, `32-props.js`, `33-flora.js` | Road, stream and pad layout, terrain, scenery, plants and props of each land |
 | `src/40-fx.js`, `41-weather.js` | Lights, particles, lightning, decals, snow, ash, dust and fireflies |
 | `src/50-rig.js`, `51-bestiary.js` | Characters built from instanced parts, debris, the models of the later monsters |
-| `src/60-towers.js`, `61-monsters.js`, `62-game.js` | Towers, monsters and the crowd, waves and the AI commander |
+| `src/60-towers.js`, `61-monsters.js`, `62-game.js` | Battle simulation: game state, the event queue, the tower framework and projectiles, monsters and their abilities, waves, the AI commander and board transitions |
+| `src/63-tower-archer.js` … `66-tower-guard.js` | One file per tower kind: stats, model, behaviour, AI weights and menu text |
 | `src/70-pixelfont.js`, `72-ui.js` | Pixel font, HUD, menus, input |
 | `src/80-audio.js` | Synthesized sound |
+| `src/85-present.js` | Battle presentation: turns simulation events into models, effects, lights, sound and HUD messages, and draws characters once per frame |
 | `src/90-main.js` | Camera and main loop |
-| `tools/` | Build script and test tools |
+| `tools/` | Build script, browser test tools and the Node battle simulation |
 
 ## Development tools
 
-Both tools drive headless Chrome and need Node 22 or newer. Set `CHROME` if Chrome is not in the default macOS location, and `FFMPEG` if `ffmpeg` is not on your path.
+`cdp.js` and `record.js` drive headless Chrome and need Node 22 or newer. Set `CHROME` if Chrome is not in the default macOS location, and `FFMPEG` if `ffmpeg` is not on your path.
 
 ```bash
 node tools/cdp.js "seed=4&ff=30" wait:2000 shot:battle eval:"__cw.G.lives"
@@ -143,6 +147,16 @@ URL flags, for example `index.html#seed=4&fps=1`:
 | `noscale=1` | Turn off automatic resolution scaling |
 | `noopt=1` | Refresh every shadow map every frame and blur every pixel, for comparing speed |
 | `manual=1` | Do not start the loop (used by `record.js`) |
+
+`sim.mjs` runs the battle simulation in Node, with no browser or WebGL, and prints the same fingerprint as the browser for the same seed:
+
+```bash
+node tools/sim.mjs 4 60                              # seed 4, 60 seconds
+node tools/sim.mjs 7 120 --biome=frost               # start in Frostfall
+node tools/sim.mjs 4 85 --biome=ember --k=4 --boss   # through a boss wave
+```
+
+Scripts can `import { createSim } from './tools/sim.mjs'` and use `step`, `run`, `build`, `spawnMonster` and the returned game state to test rules and balance.
 
 ## License
 
