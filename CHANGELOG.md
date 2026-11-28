@@ -6,6 +6,10 @@ Changes in this fork since upstream `6640b81` (Make flyers follow the road and r
 
 ### Gameplay
 
+- The page opens on a title screen instead of a battle the AI is already fighting. A short intro raises the battlefield and lights the beacon, then Start and Options appear. Options cover sound, AI assist, difficulty and mode.
+- A campaign runs through the five lands with five stages each. Every stage has a fixed battlefield, and losing replays that stage instead of starting over. Clearing the fifth stage moves on to the next unfinished land. A campaign starts in a random unfinished land, and difficulty depends on how many lands are cleared, not on which land it is. Progress and options are saved under `cinderwatch.save.v1`. Clears count with AI assist on. Each stage still has five waves.
+- Endless mode keeps the original run. Difficulty sets the range dynamic difficulty may move in: easy, normal and hard are 0.7–1.0, 0.9–1.3 and 1.2–1.8 in the campaign and 0.6–2, 0.6–3 and 1–3 in endless. Endless on normal plays exactly as before.
+- In the campaign, a boss wave whose last monster leaks with the final life now counts as a defeat. Before, the board was counted as cleared because no monsters were left. Endless keeps the old behaviour so its seeds replay unchanged.
 - Cosmetic effects now draw from their own random stream (`vrnd`), so adding or tuning a visual effect no longer shifts gameplay. A given seed therefore plays out differently than it did upstream.
 - Monsters no longer deal extra damage to footmen. Upstream multiplied it by 1.55 on the first board and by 0.2 more on each later board, while footman health stayed the same, so footmen died before they could hold the road. In automated play the AI's average lives lost per board fell from 6.7–8.3 to 2.0–4.5.
 - Dynamic difficulty can now rise to 3 instead of 2.2. The AI used to hit the old cap by the third wave of every board. In automated play the share of waves at the cap fell from 23% to 13%.

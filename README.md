@@ -2,7 +2,7 @@
 
 A self-playing 3D isometric tower defense in a single HTML file.
 
-A handful of firelit towers hold the great beacon of a ruined keep against endless columns of monsters, across five lands from a dark mountain pass to a snowfield, a bog, a lava scar and a desert at dusk. An AI commander plays from the moment the page loads, and you can take over at any time.
+A handful of firelit towers hold the great beacon of a ruined keep against endless columns of monsters, across five lands from a dark mountain pass to a snowfield, a bog, a lava scar and a desert at dusk. A short intro raises the first battlefield out of the dark and lights the beacon; from the title you start a campaign through the five lands or an endless run. An AI commander can fight for you, and you can take over at any time.
 
 This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwatch). It restructures the code so that towers, monster abilities and the battle simulation are easier to extend, and adds a Node harness that runs the battle without a browser. [CHANGELOG.md](CHANGELOG.md) lists what changed. To play this version, open `index.html` from a clone.
 
@@ -12,6 +12,9 @@ This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwat
 
 ## What is in it
 
+- **A campaign of five lands with five stages each.** Each stage has a fixed battlefield, so losing replays the same ground. Clearing a stage unlocks the next, clearing the fifth moves on to the next unfinished land, and your progress is saved in the browser. The campaign starts in a random unfinished land, and later lands grow harder with the number already cleared.
+- **Endless mode**, the original run: battlefield after battlefield until the beacon goes out.
+- **A title screen** with an intro, and options for sound, AI assist, difficulty (easy, normal or hard) and mode. With AI assist on, the commander plays each battle until you take over.
 - **Four towers, four levels each**, raised piece by piece inside scaffolding: archer tower, bombard, storm spire and guard post. The fourth level is a costly masterwork, marked by a gold plinth and banner, that soaks up late-board gold.
 - **Twenty kinds of monster**, each with its own model and trick. Skeletons, giant rats, slimes that split, shield-bearing knights and bats are joined by:
   - ghouls that run faster as they are hurt, dire wolves, and cave spiders and scarabs that slip past the guards
@@ -22,11 +25,11 @@ This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwat
 - **Two battle spells** for spare gold, each on a cooldown: a fire volley that burns every monster in sight, and a frost ward that slows them all for six seconds. They cost more on later battlefields. The AI commander casts them when monsters near the gate or a boss gets halfway.
 - **A boss on every fifth wave, one per land**: the Bone Giant, the Frost Jotun that freezes towers, the Brood Queen, the Magma Colossus and the Buried King, with the Ogre waiting on a second visit to Ashen Pass. Each land also favors its own monsters, and tints some of them to match.
 - **Battlefields that rebuild themselves.** After each boss the slab crumbles away and a new one, with a different road, assembles out of the dark.
-- **Five lands.** Each new battlefield is in the next one: Ashen Pass, Frostfall (snow, a frozen stream and falling snow), Mirefen (bog pools, willows, glowing mushrooms and fireflies), Emberscar (a lava river, charred trees and ash) and Duskmesa (dunes, palms and an oasis). A page opened without a seed starts in a random one.
+- **Five lands.** Ashen Pass, Frostfall (snow, a frozen stream and falling snow), Mirefen (bog pools, willows, glowing mushrooms and fireflies), Emberscar (a lava river, charred trees and ash) and Duskmesa (dunes, palms and an oasis). In endless mode each new battlefield is in the next land.
 - **Light as the main character.** A flickering beacon, a brazier on every tower, flaming arrows, cannon flashes and chain lightning, with moving shadows.
 - **A miniature look.** The scene is drawn at about half resolution, then given an ordered dither, a depth-aware tilt-shift blur, a vignette and film grain.
 - **No asset files.** Every model, texture and sound is generated in code.
-- **Small comforts.** The first time each monster appears, a line says what it does. Tower menus show what the next level brings. The wave plate shows the gold for calling a wave early. Your best wave and your mute setting are remembered.
+- **Small comforts.** The first time each monster appears, a line says what it does. Tower menus show what the next level brings. The wave plate shows the gold for calling a wave early. Campaign progress, options, your best endless wave and your mute setting are remembered.
 
 ![Frostfall, Mirefen, Emberscar and Duskmesa](media/biomes.jpg)
 
@@ -34,7 +37,7 @@ This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwat
 
 ## Controls
 
-The game needs no input. Your first command puts you in charge, and the AI commander stays out until you hand the battle back.
+On the title screen, click or tap Start or Options, or use the arrow keys and `Enter` (`Esc` goes back); a gamepad uses the D-pad, A and B. Any input skips the intro. In battle with AI assist on, your first command puts you in charge, and the AI commander stays out until you hand the battle back.
 
 | Input | Action |
 | --- | --- |
@@ -143,6 +146,10 @@ URL flags, for example `index.html#seed=4&fps=1`:
 | Flag | Effect |
 | --- | --- |
 | `seed=N` | Fix the battlefield and the run (starts in Ashen Pass) |
+| `mode=campaign`, `world=N`, `stage=N` | Start a campaign stage directly (`world` 0–4 in land order, `stage` 0–4) |
+| `mode=endless` | Start an endless run directly |
+| `diff=easy\|normal\|hard`, `ai=0`, `cleared=01001` | Difficulty, start without AI assist, lands already cleared |
+| `title=1`, `title=0` | Force the title screen (with `seed`/`biome`) or skip it |
 | `biome=NAME` | Start in `ashen`, `frost`, `fen`, `ember` or `dunes` |
 | `level=N`, `k=N` | Start at a later battlefield or wave |
 | `ff=S` | Fast-forward S seconds before the first frame |
@@ -152,12 +159,15 @@ URL flags, for example `index.html#seed=4&fps=1`:
 | `noopt=1` | Refresh every shadow map every frame and blur every pixel, for comparing speed |
 | `manual=1` | Do not start the loop (used by `record.js`) |
 
+Any battle flag above (`seed`, `ff`, `mode`, `biome`, …) skips the title screen and starts an endless run unless `mode` says otherwise.
+
 `sim.mjs` runs the battle simulation in Node, with no browser or WebGL, and prints the same fingerprint as the browser for the same seed:
 
 ```bash
 node tools/sim.mjs 4 60                              # seed 4, 60 seconds
 node tools/sim.mjs 7 120 --biome=frost               # start in Frostfall
 node tools/sim.mjs 4 85 --biome=ember --k=4 --boss   # through a boss wave
+node tools/sim.mjs 0 900 --mode=campaign --world=2 --stage=3 --trace   # campaign, logging stage changes
 ```
 
 Scripts can `import { createSim } from './tools/sim.mjs'` and use `step`, `run`, `build`, `spawnMonster` and the returned game state to test rules and balance.
