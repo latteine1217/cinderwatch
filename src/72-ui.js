@@ -305,16 +305,20 @@ const UI = (() => {
     U.wantStages = true; U.defFocus = 0; sfx('uiClick', CAM.x, CAM.z, .9); buzz(14);
     startGame({ mode: 'title' });
   }
+  function stageFocus() {
+    const { cleared, unlocked } = SAVE.data;
+    for (let w = 0; w < BIOMES.length; w++) if (!cleared[w]) return [w, unlocked[w]];
+    return [0, 0];
+  }
   U.onReturnTitle = () => {
     U.msg = null; U.tip = null; U.tips.length = 0; U.menu = null; U.armed = null; U.tOut = -1; U.fromTitle = false;
-    if (U.wantStages) { U.wantStages = false; U.tm.page = 'stages'; U.tm.sr = 0; U.tm.sc = 0; }
+    if (U.wantStages) { U.wantStages = false; U.tm.page = 'stages'; [U.tm.sr, U.tm.sc] = stageFocus(); }
     else { U.tm.page = 'main'; U.tm.focus = 0; }
   };
   function titleItems() {
     const o = SAVE.data.opts;
     if (U.tm.page === 'main') return [
-      { id: 'tStart', label: 'Start', fn: () => titleStart() },
-      { id: 'tStages', label: 'Stages', fn: () => titlePage('stages', 0) },
+      { id: 'tStart', label: 'Start', fn: () => SAVE.data.opts.mode === 'campaign' ? titlePage('stages', 0) : titleStart() },
       { id: 'tOptions', label: 'Options', fn: () => titlePage('options', 0) },
     ];
     return [
@@ -322,10 +326,10 @@ const UI = (() => {
       { id: 'tAi', label: 'AI assist', val: o.ai ? 'On' : 'Off', fn: () => SAVE.setOpt('ai', !o.ai) },
       { id: 'tDiff', label: 'Difficulty', val: cap(o.diff), fn: d => SAVE.setOpt('diff', cyc(['easy', 'normal', 'hard'], o.diff, d || 1)) },
       { id: 'tMode', label: 'Mode', val: cap(o.mode), fn: d => SAVE.setOpt('mode', cyc(['campaign', 'endless'], o.mode, d || 1)) },
-      { id: 'tBack', label: 'Back', fn: () => titlePage('main', 2) },
+      { id: 'tBack', label: 'Back', fn: () => titlePage('main', 1) },
     ];
   }
-  function titlePage(p, f) { U.tm.page = p; U.tm.focus = f; if (p === 'stages') { U.tm.sr = 0; U.tm.sc = 0; } sfx('uiClick', CAM.x, CAM.z, .7); }
+  function titlePage(p, f) { U.tm.page = p; U.tm.focus = f; if (p === 'stages') [U.tm.sr, U.tm.sc] = stageFocus(); sfx('uiClick', CAM.x, CAM.z, .7); }
   function titleStart(opts) {
     if (G.phase !== 'title') return;
     U.tOut = 0; U.fromTitle = true; sfx('uiClick', CAM.x, CAM.z, .9); buzz(14);
@@ -335,7 +339,7 @@ const UI = (() => {
     if (G.phase !== 'title') return;
     if (U.tm.page === 'stages') {
       const nw = BIOMES.length, maxSt = w => SAVE.data.cleared[w] ? 4 : SAVE.data.unlocked[w];
-      if (back) { titlePage('main', 1); return; }
+      if (back) { titlePage('main', 0); return; }
       if (dy) {
         const nr = (U.tm.sr + dy + nw + 1) % (nw + 1);
         U.tm.sr = nr;
@@ -346,7 +350,7 @@ const UI = (() => {
         U.tm.sc = (U.tm.sc + dx + lim) % lim;
         sfx('uiHover', CAM.x, CAM.z, .6);
       } else if (ok) {
-        if (U.tm.sr === nw) { if (U.tm.sc === 0) titleStart(); else titlePage('main', 1); }
+        if (U.tm.sr === nw) { if (U.tm.sc === 0) titleStart(); else titlePage('main', 0); }
         else if (SAVE.stageUnlocked(U.tm.sr, U.tm.sc)) titleStart(SAVE.stageOpts(U.tm.sr, U.tm.sc));
       }
       return;
@@ -355,7 +359,7 @@ const UI = (() => {
     if (dy) { U.tm.focus = (U.tm.focus + dy + n) % n; sfx('uiHover', CAM.x, CAM.z, .6); }
     else if (dx && it.val) { it.fn(dx); sfx('uiClick', CAM.x, CAM.z, .7); }
     else if (ok) { it.fn(1); if (it.val) sfx('uiClick', CAM.x, CAM.z, .7); }
-    else if (back && U.tm.page === 'options') titlePage('main', 2);
+    else if (back && U.tm.page === 'options') titlePage('main', 1);
   }
   function titleKey(e) {
     audioGesture(); U.keepAwake(); U.touch = false;
@@ -432,7 +436,7 @@ const UI = (() => {
       const px = Math.round(W / 2 - pw / 2); c.globalAlpha = aB; plate(px, yP, pw, ph);
       if (stg) {
         const { nw, nameW, stack, smp, cg, rg, head, cw, ch, bh, lblH } = S, iw = pw - smp * 2;
-        text('Stages', px + smp, yP + smp - s, COLR.amber);
+        text('Choose a stage', px + smp, yP + smp - s, COLR.amber);
         let totS = 0; for (let w = 0; w < nw; w++) for (let j = 0; j < 5; j++) totS += SAVE.starsOf(w, j);
         const ts = totS + '/' + (nw * 15), tsw = tw(ts);
         PX.icon(c, 'star', px + pw - smp - tsw - 7 * s, yP + smp + s, s); text(ts, px + pw - smp, yP + smp - s, COLR.dim, { align: 'r' });
@@ -459,7 +463,7 @@ const UI = (() => {
         }
         y += g3 - rg;
         const bwf = Math.floor((iw - g3) / 2);
-        const foot = [{ id: 'tRand', label: 'Random', fn: () => titleStart() }, { id: 'tBack', label: 'Back', fn: () => titlePage('main', 1) }];
+        const foot = [{ id: 'tRand', label: 'Random', fn: () => titleStart() }, { id: 'tBack', label: 'Back', fn: () => titlePage('main', 0) }];
         foot.forEach((ft, i) => {
           const bx = px + smp + i * (bwf + g3), bw2 = i === 1 ? iw - bwf - g3 : bwf;
           const ov = mouse && U.mx >= bx && U.mx <= bx + bw2 && U.my >= y && U.my <= y + bh, down = U.press === ft.id;
@@ -555,11 +559,11 @@ const UI = (() => {
     let sub, frac = -1;
     if (G.phase === 'play') { if (!G.spawning && !G.bossWave && G.nextIn > 0) { sub = callable && (tch || over(U.waveRect ? U.waveRect.x : -1, U.waveRect ? U.waveRect.y : -1, U.waveRect ? U.waveRect.w : 0, U.waveRect ? U.waveRect.h : 0)) ? (tch ? 'Tap to call · +' : 'Call now · +') + Math.round(G.nextIn * 3) : 'Next wave in ' + Math.ceil(G.nextIn); frac = 1 - G.nextIn / 6.5; } else { const n = G.mons.length + G.queue.length; sub = n + ' on the road'; } }
     else if (G.phase === 'defeat') sub = campaign ? (G.manual ? 'The fire has died' : 'The fire has died · retrying') : 'The fire has died';
-    else if (G.phase === 'clear') sub = campaign ? ((G.stage === 4 ? 'World cleared' : 'Stage cleared') + (G.clearAssisted ? ' · no stars' : '')) : 'Boss defeated';
+    else if (G.phase === 'clear') sub = campaign ? (G.stage === 4 ? 'World cleared' : 'Stage cleared') : 'Boss defeated';
     else sub = 'A new pass awaits';
-    const clrStars = campaign && G.phase === 'clear' && !G.clearAssisted, aiBadge = campaign && G.aiAssisted && (G.phase === 'play' || G.phase === 'defeat');
+    const clrStars = campaign && G.phase === 'clear', clrTag = clrStars && G.clearAssisted ? 'AI -1' : '', aiBadge = campaign && G.aiAssisted && (G.phase === 'play' || G.phase === 'defeat');
     const defeatPanel = campaign && G.phase === 'defeat' && G.manual;
-    const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub) + (clrStars ? 20 * s : 0), tw('Next wave in 0'), tw('Tap to call · +00')) + pad * 2 + 4 * s, hW = LH * 2 + pad * 2 + s;
+    const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub) + (clrStars ? 20 * s + (clrTag ? 3 * s + tw(clrTag) : 0) : 0), tw('Next wave in 0'), tw('Tap to call · +00')) + pad * 2 + 4 * s, hW = LH * 2 + pad * 2 + s;
     const you = U.playerActive(), ct = you ? 'You command' : 'AI commander', cs = tch ? (you ? 'Tap for the AI' : 'Tap a pad to play') : (you ? 'Click here for the AI' : 'Click a pad to take over');
     const ic = you ? 'hand' : 'helm', icw = PX.iconSize(ic)[0] * s, cW = Math.max(icw + 3 * s + tw(ct), tw(cs)) + pad * 2 + 2 * s, xc = Wr - cW - 5 * s, g3 = 3 * s;
     const xw = Math.round(W / 2 - wW / 2);
@@ -573,12 +577,13 @@ const UI = (() => {
     const tx0 = Math.round(W / 2 - (bw + 3 * s + tw(wn)) / 2);
     PX.icon(c, 'banner', tx0, yw + pad - s, s); text(wn, tx0 + bw + 3 * s, yw + pad, COLR.amber);
     if (clrStars) {
-      const sw = 17 * s, totW = tw(sub) + 3 * s + sw, sx0 = Math.round(W / 2 - totW / 2), sy = yw + pad + LH + s;
+      const sw = 17 * s, totW = tw(sub) + 3 * s + sw + (clrTag ? 3 * s + tw(clrTag) : 0), sx0 = Math.round(W / 2 - totW / 2), sy = yw + pad + LH + s, ix0 = sx0 + tw(sub) + 3 * s;
       text(sub, sx0, sy, COLR.amber);
-      for (let i = 0; i < 3; i++) PX.icon(c, i < G.clearStars ? 'star' : 'starEmpty', sx0 + tw(sub) + 3 * s + i * 6 * s, sy + s, s);
+      for (let i = 0; i < 3; i++) PX.icon(c, i < G.clearStars ? 'star' : 'starEmpty', ix0 + i * 6 * s, sy + s, s, G.clearAssisted && i === 2 ? .4 : 1);
+      if (clrTag) text(clrTag, ix0 + sw + 3 * s, sy, COLR.dim);
     } else text(sub, W / 2, yw + pad + LH + s, callable && (tch || hotW) ? COLR.tx : COLR.dim, { align: 'c' });
     if (frac >= 0) { c.fillStyle = '#2a2620'; c.fillRect(xw + 3 * s, yw + hW - 3 * s, wW - 6 * s, s); c.fillStyle = COLR.amber; c.fillRect(xw + 3 * s, yw + hW - 3 * s, Math.round((wW - 6 * s) * sat(frac)), s); }
-    if (aiBadge) text('AI assisted · no stars', W / 2, yw + hW + 2 * s, COLR.dim, { align: 'c', outline: COLR.dark });
+    if (aiBadge) text('AI assisted · max 2 stars', W / 2, yw + hW + 2 * s, COLR.dim, { align: 'c', outline: COLR.dark });
     const hotC = over(xc, yc, cW, hW); U.cmdRect = { id: 'cmd', x: xc, y: yc, w: cW, h: hW, hot: hotC, fn: toggleCommand, hud: true }; U.hud.push(U.cmdRect); if (hotC) U.hudHot = true;
     plate(xc, yc, cW, hW, hotC ? { bd: COLR.bdHi, bg: COLR.bg2 } : you ? { bd: COLR.bdHi } : {});
     PX.icon(c, ic, xc + pad, yc + pad - s, s); text(ct, xc + pad + icw + 3 * s, yc + pad, you ? COLR.amber : COLR.tx); text(cs, xc + pad, yc + pad + LH + s, COLR.dim);
