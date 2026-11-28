@@ -325,6 +325,7 @@ function presentPhase(dt) {
 }
 
 const EV_HANDLERS = {
+  stageClear: e => SAVE.onClear(e),
   towerBuild(e) {
     const t = e.t, bp = e.bp, gap = e.gap, v = getTowerVis(t);
     clearTowerModel(v, true);
