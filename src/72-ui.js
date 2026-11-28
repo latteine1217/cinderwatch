@@ -50,7 +50,7 @@ const UI = (() => {
     get manual() { return G.manual; }, set manual(v) { setManual(v); },
     touch: false, ptrs: new Map(), gest: null, lastTap: { t: -9, x: 0, y: 0 }, waveRect: null, followRect: null, menuRect: null, wake: null, panning: false,
     hud: [], tips: [], tip: null, keys: new Set(), sndArmed: false, vvT: 0, vvN: 0,
-    tm: { page: 'main', focus: 0 }, topt: { ai: true, diff: 'normal', mode: 'campaign' }, tOut: -1, fromTitle: false,
+    tm: { page: 'main', focus: 0 }, tOut: -1, fromTitle: false,
   };
   const COLR = { bg: 'rgba(9,11,17,0.86)', bg2: 'rgba(24,27,38,0.94)', bd: '#5d4c35', bdHi: '#e8b04a', tx: '#efe4cd', dim: '#a79e8a', amber: '#e8b04a', ember: '#ff8a3c', cold: '#8fc7ff', red: '#e5553c', dark: '#0b0d14', ok: '#9fd08a' };
   const _pv = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
@@ -265,13 +265,13 @@ const UI = (() => {
 
   const cyc = (arr, v, d) => arr[(arr.indexOf(v) + d + arr.length) % arr.length], cap = w => w[0].toUpperCase() + w.slice(1);
   function titleItems() {
-    const o = U.topt;
+    const o = SAVE.data.opts;
     if (U.tm.page === 'main') return [{ id: 'tStart', label: 'Start', fn: titleStart }, { id: 'tOptions', label: 'Options', fn: () => titlePage('options', 0) }];
     return [
       { id: 'tSound', label: 'Sound', val: AU.muted ? 'Off' : 'On', fn: () => setMute(!AU.muted) },
-      { id: 'tAi', label: 'AI assist', val: o.ai ? 'On' : 'Off', fn: () => { o.ai = !o.ai; } },
-      { id: 'tDiff', label: 'Difficulty', val: cap(o.diff), fn: d => { o.diff = cyc(['easy', 'normal', 'hard'], o.diff, d || 1); } },
-      { id: 'tMode', label: 'Mode', val: cap(o.mode), fn: d => { o.mode = cyc(['campaign', 'endless'], o.mode, d || 1); } },
+      { id: 'tAi', label: 'AI assist', val: o.ai ? 'On' : 'Off', fn: () => SAVE.setOpt('ai', !o.ai) },
+      { id: 'tDiff', label: 'Difficulty', val: cap(o.diff), fn: d => SAVE.setOpt('diff', cyc(['easy', 'normal', 'hard'], o.diff, d || 1)) },
+      { id: 'tMode', label: 'Mode', val: cap(o.mode), fn: d => SAVE.setOpt('mode', cyc(['campaign', 'endless'], o.mode, d || 1)) },
       { id: 'tBack', label: 'Back', fn: () => titlePage('main', 1) },
     ];
   }
@@ -279,8 +279,7 @@ const UI = (() => {
   function titleStart() {
     if (G.phase !== 'title') return;
     U.tOut = 0; U.fromTitle = true; U.tm.page = 'main'; sfx('uiClick', CAM.x, CAM.z, .9); buzz(14);
-    // TODO: SAVE 合併進來後改成 startGame(SAVE.startOpts())，選項改讀寫 SAVE.data.opts
-    startGame({ mode: U.topt.mode, diff: U.topt.diff, ai: U.topt.ai });
+    startGame(SAVE.startOpts());
   }
   function titleNav(dy, dx, ok, back) {
     if (G.phase !== 'title') return;
@@ -315,11 +314,11 @@ const UI = (() => {
     let vw = 0; for (const v of ['Campaign', 'Endless', 'Normal', 'Easy', 'Hard', 'On', 'Off']) vw = Math.max(vw, tw('< ' + v + ' >'));
     const bw = opt ? Math.max(tw('Difficulty') + 10 * s + vw + pad * 2, tw('Options') + mp * 2) : Math.max(84 * s, tw('Options') + pad * 4);
     const head = opt ? LH + g3 : 0, pw = Math.min(bw + mp * 2, Wr - iL - 8 * s), ph = mp * 2 + head + its.length * bh + (its.length - 1) * g3;
-    const t1 = 'Cinderwatch', sub = G.best > 5 ? 'Best run: wave ' + G.best : '', avail = Hb - iT - 16 * s;
+    const t1 = 'Cinderwatch', sub = G.best > 5 ? 'Best run: wave ' + G.best : '', m = clamp(Math.round(H * .07), 4 * s, 16 * s), gp = 6 * s, avail = Hb - iT - 2 * m;
     let k = s * 4; const thOf = k2 => PX.LINE * k2 + pad * 2 + (sub ? LH + s : 0);
-    while (k > s * 2 && (PX.measure(t1) * k + pad * 4 > Wr - iL - 8 * s || thOf(k) + ph + 8 * s > avail)) k--;
-    const th = thOf(k), tW = Math.max(PX.measure(t1) * k, sub ? tw(sub) : 0) + pad * 4, showT = th + ph + 8 * s <= avail;
-    const yT = iT + Math.max(8 * s, Math.round(H * .08)), yP = Math.max(showT ? yT + th + 8 * s : iT + 8 * s, Math.min(Hb - ph - Math.max(8 * s, Math.round(H * .08)), Math.round(H * .62)));
+    while (k > s * 2 && (PX.measure(t1) * k + pad * 4 > Wr - iL - 8 * s || thOf(k) + gp + ph > avail)) k--;
+    const th = thOf(k), tW = Math.max(PX.measure(t1) * k, sub ? tw(sub) : 0) + pad * 4, showT = th + gp + ph <= avail;
+    const yT = iT + m, yP = Math.max(showT ? yT + th + gp : iT + m, Math.min(Hb - ph - m, Math.round(H * .62)));
     if (showT && aT > 0) {
       const x = Math.round(W / 2 - tW / 2); c.globalAlpha = aT; plate(x, yT, tW, th);
       PX.text(c, t1, W / 2, yT + pad, k, '#ffd9a8', { align: 'c', shadow: '#5a2a10' }); if (sub) text(sub, W / 2, yT + pad + PX.LINE * k + s, COLR.dim, { align: 'c' }); c.globalAlpha = 1;
@@ -348,7 +347,7 @@ const UI = (() => {
 
   function update(dt) {
     if (U.tOut >= 0 && (U.tOut += dt) > .6) U.tOut = -1;
-    if (U.fromTitle && G.phase === 'play') { U.fromTitle = false; U.titleT = 0; }
+    if (U.fromTitle) { U.titleT = 0; if (G.phase === 'play') U.fromTitle = false; }
     U.idle += dt; U.moved += dt; U.hurt = Math.max(0, U.hurt - dt * 1.6); U.goldBump = Math.max(0, U.goldBump - dt * 5); U.deny = Math.max(0, U.deny - dt * 3); U.titleT += dt; U.slainBump = Math.max(0, U.slainBump - dt * 4);
     if (G.slain !== U.lastSlain) { U.lastSlain = G.slain; U.slainBump = 1; }
     { const dpr = R.dpr || 1, iw = n => PX.iconSize(n)[0], m3 = PX.measure('000'); let sc = Math.max(2, Math.round(clamp(Math.min(R.cssH / 430, R.cssW / 225), 1.6, 4) * dpr));
