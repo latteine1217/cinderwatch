@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 無瀏覽器戰鬥模擬 harness：以 Node 載入 three 與模擬端 src/*.js，供指紋比對與規則測試使用。
 // 用法：node tools/sim.mjs <seed> <秒數> [--board=N] [--biome=NAME] [--k=N] [--level=N] [--boss] [--ext]
-// 模式選項：--mode= --world= --stage= --diff= --ai=0 --cleared= --trace
+// 模式選項：--mode= --world= --stage= --diff= --ai=0 --cleared= --retry --trace
 // 戰役長局：node tools/sim.mjs 0 900 --mode=campaign --world=2 --stage=3 --trace
 import fs from 'fs';
 import path from 'path';
@@ -21,7 +21,7 @@ export function createSim(opts = {}) {
     biome: opts.biome,
     k: opts.k !== undefined ? +opts.k : 0,
     mode: opts.mode, world: opts.world, stage: opts.stage, diff: opts.diff,
-    ai: opts.ai, cleared: opts.cleared, trace: opts.trace,
+    ai: opts.ai, cleared: opts.cleared, retry: !!opts.retry, trace: opts.trace,
   };
   const parts = SIM_FILES.map(f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8'));
 
@@ -43,6 +43,7 @@ simInit(OPTS);
 if (OPTS.trace) traceEvents(EV);
 EV.length = 0;
 function step(rdt) {
+  if (OPTS.retry && G.mode === 'campaign' && G.phase === 'defeat' && G.manual) retryStage();
   const prev = OPTS.trace && traceBoard();
   simStep(rdt);
   const out = EV.slice(); EV.length = 0;
@@ -66,7 +67,7 @@ function fingerprint() {
 function bossFingerprint() {
   return JSON.stringify([G.phase, G.lives, G.gold, G.slain, G.mons.filter(m => !m.dead).map(m => m.type).join(','), G.mons.filter(m => m.def.boss).map(m => [m.type, +m.s.toFixed(3), +m.hp.toFixed(2), m.sumN])]);
 }
-return { G, EV, MON, TOWER, TOWER_KINDS, AI, step, run, build, buildTower, upgradeTower, sellTower, callWaveEarly, castSpell, setManual, setPhase, startGame, spawnMonster, hitMonster, fingerprint, bossFingerprint };
+return { G, EV, MON, TOWER, TOWER_KINDS, AI, step, run, build, buildTower, upgradeTower, sellTower, callWaveEarly, castSpell, setManual, setPhase, startGame, retryStage, spawnMonster, hitMonster, fingerprint, bossFingerprint };
 `;
 
   const code = `(function(THREE, OPTS){\n'use strict';\n${parts.join('\n')}\n${boot}\n})`;
@@ -86,7 +87,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const seed = pos[0] !== undefined ? +pos[0] : undefined;
   const sec = pos[1] !== undefined ? +pos[1] : 60;
   const sim = createSim({ seed, board: fl.board, biome: fl.biome, k: fl.k, level: fl.level,
-    mode: fl.mode, world: fl.world, stage: fl.stage, diff: fl.diff, ai: fl.ai !== '0', cleared: fl.cleared, trace: fl.trace });
+    mode: fl.mode, world: fl.world, stage: fl.stage, diff: fl.diff, ai: fl.ai !== '0', cleared: fl.cleared, retry: fl.retry, trace: fl.trace });
   sim.run(sec);
   if (fl.ext) {
     sim.build(0, 'archer', 2); sim.build(1, 'spire', 2); sim.build(2, 'bombard', 2); sim.build(3, 'guard', 2);

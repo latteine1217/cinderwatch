@@ -517,13 +517,17 @@ const EV_HANDLERS = {
       const B = e.B;
       R.scene.add(B.group); activateBoard(B, false); setBoardCasting(B, true);
       for (const p of B.pieces) { p.t = 0; p.set = false; p.mesh.visible = false; }
-      sfx('rise', 0, 0, 1.2); UI.banner(B.bio.name, 3.6, false);
+      sfx('rise', 0, 0, 1.2); if (!G.toTitle) UI.banner(B.bio.name, 3.6, false);
     } else if (e.phase === 'ignite') {
       const b = e.B.beacon;
       sfx('ignite', b.x, b.z, 1.3, 1); lightFlash(b.x, b.y + 1, b.z, 0xffa050, 2600, .7, 60); fxEmbers(b.x, b.y, b.z, 50, .6); FX.shake = .5;
     } else if (e.phase === 'battleStart') {
       if (!e.first) setBoardCasting(e.B, false);
       UI.goldShown = e.gold;
+    } else if (e.phase === 'title' && e.ready) {
+      TITLE.t = TITLE.T; TITLE.ign = TITLE.T; TITLE.lit = true; R.fade = 1; setBoardCasting(e.B, false);
+      for (const p of e.B.pieces) { p.set = true; p.mesh.visible = true; p.mesh.position.set(p.cx, p.cy, p.cz); p.mesh.rotation.set(0, 0, 0); }
+      UI.onReturnTitle();
     }
   },
 };
@@ -600,6 +604,7 @@ function titleBegin(B) {
 }
 function presentTitle(dt) {
   const B = G.B, T = TITLE; T.t += dt; const t = T.t;
+  if (T.lit && t >= T.T) { R.fade = 1; return; }
   R.fade = easeInOut(t / 1.8);
   let done = true;
   for (const p of B.pieces) { const u = (t - p.td) / (p.kind === 'chunk' ? 1.15 : .8); if (u < 1) done = false; if (u >= 0) risePiece(p, u); }
@@ -615,9 +620,14 @@ function titleSkip() {
   for (const p of B.pieces) { p.set = true; p.mesh.visible = true; p.mesh.position.set(p.cx, p.cy, p.cz); p.mesh.rotation.set(0, 0, 0); }
   if (!T.lit) { T.lit = true; T.ign = T.t; setBoardCasting(B, false); LT.beaconOn = 1; LT.envK = 1; }
 }
-function titleCamera() {
-  const T = TITLE, e = easeInOut(T.t / T.T);
-  CAM.man = false; CAM.za = null;
+function titleCamera(dt) {
+  const T = TITLE; CAM.man = false; CAM.za = null;
+  if (T.t >= T.T) {
+    CAM.yaw = angDamp(CAM.yaw, PI / 4 + (T.t - T.T) * .045, 5, dt); CAM.elev = damp(CAM.elev, 36 * PI / 180, 3, dt); CAM.zoom = damp(CAM.zoom, .64, 3, dt);
+    CAM.x = CAM.sx = CAM.fx = damp(CAM.x, 0, 3, dt); CAM.z = CAM.sz = CAM.fz = damp(CAM.z, 0, 3, dt); CAM.y = damp(CAM.y, 1.2, 3, dt);
+    return;
+  }
+  const e = easeInOut(T.t / T.T);
   CAM.yaw = PI / 4 + (T.t - T.T) * .045 - 1.2 * (1 - e); CAM.elev = lerp(60, 36, e) * PI / 180; CAM.zoom = lerp(.45, .64, e);
   CAM.x = CAM.sx = CAM.fx = 0; CAM.z = CAM.sz = CAM.fz = 0; CAM.y = lerp(-3, 1.2, e);
 }
