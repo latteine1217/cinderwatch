@@ -115,6 +115,7 @@ This joins `src/*.js` into `index.html` and inlines three.js from `vendor/`.
 | `src/85-present.js` | Battle presentation: turns simulation events into models, effects, lights, sound and HUD messages, and draws characters once per frame |
 | `src/90-main.js` | Camera and main loop |
 | `tools/` | Build script, browser test tools and the Node battle simulation |
+| `docs/DESIGN-WORLD.md` | Design plan (in Chinese) for growing the game into five worlds of five stages, with the decisions taken so far |
 
 ## Development tools
 
