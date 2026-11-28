@@ -40,10 +40,10 @@ void main(){
   });
 }
 
-function buildBoard(seed, index) {
+function buildBoard(seed, index, bio = biomeFor(index)) {
   let lay = null, ls = seed;
   while (!lay) { lay = genLayout(ls); ls += 101; }
-  const bio = biomeFor(index), RL = bio.relief; applyBiomePalette(bio);
+  const RL = bio.relief; applyBiomePalette(bio);
   const rng = makeRng(seed * 9176 + 11); soupRng = makeRng(seed * 131 + 5);
   const sd = (seed * 53) % 997;
   const P = lay.pts, n = P.length, L = lay.L, kx = lay.kx, zc = lay.cave.z;

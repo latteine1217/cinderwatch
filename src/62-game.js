@@ -1,10 +1,16 @@
 // 波次、經濟、AI 指揮官、階段轉換與純模擬步進；所有視覺／音效／HUD 改以事件通知 85-present.js。
 Object.assign(G, {
+  mode: 'endless', world: 0, stage: 0, diff: 'normal', cleared: Array(BIOMES.length).fill(false), worldsDone: 0,
   press: 1, bountyMul: 1, dmgMul: 1, waveKills: 0, waveLeaks: 0, leaks: 0, leakTypes: {}, slowmo: 0, bossDown: false, spellCd: { volley: 0, frost: 0 },
   queue: [], waveT: 0, nextIn: 0, spawning: false, bossWave: false, bossAlive: false, k: 0, phaseT: 0, banner: null, started: false, timeScale: 1, trickle: 0, clearT: 0, paused: false, speed: 1, best: 0, seen: {}, manual: false,
 });
 
 function setManual(on) { G.manual = !!on; }
+const PRESS_BOUNDS = {
+  campaign: { easy: [.7, 1], normal: [.9, 1.3], hard: [1.2, 1.8] },
+  endless: { easy: [.6, 2], normal: [.6, 3], hard: [1, 3] },
+};
+function clampPress(press) { return clamp(press, ...PRESS_BOUNDS[G.mode][G.diff]); }
 function waveNumber() { return G.level * 5 + (G.phase === 'rise' ? 1 : Math.max(1, G.k)); }
 const ROSTER = {
   skel: [4, 3, 6, .5, 1, 5], rat: [1.7, 5, 9, .2, 2, 3], bat: [4.2, 3, 5, .35, 2, 1.3], ghoul: [5.5, 2, 4, .4, 2, 2],
@@ -50,11 +56,12 @@ function endWave() {
   const l = G.waveLeaks;
   if (l === 0) G.press *= 1.17; else if (l >= 6) G.press *= .8; else if (l >= 3) G.press *= .9;
   if (G.lives <= 6) G.press *= .9;
-  G.press = clamp(G.press, .6, 3);
+  G.press = clampPress(G.press);
   G.gold += 24 + 9 * G.k + 10 * G.level;
 }
 function updateWaves(dt) {
   if (G.phase !== 'play') return;
+  if (G.mode === 'campaign' && G.lives <= 0) { setPhase('defeat'); return; }
   if (G.spawning) {
     G.waveT += dt;
     while (G.queue.length && G.queue[0].t <= G.waveT) {
@@ -194,14 +201,14 @@ function startCrumble() {
 function startRise() {
   const prevB = G.B, prevTowers = G.towers.slice();
   G.towers.length = 0;
-  const B = G.B = buildBoard(G.boardSeed++, G.boardIndex++);
+  const B = G.B = buildNextBoard();
   B.lit = false; B.igniteAt = 0; const q = makeRng(B.seed * 619 + 31);
   for (const p of B.pieces) p.delay = sat((p.cx + p.cz + 36) / 72) * 1.7 + q() * .25 + (p.kind === 'chunk' ? 0 : 2.0 + q() * .3);
   emit('phase', { phase: 'rise', B, prevB, prevTowers });
 }
 function beginBattle(first) {
   const B = G.B;
-  G.lives = G.maxLives; G.gold = 300 + 80 * G.level; G.bountyMul = 1 + .18 * G.level; G.dmgMul = 1; G.press = lerp(G.press, 1, .5);
+  G.lives = G.maxLives; G.gold = 300 + 80 * G.level; G.bountyMul = 1 + .18 * G.level; G.dmgMul = 1; G.press = clampPress(lerp(G.press, 1, .5));
   for (const k of SPELL_KINDS) G.spellCd[k] = 0; G.k = 0; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
   const n = 4 + Math.min(3, G.level);
   for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.cave.s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
@@ -212,10 +219,21 @@ function updatePhase(dt) {
   G.phaseT += dt; const B = G.B, t = G.phaseT;
   if (G.phase === 'clear') { if (t > 2.6) setPhase('crumble'); }
   else if (G.phase === 'defeat') {
-    if (t > 4.4) { G.level = 0; G.press = Math.max(.8, G.press * .85); G.run++; setPhase('crumble'); }
+    if (t > 4.4) {
+      G.press = clampPress(Math.max(.8, G.press * .85));
+      if (G.mode === 'campaign') emit('stageRetry', { world: G.world, stage: G.stage });
+      else { G.level = 0; G.run++; }
+      setPhase('crumble');
+    }
   } else if (G.phase === 'crumble') {
     let done = true; for (const p of B.pieces) { const u = t - p.delay; if (u < 0 || p.cy - 9 * u * u - u * 1.2 > -60) { done = false; break; } }
-    if (done || t > 5.2) { if (G.advance) { G.level++; G.advance = false; } setPhase('rise'); }
+    if (done || t > 5.2) {
+      if (G.advance) {
+        if (G.mode === 'campaign') advanceCampaign(); else G.level++;
+        G.advance = false;
+      }
+      setPhase('rise');
+    }
   } else if (G.phase === 'rise') {
     if (!B.igniteAt) { let done = true; for (const p of B.pieces) if (t - p.delay < (p.kind === 'chunk' ? 1.15 : .8)) { done = false; break; } if (done) B.igniteAt = t + .25; }
     if (B.igniteAt && t > B.igniteAt && !B.lit) { B.lit = true; emit('phase', { phase: 'ignite', B }); }
@@ -223,13 +241,56 @@ function updatePhase(dt) {
   }
 }
 
+function advanceCampaign() {
+  const { world, stage } = G;
+  const next = { world, stage: stage + 1 };
+  if (stage === 4) {
+    if (!G.cleared[world]) { G.cleared[world] = true; G.worldsDone++; }
+    next.stage = 0; next.world = (world + 1) % BIOMES.length;
+    while (G.worldsDone < BIOMES.length && G.cleared[next.world]) next.world = (next.world + 1) % BIOMES.length;
+  }
+  emit('stageClear', { world, stage, cleared: G.cleared.slice(), worldsDone: G.worldsDone, next });
+  G.world = next.world; G.stage = next.stage; G.level = 5 * G.worldsDone + G.stage;
+}
+function configureMode(o) {
+  G.mode = o.mode === 'campaign' ? 'campaign' : 'endless';
+  G.diff = o.diff === 'easy' || o.diff === 'hard' ? o.diff : 'normal';
+  G.world = 0; G.stage = 0;
+  const cleared = typeof o.cleared === 'string' && /^[01]{5}$/.test(o.cleared) ? Array.from(o.cleared, c => c === '1') : o.cleared;
+  G.cleared = Array.from({ length: BIOMES.length }, (_, w) => G.mode === 'campaign' && cleared?.[w] === true);
+  G.worldsDone = G.cleared.filter(Boolean).length;
+  if (G.mode === 'campaign') {
+    G.world = o.world === undefined || o.world === '' ? Math.floor(Math.random() * BIOMES.length) : clamp(Math.trunc(+o.world) || 0, 0, BIOMES.length - 1);
+    G.stage = clamp(Math.trunc(+o.stage) || 0, 0, 4);
+  }
+  G.level = 5 * G.worldsDone + G.stage;
+  setManual(o.ai === false);
+}
+function buildNextBoard() {
+  if (G.mode === 'campaign') return buildBoard(101 + 37 * (G.world * 5 + G.stage), G.stage, BIOMES[G.world]);
+  return buildBoard(G.boardSeed++, G.boardIndex++);
+}
+function startGame(o = {}) {
+  configureMode(o);
+  if (G.mode === 'endless') {
+    G.boardSeed ??= 1 + Math.floor(Math.random() * 9000); G.boardIndex ??= 0;
+    BIOME.start = Math.floor(Math.random() * BIOMES.length) - G.boardIndex;
+  }
+  G.advance = false; G.paused = false; G.slowmo = 0; G.press = clampPress(1);
+  setPhase('crumble');
+}
 function simInit(o = {}) {
-  const hasSeed = o.seed !== undefined && o.seed !== '';
-  G.boardSeed = hasSeed ? +o.seed : 1 + Math.floor(Math.random() * 9000);
-  G.boardIndex = +(o.board || 0); G.level = +(o.level || 0);
-  const bio = o.biome, bi = bio === undefined ? -1 : BIOMES.findIndex(b => b.key === bio || b.name.toLowerCase() === String(bio).toLowerCase());
-  BIOME.start = (bi >= 0 ? bi : bio !== undefined && isFinite(+bio) ? +bio : hasSeed ? 0 : Math.floor(Math.random() * BIOMES.length)) - G.boardIndex;
-  const B = G.B = buildBoard(G.boardSeed++, G.boardIndex++);
+  configureMode(o);
+  const title = o.mode === 'title';
+  if (G.mode === 'endless') {
+    const hasSeed = o.seed !== undefined && o.seed !== '';
+    G.boardSeed = hasSeed ? +o.seed : 1 + Math.floor(Math.random() * 9000);
+    G.boardIndex = +(o.board || 0); G.level = title ? 0 : +(o.level || 0);
+    const bio = o.biome, bi = bio === undefined ? -1 : BIOMES.findIndex(b => b.key === bio || b.name.toLowerCase() === String(bio).toLowerCase());
+    BIOME.start = (bi >= 0 ? bi : bio !== undefined && isFinite(+bio) ? +bio : hasSeed && !title ? 0 : Math.floor(Math.random() * BIOMES.length)) - G.boardIndex;
+  }
+  const B = G.B = buildNextBoard();
+  if (title) { setPhase('title'); emit('phase', { phase: 'title', B }); return B; }
   beginBattle(true);
   if (o.k) G.k = +o.k;
   return B;
