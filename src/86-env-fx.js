@@ -51,7 +51,7 @@ function envDraw() {
   if (E.kind === 'blizzard' && e > .01) {
     for (const t of G.towers) {
       if (!t.alive || t.state !== 'active' || t.def.fire || t.def.ai.blocker) continue; const o = envWarm(t); if (!o) continue;
-      envRing(t.x, t.z, 1.7, 10, 1.8, 2.8, 1.2, .35, 2.2 * e); envRing(o.x, o.z, 4.8, 30, 1.3, 2.6, 1.1, .3, 1.5 * e);
+      envRing(t.x, t.z, 1.7, 10, 1.8, 2.8, 1.2, .35, 2.2 * e); envRing(o.x, o.z, 5.6, 35, 1.3, 2.6, 1.1, .3, 1.5 * e);
     }
   }
   if (E.kind === 'vents') for (const v of V.vents) {

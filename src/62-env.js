@@ -29,7 +29,7 @@ function envBegin() {
 function envRoad(s) { const R = G.env.road; return R[clamp(Math.round(s / PATH_STEP), 0, R.length - 1)]; }
 function envSpd(m) { const E = G.env; if (!E || !E.road) return 1; const f = envRoad(m.s); return f === 1 ? 1.15 : f === 2 && !MUD_IMMUNE[m.type] ? .85 : 1; }
 function envManHurt(f) { const E = G.env; return E && E.kind === 'wet' && f.onRoad && envRoad(f.s) === 2 ? 1.2 : 1; }
-function envWarm(t) { for (const o of G.towers) if (o !== t && o.alive && o.def.fire && o.state === 'active' && dist2(o.x, o.z, t.x, t.z) < 4.8 * 4.8) return o; return null; }
+function envWarm(t) { for (const o of G.towers) if (o !== t && o.alive && o.def.fire && o.state === 'active' && dist2(o.x, o.z, t.x, t.z) < 5.6 * 5.6) return o; return null; }
 // 冷卻推進倍率；擋路塔（步兵）不吃射速修正
 function envRate(t) {
   const E = G.env; if (!E || !E.on || t.def.ai.blocker) return 1;
