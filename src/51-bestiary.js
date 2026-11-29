@@ -131,6 +131,7 @@ function initBestiary() {
     }, 40, { rad: .3 }),
     legR: toadLeg(1), legL: toadLeg(-1),
   };
+  initCampaignBestiary();
 }
 
 function rigSpider(e) {
