@@ -77,7 +77,7 @@ function step(rdt) {
   presentDraw(dt);
 }
 
-let _last = 0, _acc = 0, _frames = 0, _slow = 0, _fast = 0, _hold = 0, _back = 12;
+let _last = 0, _acc = 0, _frames = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   if (now - _last < 10.5) return;
@@ -86,24 +86,17 @@ function frame(now) {
   else { let dtSum = 0; for (let i = 0; i < G.speed && !G.paused; i++) { const dt = simStep(rdt); presentStep(dt, rdt); dtSum += dt; } presentDraw(dtSum); }
   if (G.phase !== 'title') R.fade = Math.min(1, R.fade + rdt * 1.6);
   applyCamera(); renderFrame(); UI.draw();
+  if (!HASH.fps) return;
   if (document.hidden || raw > .25) { _acc = 0; _frames = 0; return; }
   _acc += raw; _frames++;
   if (_acc >= 2) {
     const ms = _acc / _frames * 1000;
     R.fpsText = (1000 / ms).toFixed(0) + ' fps  ' + R.iw + 'x' + R.ih + '  calls ' + R.renderer.info.render.calls + '  mons ' + G.mons.length;
-    if (ms > 22.5) { _slow++; _fast = 0; } else { _slow = 0; _fast = ms < 18.6 ? _fast + 1 : 0; }
-    _hold -= _acc;
-    if (!HASH.noscale) {
-      if (_slow >= 3 && R.quality <= .55 && !R.lite) { R.lite = 1; _slow = 0; LT.moon.shadow.mapSize.set(1024, 1024); if (LT.moon.shadow.map) { LT.moon.shadow.map.dispose(); LT.moon.shadow.map = null; } }
-      if (_slow >= 2 && R.quality > .55) { R.quality = Math.max(.55, R.quality - .15); resizeRenderer(); _slow = 0; _hold = _back; _back = Math.min(480, _back * 2); }
-      else if (_fast >= 3 && R.quality < 1 && _hold <= 0) { R.quality = Math.min(1, R.quality + .15); resizeRenderer(); _fast = 0; }
-    }
     _acc = 0; _frames = 0;
   }
 }
 
 function boot() {
-  if (window.matchMedia && matchMedia('(pointer: coarse)').matches && !HASH.noscale) R.quality = .85;
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) FX.shakeK = .25;
   initRenderer(); initMaterials(); resizeRenderer(); initLights(); initFX(); initWeather(); initKits(); UI.init();
   KIT.marker = new PartBatch(S => {

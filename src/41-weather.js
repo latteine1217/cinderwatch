@@ -44,3 +44,9 @@ function setWeather(w, instant) {
   u.uSizeA.value.fromArray(w.sizeA); u.uSizeB.value.fromArray(w.sizeB); u.uColA.value.fromArray(w.colA); u.uColB.value.fromArray(w.colB); u.uAlA.value.fromArray(w.alA); u.uAlB.value.fromArray(w.alB); u.uYA.value.fromArray(w.yA); u.uYB.value.fromArray(w.yB);
   WX.fade = instant ? 1 : 0; u.uFade.value = WX.fade;
 }
+
+function updateWeatherCount() {
+  const { uN, uStorm } = WX.u, g = WX.mesh.geometry, n = g.attributes.iSeed.count;
+  // iSeed.w 依序遞增；向上取整讓 shader 保留邊界的精確判斷。
+  g.instanceCount = Math.min(n, Math.ceil(n * (uN.value.x + uN.value.y + uStorm.value.x)));
+}

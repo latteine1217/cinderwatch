@@ -28,7 +28,7 @@ This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwat
 - **Battlefields that rebuild themselves.** After each boss the slab crumbles away and a new one, with a different road, assembles out of the dark.
 - **Five lands.** Ashen Pass, Frostfall (snow, a frozen stream and falling snow), Mirefen (bog pools, willows, glowing mushrooms and fireflies), Emberscar (a lava river, charred trees and ash) and Duskmesa (dunes, palms and an oasis). In endless mode each new battlefield is in the next land. Every campaign stage carries its land's weather or ground, mild on the first stage and full from the second: a blizzard every 24 s that halves the pace of towers without fire unless a fire tower stands within reach, with quicker footing on ice and frost (Frostfall); wet air that dampens arrows, mud that slows monsters and hurts footmen, and a high tide every 28 s that spreads the mud (Mirefen); lava vents that speed up the towers on two or three pads while they erupt and burn footmen standing there (Emberscar); a sandstorm every 24 s that shortens tower range except near the oasis (Duskmesa); and crypt rifts that raise skeletons in the middle of the road (Ashen Pass). The wave plate counts down to the next one, a warning flashes three seconds before it starts, and affected towers wear a small badge while it lasts.
 - **Light as the main character.** A flickering beacon, a brazier on every tower, flaming arrows, cannon flashes and chain lightning, with moving shadows.
-- **A miniature look.** The scene is drawn at about half resolution, then given an ordered dither, a depth-aware tilt-shift blur, a vignette and film grain.
+- **A miniature look.** The scene is drawn at about half resolution, then given an ordered dither, a depth-aware tilt-shift blur, a vignette and film grain. Internal resolution follows the viewport and stays fixed as frame rate changes.
 - **No asset files.** Every model, texture and sound is generated in code.
 - **Small comforts.** The first time each monster appears, a line says what it does. Tower menus show what the next level brings. The wave plate shows the gold for calling a wave early. Campaign progress, options, your best endless wave and your mute setting are remembered.
 
@@ -156,7 +156,7 @@ URL flags, for example `index.html#seed=4&fps=1`:
 | `ff=S` | Fast-forward S seconds before the first frame |
 | `fps=1` | Show frame rate and draw calls |
 | `nodof=1` | Turn off the tilt-shift blur |
-| `noscale=1` | Turn off automatic resolution scaling |
+| `noscale=1` | Legacy flag. Fixed rendering quality is now the default. |
 | `noopt=1` | Refresh every shadow map every frame and blur every pixel, for comparing speed |
 | `manual=1` | Do not start the loop (used by `record.js`) |
 
