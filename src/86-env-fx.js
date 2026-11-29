@@ -5,9 +5,9 @@ const ENV_STORM = {
   blizzard: { speed: 9, extra: .34, wind: 1, in: 2.6, front: { c: [.86, .9, 1], a: .62, add: [1.1, 1.2, 1.4] }, drift: [.8, .86, .95, .5],
     wx: { velA: [3, -2.1, 1.5], alA: [1, 0, .32], sizeA: [.06, .11], velB: [6.5, -1.5, 3.2], alB: [.85, 0, .6], sizeB: [.04, .075] },
     look: b => ({ mAmb: [.3, .36, .46], mist: [b.mist[0], b.mist[1] * 1.9, b.mist[2] * 1.8, b.mist[3] * 1.7], clear: [.03, .042, .065], grade: [b.grade[0] * .78, b.grade[1] * 1.05], lift: [.03, .038, .056], wamb: b.wamb.map(v => v * 1.35) }) },
-  sand: { speed: 11, extra: .56, wind: 1, in: 2.4, front: { c: [.72, .54, .34], a: 1, add: [.6, .4, .18] }, drift: [.8, .62, .4, .72],
+  sand: { speed: 11, extra: .56, wind: 1, in: 2.4, front: { c: [.74, .56, .36], a: 1, add: [.6, .4, .18], rows: 4, sz: 2.3 }, drift: [.8, .62, .4, .72], veil: [.8, .62, .4, .78],
     wx: { velA: [3.6, -.3, 1.6], alA: [.75, 0, .9], velB: [8, -.2, 3.6], alB: [.6, 0, 1.3] },
-    look: b => ({ mAmb: [.36, .24, .13], mist: [b.mist[0], b.mist[1] * 2.3, b.mist[2] * 1.9, b.mist[3] * 1.8], clear: [.05, .032, .02], grade: [b.grade[0] * .85, b.grade[1] * 1.04], lift: [.034, .02, .009], wamb: b.wamb.map(v => v * 1.3) }) },
+    look: b => ({ mAmb: [.36, .24, .13], mist: [b.mist[0], b.mist[1] * 2.3, b.mist[2] * 1.9, b.mist[3] * 1.8], clear: [.05, .032, .02], grade: [b.grade[0] * .85, b.grade[1] * 1.04], lift: [.034, .02, .009], wamb: b.wamb.map(v => v * 1.3), amb: [.4, .29, .18] }) },
   wet: { speed: 1.2, extra: .5, wind: .5, in: 2,
     wx: { velB: [.8, -9, .4], swayB: [.05, .5], sizeB: [.022, .038], colB: [.7, .86, .95, 1], alB: [1, 0, 1.5], yB: [-1, 8] },
     look: b => ({ mAmb: [.045, .13, .12], mist: [b.mist[0], b.mist[1] * 1.5, b.mist[2] * 1.25, b.mist[3] * 1.5], clear: [.004, .012, .012], grade: [b.grade[0] * .9, b.grade[1] * .92], lift: [.006, .022, .026], wamb: b.wamb.map(v => v * 1.4) }) },
@@ -15,7 +15,7 @@ const ENV_STORM = {
     wx: { velB: [.5, 2.8, .25], sizeB: [.035, .065], alB: [1, 2.6, .5] },
     look: b => ({ mAmb: [.17, .065, .03], mist: [b.mist[0], b.mist[1] * 1.35, b.mist[2], b.mist[3] * 1.3], clear: [.018, .005, .003], grade: [b.grade[0] * 1.04, b.grade[1] * 1.1], lift: [.034, .013, .006] }) },
   rift: { speed: 0, extra: 0, wind: .2, in: 2.4,
-    look: b => ({ mAmb: [.1, .055, .19], mist: [b.mist[0], b.mist[1] * 1.45, b.mist[2] * 1.2, b.mist[3] * 1.4], clear: [.008, .004, .016], grade: [b.grade[0] * .82, b.grade[1] * .96], lift: [.02, .01, .04] }) },
+    look: b => ({ mAmb: [.1, .055, .19], mist: [b.mist[0], b.mist[1] * 1.45, b.mist[2] * 1.2, b.mist[3] * 1.4], clear: [.008, .004, .016], grade: [b.grade[0] * .82, b.grade[1] * .96], lift: [.02, .01, .04], amb: [.13, .07, .22] }) },
 };
 const ENV_UK = k => 'u' + k[0].toUpperCase() + k.slice(1);
 const envHash = i => { const v = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -114,7 +114,16 @@ function envLook(dt) {
     const k = sat((10 - r.t) / 4);
     if (vrnd() < dt * 9 * k) fxPart(r.x + vrr(-.8, .8), r.y + .1, r.z + vrr(-.8, .8), vrr(-.2, .2), vrr(.6, 1.6), vrr(-.2, .2), vrr(.8, 1.5), vrr(.05, .08), 1.1, .6, 2.2, { drag: .4, wob: 1, rise: .3 });
     if (vrnd() < dt * 2.5 * k) fxSmoke(r.x + vrr(-.6, .6), r.y + .2, r.z + vrr(-.6, .6), 0, vrr(.4, .9), 0, vrr(1.6, 2.6), .5, 1.4, .2, .12, .3, .32 * k, { drag: .6, rise: .15 });
+    if (vrnd() < dt * 7 * k) fxSmoke(r.x + vrr(-.4, .4), r.y + .5, r.z + vrr(-.4, .4), vrr(-.1, .1), vrr(2.2, 3.4), vrr(-.1, .1), vrr(3, 4.2), .7, 1.8, .42, .22, .7, .5 * k, { drag: .15, rise: .5 });
   }
+}
+// 裂口落點（或前兆路段中心）供 UI 在落點被卡片擋住或出畫面時畫邊緣提示；[x, y, z, 強度]
+const _ef = [0, 0, 0, 0];
+function envFocus() {
+  const V = ENVV, E = G.env, B = G.B; if (!E || E.kind !== 'rift') return null;
+  if (V.rifts.length) { const r = V.rifts[V.rifts.length - 1]; _ef[0] = r.x; _ef[1] = r.y; _ef[2] = r.z; _ef[3] = sat(Math.min(r.t * 4, (10 - r.t) / 3)); return _ef; }
+  if (V.stir > .05 && E.riftAt >= 0) { const pi = E.rifts % B.paths.length, p = pathAt(B, B.paths[pi].L * .64, _ep, pi); _ef[0] = p.x; _ef[1] = B.heightAt(p.x, p.z); _ef[2] = p.z; _ef[3] = .6 * V.stir; return _ef; }
+  return null;
 }
 function envWind() { const S = ENVV.rule && ENV_STORM[ENVV.rule.kind]; return ENVV.e * .55 * (S ? S.wind : 1); }
 const _ep = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
@@ -136,13 +145,13 @@ function envWindFx(S, e, st) {
   const rx = Math.cos(CAM.yaw), rz = -Math.sin(CAM.yaw), se = Math.sin(CAM.elev), rot = Math.atan2(-se * (dx * Math.sin(CAM.yaw) + dz * Math.cos(CAM.yaw)), dx * rx + dz * rz), grot = Math.atan2(dz, dx);
   if (S.front && st < 1.9) {
     const f = S.front, uu = st / 1.9, a = Math.sin(uu * PI) * (.6 + .4 * e), span = BH * 1.45;
-    for (let row = 0; row < 3; row++) {
+    for (let row = 0, nr = f.rows || 3, fs = f.sz || 1; row < nr; row++) {
       const d = (uu * 2 - 1) * span - row * 2.2;
       for (let i = 0; i < 30; i++) {
         const h = envHash(i * 3 + row * 101), p = (i / 29 * 2 - 1) * span + (h - .5) * 2, x = dx * d - dz * p, z = dz * d + dx * p;
         if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
-        const y = B.heightAt(x, z) + .3 + envHash(i * 7 + row) * 2.2, k = a * (row ? .6 / row : 1);
-        AL.push(x, y, z, 3.2 + h * 1.8, 2.4 + h, h * 6, 0, f.c[0], f.c[1], f.c[2], f.a * k, 0, h * 50, .3, 0);
+        const y = B.heightAt(x, z) + .3 + envHash(i * 7 + row) * 2.2 * fs, k = a * (row ? .6 / row : 1);
+        AL.push(x, y, z, (3.2 + h * 1.8) * fs, (2.4 + h) * fs, h * 6, 0, f.c[0], f.c[1], f.c[2], f.a * k, 0, h * 50, .3, 0);
         if (i & 1) A.push(x, y + .4, z, 3.4 + h * 2, .35, rot, 0, f.add[0], f.add[1], f.add[2], .55 * k, 6, 0, 0, 0);
       }
     }
@@ -155,6 +164,16 @@ function envWindFx(S, e, st) {
       const fade = sat((lim - Math.max(Math.abs(x), Math.abs(z))) / 3); if (fade <= 0) continue;
       AL.push(x, B.heightAt(x, z) + .12, z, 4 + 2.4 * h, -1.3, grot, 0, c[0], c[1], c[2], c[3] * e * fade, 0, i * 3.3, .35, 1);
       if (i % 3 === 0) A.push(x, B.heightAt(x, z) + .45 + g, z, 2.4 + h * 2, .22, rot, 0, c[0] * .7, c[1] * .7, c[2] * .7, .5 * e * fade, 6, 0, 0, 0);
+    }
+  }
+  // 沙幕：成片半透明的大塊沙塵沿風向橫掃整個戰場，高度到 3.2，會部分遮住塔與路
+  if (S.veil && e > .02) {
+    const c = S.veil, span = BH * 2 + 12, spd = S.speed * .42;
+    for (let i = 0; i < 56; i++) {
+      const h = envHash(i * 13 + 5), g = envHash(i * 17 + 9), o = G.t * spd * (.8 + .5 * h);
+      let x = (h * span + dx * o) % span, z = (g * span + dz * o) % span; x = (x < 0 ? x + span : x) - span / 2; z = (z < 0 ? z + span : z) - span / 2;
+      const fade = sat((lim + 2 - Math.max(Math.abs(x), Math.abs(z))) / 4); if (fade <= 0) continue;
+      AL.push(x, B.heightAt(clamp(x, -BH, BH), clamp(z, -BH, BH)) + .6 + g * 2.6, z, 8 + 5 * h, 3.4 + 2 * g, h * 6 + G.t * .25, 0, c[0], c[1], c[2], c[3] * e * fade * (.75 + .25 * Math.sin(G.t * 1.3 + i)), 0, i * 4.1, .25, 0);
     }
   }
 }
@@ -219,8 +238,8 @@ function envDraw() {
       if (!t.pad.oasis) {
         A.push(t.x, t.y + top + .45, t.z, 1.35, 1.35, 0, 0, 1.9, 1.35, .5, .6 * e, 2, 0, 0, 0);
         // 綠洲外的塔被沙旋包住，腳下一圈揚沙
-        A.push(t.x, t.y + .08, t.z, 3.6, -3.6, 0, 0, .55, .38, .16, .5 * e, 2, 0, 0, 1);
-        for (let i = 0; i < 5; i++) { const a = G.t * 2.4 + i * TAU / 5 + t.idx, r = 1 + .25 * Math.sin(G.t * 3 + i), x = t.x + Math.cos(a) * r, y = t.y + top * (.2 + .15 * i), z = t.z + Math.sin(a) * r; AL.push(x, y, z, 1.35, 1, a, 0, .88, .68, .44, .9 * e, 0, i * 9 + t.idx, .3, 0); A.push(x, y, z, 1.1, 1.1, 0, 0, .6, .42, .2, .45 * e, 0, 0, 0, 0); }
+        A.push(t.x, t.y + .08, t.z, 4.6, -4.6, 0, 0, .55, .38, .16, .55 * e, 2, 0, 0, 1);
+        for (let i = 0; i < 7; i++) { const a = G.t * 2.4 + i * TAU / 7 + t.idx, r = 1.4 + .3 * Math.sin(G.t * 3 + i), x = t.x + Math.cos(a) * r, y = t.y + top * (.1 + .16 * i), z = t.z + Math.sin(a) * r; AL.push(x, y, z, 1.9, 1.4, a, 0, .88, .68, .44, .9 * e, 0, i * 9 + t.idx, .3, 0); A.push(x, y, z, 1.1, 1.1, 0, 0, .6, .42, .2, .45 * e, 0, 0, 0, 0); }
       } else {
         envRing(t.x, t.z, 1.8, 12, 1.5, .3, 1, .8, 1.2 * e);
         A.push(t.x, t.y + top + .45, t.z, 1.35, 1.35, 0, 0, .4, 1.6, 1.2, .6 * e, 2, 0, 0, 0);
@@ -265,14 +284,22 @@ function envDraw() {
   }
   if (E.kind === 'rift' && V.stir > .02 && E.riftAt >= 0) {
     const pi = E.rifts % B.paths.length, rt = B.paths[pi], i0 = Math.round(rt.L * .56 / PATH_STEP), i1 = Math.min(rt.n - 1, Math.round(rt.L * .72 / PATH_STEP));
-    for (let i = i0; i <= i1; i += 3) { const l = Math.sin(i * 1.9) * .6, pu = .5 + .5 * Math.sin(G.t * 3.4 - i * .4); A.push(rt.px[i] - rt.tz[i] * l, rt.py[i] + .06, rt.pz[i] + rt.tx[i] * l, 1.9, -1.9, 0, 0, .7, .35, 1.5, .45 * V.stir * pu, 2, 0, 0, 1); }
+    for (let i = i0; i <= i1; i += 3) { const l = Math.sin(i * 1.9) * .6, pu = .5 + .5 * Math.sin(G.t * 3.4 - i * .4); A.push(rt.px[i] - rt.tz[i] * l, rt.py[i] + .06, rt.pz[i] + rt.tx[i] * l, 2.6, -2.6, 0, 0, .7, .35, 1.5, .6 * V.stir * pu, 2, 0, 0, 1); }
+    // 整條路從洞穴往落點跑的紫光脈衝，加上洞口紫光，落點被 UI 擋住時仍看得出事件在醞釀
+    const a0 = rt.drawFrom, span = Math.max(1, i0 - a0), fr = a0 + (G.t * 32) % (span + 24);
+    for (let i = a0; i < i0; i += 3) { const d = (i - fr) / 9, w = Math.exp(-d * d); if (w > .05) A.push(rt.px[i], rt.py[i] + .06, rt.pz[i], 2.4, -2.4, 0, 0, .7, .35, 1.5, .7 * V.stir * w, 2, 0, 0, 1); }
+    const cp = .7 + .3 * Math.sin(G.t * 4); A.push(rt.px[a0], rt.py[a0] + 1.2, rt.pz[a0], 5, 5, 0, 0, .6, .3, 1.3, .55 * V.stir * cp, 2, 0, 0, 0);
   }
   for (const r of V.rifts) {
     const k = sat(Math.min(r.t * 4, (10 - r.t) / 3)), pu = .75 + .25 * Math.sin(G.t * 4 + r.x);
     A.push(r.x, r.y + .06, r.z, 5.5, -5.5, 0, 0, .9, .45, 1.8, .75 * k * pu, 2, 0, 0, 1); AL.push(r.x, r.y + .05, r.z, 2.2, -1.6, r.x, 0, .04, .02, .06, .9 * k, 0, 7, .4, 1);
-    // 紫色光柱只在裂開後 1.6 s 內，之後留下發光裂紋
-    const pl = sat(1 - r.t / 1.6); if (pl > 0) { A.push(r.x, r.y, r.z, 2.2 * pl + .4, 9 * Math.sqrt(1 - pl * .5), 0, 1, .9, .5, 2, .9 * pl, 0, 0, 0, 0); A.push(r.x, r.y + 2, r.z, 6, 6, 0, 0, .5, .25, 1.1, .5 * pl, 2, 0, 0, 0); }
-    for (const ray of r.rays) for (let i = 0; i < ray.length - 1; i++) { const p = ray[i], q = ray[i + 1], c = k * pu * (1 - i * .18); SG.push(p[0], p[1], p[2], .14, q[0], q[1], q[2], .07, 1.3, .6, 2.8, c); SG.push(p[0], p[1], p[2], .45, q[0], q[1], q[2], .25, .45, .2, 1, c * .5); }
+    // 紫色光柱：裂開後 1.6 s 最亮，之後以較細的光柱與上方光暈持續到淡出，高度約 14–18 單位，落點在畫面下緣時仍會伸出卡片上方
+    const pl = sat(1 - r.t / 1.6), ca = (.9 * pl + .5 * k * (1 - pl)) * pu;
+    A.push(r.x, r.y, r.z, 1.3 + 1.6 * pl, 14 + 4 * pl, 0, 1, .9, .5, 2, ca, 0, 0, 0, 0); A.push(r.x, r.y + 7, r.z, 3.2, 14, 0, 0, .35, .18, .8, .45 * ca, 2, 0, 0, 0);
+    if (pl > 0) A.push(r.x, r.y + 2, r.z, 6, 6, 0, 0, .5, .25, 1.1, .5 * pl, 2, 0, 0, 0);
+    // 裂紋在 1.2 s 內由中心往外長出
+    const gr = sat(r.t / 1.2);
+    for (const ray of r.rays) for (let i = 0, n = Math.ceil((ray.length - 1) * gr); i < n; i++) { const p = ray[i], q = ray[i + 1], c = k * pu * (1 - i / ray.length * .75); SG.push(p[0], p[1], p[2], .14, q[0], q[1], q[2], .07, 1.3, .6, 2.8, c); SG.push(p[0], p[1], p[2], .45, q[0], q[1], q[2], .25, .45, .2, 1, c * .5); }
   }
 }
 Object.assign(EV_HANDLERS, {
@@ -302,6 +329,8 @@ Object.assign(EV_HANDLERS, {
     // 放射狀裂紋：6–7 道各 3–4 段折線，貼地面高度
     const rays = [], n = 6 + Math.floor(vrnd() * 2);
     for (let i = 0; i < n; i++) { let a = i / n * TAU + vrr(-.3, .3), x = p.x, z = p.z; const pts = [[x, y + .07, z]], m = 3 + Math.floor(vrnd() * 2); for (let k = 0; k < m; k++) { a += vrr(-.5, .5); const d = vrr(.8, 1.5); x += Math.cos(a) * d; z += Math.sin(a) * d; pts.push([x, B.heightAt(x, z) + .07, z]); } rays.push(pts); }
+    // 沿路兩個方向各延伸約 6 單位的長裂紋
+    for (const sg of [-1, 1]) { const pts = [[p.x, y + .07, p.z]]; for (let k = 1; k <= 10; k++) { const q = pathAt(B, clamp(e.s + sg * k * .6, 0, B.paths[e.pi || 0].L), { x: 0, y: 0, z: 0, tx: 0, tz: 0 }, e.pi || 0), l = vrr(-.35, .35); const x = q.x - q.tz * l, z = q.z + q.tx * l; pts.push([x, B.heightAt(x, z) + .07, z]); } rays.push(pts); }
     ENVV.rifts.push({ x: p.x, y, z: p.z, t: 0, rays });
   },
 });

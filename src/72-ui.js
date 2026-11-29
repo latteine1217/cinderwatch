@@ -831,6 +831,18 @@ const UI = (() => {
         }
       }
     }
+    const ef = G.phase === 'play' && envFocus();
+    if (ef && ef[3] > .02) {
+      // 裂口落點被底部卡片擋住或在畫面外時，在可見範圍邊緣畫一個脈動的紫光與指向落點的箭頭
+      const p = proj(ef[0], ef[1] + .5, ef[2]), lo = yUp - 10 * s;
+      if (p.y > lo || p.y < 0 || p.x < 0 || p.x > W) {
+        const x = clamp(p.x, 20 * s, W - 20 * s), y = clamp(p.y, 40 * s, lo), pu = .65 + .35 * Math.sin(G.t * 6), r = 60 * s, an = Math.atan2(p.y - y, p.x - x) || HPI;
+        const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(176,128,255,' + (.6 * ef[3] * pu).toFixed(3) + ')'); g.addColorStop(1, 'rgba(176,128,255,0)');
+        c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+        const ca = Math.cos(an), sa = Math.sin(an), q = 10 * s, bx = x + ca * q * .6, by = y + sa * q * .6;
+        c.globalAlpha = sat(ef[3] * 1.5); c.fillStyle = ENV_HUD.rift; c.beginPath(); c.moveTo(Math.round(bx + ca * q), Math.round(by + sa * q)); c.lineTo(Math.round(bx - sa * q), Math.round(by + ca * q)); c.lineTo(Math.round(bx + sa * q), Math.round(by - ca * q)); c.closePath(); c.fill(); c.globalAlpha = 1;
+      }
+    }
     U.menuRect = null;
     if (U.menu && G.phase === 'play') {
       const m = U.menu, p = proj(m.pad.x, m.pad.y + (m.tower ? Math.min(3.6, m.tower.mounts.top) : 1.2), m.pad.z), a = sat(m.t * 8), mp = 6 * s;
