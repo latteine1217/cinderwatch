@@ -46,7 +46,7 @@ function bossExtra(ty) { return G.mode === 'campaign' && G.stage === 4 ? BOSS_EX
 const STAGE_SPECS = [
   { L: [66, 84], pads: [10, 11], bias: 'even' },
   { L: [60, 76], pads: [9, 10], bias: 'front' },
-  { L: [56, 72], pads: [8, 9], bias: 'even' },
+  { L: [68, 82], pads: [9, 10], bias: 'even', fork: true, shortL: [46, 56] },
   { L: [52, 68], pads: [8, 9], bias: 'front' },
   { L: [60, 76], pads: [8, 9], bias: 'front' },
 ];

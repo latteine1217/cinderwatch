@@ -331,6 +331,7 @@ function scatterProps(B) {
     if (B.dRoadAt(x, z) < ROAD_HALF + roadMin + r) return false;
     if (B.dStrAt(x, z) < 1.5 + r) return false;
     for (const p of B.pads) if (dist2(x, z, p.x, p.z) < (2.15 + r) * (2.15 + r)) return false;
+    for (const jn of B.junctions) if (dist2(x, z, jn.x, jn.z) < (2.15 + r) * (2.15 + r)) return false;
     if (Math.abs(x - B.kx) < 5.7 + r && z < -11.2 + r) return false;
     for (const cv of B.caves) {
       if (cv.side === '-z') { if (z < -12.4 && Math.abs(x - cv.x) < 3.4 + r) return false; }

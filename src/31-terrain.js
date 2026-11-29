@@ -61,7 +61,7 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
     let a = raw, b = new Float32Array(n);
     for (let pass = 0; pass < 2; pass++) { for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let k = -16; k <= 16; k++) { const j = clamp(i + k, 0, n - 1); s += a[j]; c++; } b[i] = s / c; } const t = a; a = b; b = t; }
     py.set(a);
-    return { id: rp.id ?? pi, caveIdx: rp.caveIdx ?? 0, n, L, px, pz, py, tx, tz, ax: null, az: null, drawFrom: rp.drawFrom ?? 0, drawTo: rp.drawTo ?? n - 1 };
+    return { id: rp.id ?? pi, caveIdx: rp.caveIdx ?? 0, n, L, px, pz, py, tx, tz, ax: null, az: null, drawFrom: rp.drawFrom ?? 0, drawTo: rp.drawTo ?? n - 1, uniqFrom: rp.uniqFrom ?? (rp.drawFrom ?? 0), uniqTo: rp.uniqTo ?? (rp.drawTo ?? n - 1) };
   });
   const maxL = Math.max(...paths.map(r => r.L));
 
@@ -70,8 +70,22 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
     let k = 0; for (let u = 0; u < sn; u++) { swl[u] = lerp(wlS, wlE, u / (sn - 1)); k = Math.min(k, hBase(SP[u][0], SP[u][1]) - .38 - swl[u]); }
     for (let u = 0; u < sn; u++) swl[u] += k; }
   const crosses = lay.crosses.map(cr => Object.assign({}, cr, { ci0: Math.round(cr.s / PATH_STEP), wlc: swl[cr.i] }));
-  for (const cr of crosses) {
-    const r = paths[cr.pi || 0], need = Math.max(.4, cr.wlc + 1.0 - r.py[cr.ci0]);
+  for (const cr of crosses) if (!(cr.pi || 0)) {
+    const r = paths[0], need = Math.max(.4, cr.wlc + 1.0 - r.py[cr.ci0]);
+    for (let i = 0; i < r.n; i++) r.py[i] += need * smooth(3.6, .7, Math.abs(i - cr.ci0) * PATH_STEP);
+  }
+  for (let pi = 1; pi < paths.length; pi++) {
+    const rp = lay.paths[pi], r0 = paths[0], r = paths[pi];
+    if (rp.split0 !== undefined) {
+      const iS0 = rp.split0, iM0 = rp.merge0, iS1 = rp.drawFrom, iM1 = rp.drawTo;
+      const d0 = r0.py[iS0] - r.py[iS1], d1 = r0.py[iM0] - r.py[iM1], span = Math.max(1, iM1 - iS1);
+      for (let i = 0; i <= iS1; i++) r.py[i] = r0.py[i];
+      for (let i = iS1 + 1; i < iM1; i++) { const u = (i - iS1) / span, w = u * u * (3 - 2 * u); r.py[i] += lerp(d0, d1, w); }
+      for (let k = 0; iM0 + k < r0.n && iM1 + k < r.n; k++) r.py[iM1 + k] = r0.py[iM0 + k];
+    }
+  }
+  for (const cr of crosses) if (cr.pi > 0) {
+    const r = paths[cr.pi], need = Math.max(.4, cr.wlc + 1.0 - r.py[cr.ci0]);
     for (let i = 0; i < r.n; i++) r.py[i] += need * smooth(3.6, .7, Math.abs(i - cr.ci0) * PATH_STEP);
   }
   const keepY = paths[0].py[paths[0].n - 1];
@@ -237,6 +251,7 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
     const mud = onBridge ? 0 : smooth(.57, .7, fbm(x * .3 + 7, z * .3, sd + 25, 2));
     c = mixC(c, COL.mud, mud * .85); rough = lerp(rough, .3, mud) - rut * .12;
     if (Math.abs(off) > 1.3) { c = mixC(c, COL.earth, .8); rough = .95; y = onBridge ? rt.py[ii] - .04 : heightAt(x, z) + .012; }
+    if (rt.id > 0 && (i - rt.drawFrom < 12 || rt.drawTo - i < 12)) y -= .009;
     return [x, y, z, c, rough];
   };
   for (let pi = 0; pi < paths.length; pi++) {
@@ -248,6 +263,32 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
       const a = rv[r][k], b = rv[r][k + 1], c = rv[r + 1][k + 1], d = rv[r + 1][k];
       const S = chunkAt((a[0] + c[0]) / 2, (a[2] + c[2]) / 2).soup;
       for (const v of [a, b, c, a, c, d]) S.v(v[0], v[1], v[2], 0, 1, 0, v[3][0], v[3][1], v[3][2], v[0] * .25, v[2] * .25, L_COBBLE, v[4]);
+    }
+  }
+  // 分岔／匯合口鋪圓形石板廣場蓋住接縫，略高於路面消除 Z-fighting
+  const junctions = (lay.junctions || []).map(j => ({ x: j.x, z: j.z, y: paths[0].py[j.i0], i0: j.i0, i1: j.i1, kind: j.kind }));
+  for (const jn of junctions) {
+    const jx = jn.x, jz = jn.z, jy = jn.y, N = 20, rIn = ROAD_HALF + .55, rOut = ROAD_HALF + .95;
+    const pCol = (x, z, rim) => {
+      const nz = fbm(x * .45, z * .45, sd + 21, 2);
+      const base = mixC(COL.road, COL.stoneL, rim ? .04 : .16);
+      return mulC(base, (rim ? .72 : .82) + .34 * nz);
+    };
+    const cc = pCol(jx, jz, false), cV = [jx, jy + .052, jz, cc, .56];
+    const inR = [], outR = [];
+    for (let k = 0; k < N; k++) {
+      const a = k / N * TAU, cs = Math.cos(a), sn = Math.sin(a);
+      const ix = jx + cs * rIn, iz = jz + sn * rIn, ox = jx + cs * rOut, oz = jz + sn * rOut;
+      const ic = pCol(ix, iz, true), oc = mixC(pCol(ox, oz, true), COL.earth, .78);
+      inR.push([ix, jy + .042, iz, ic, .62]);
+      outR.push([ox, heightAt(ox, oz) + .014, oz, oc, .94]);
+    }
+    for (let k = 0; k < N; k++) {
+      const k2 = (k + 1) % N, a = inR[k], b = inR[k2], d = outR[k], e = outR[k2];
+      const S1 = chunkAt((jx + a[0] + b[0]) / 3, (jz + a[2] + b[2]) / 3).soup;
+      for (const v of [cV, b, a]) S1.v(v[0], v[1], v[2], 0, 1, 0, v[3][0], v[3][1], v[3][2], v[0] * .25, v[2] * .25, L_COBBLE, v[4]);
+      const S2 = chunkAt((a[0] + e[0]) / 2, (a[2] + e[2]) / 2).soup;
+      for (const v of [a, b, e, a, e, d]) S2.v(v[0], v[1], v[2], 0, 1, 0, v[3][0], v[3][1], v[3][2], v[0] * .25, v[2] * .25, L_COBBLE, v[4]);
     }
   }
   for (let q = 0; q < 16; q++) {
@@ -334,7 +375,7 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
   }
 
   const B = {
-    seed, index, lay, paths, maxL, caves: [], bridges: [], crosses, pads, kx, zc, keepY, heightAt, hAt, chunks, structs, fires, glows, chunkAt, rng, sd, bio, ponds, env: [],
+    seed, index, lay, paths, maxL, caves: [], bridges: [], crosses, junctions, pads, kx, zc, keepY, heightAt, hAt, chunks, structs, fires, glows, chunkAt, rng, sd, bio, ponds, env: [],
     dRoadAt: (x, z) => dfAt(dRoad, x, z), dStrAt: (x, z) => dfAt(dStr, x, z), swl, SP, fallAt, mirrored: (index % 2) === 1,
     put(T, x, z, o = {}) { const y = o.y === undefined ? heightAt(x, z) + (o.dy || 0) : o.y; chunkAt(x, z).soup.merge(T, { p: [x, y, z], ry: o.ry || 0, r: o.r, s: o.s, tint: o.tint, ao: o.ao === undefined ? [0, .55, .6] : o.ao }); },
   };
@@ -347,7 +388,7 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
     cave: { get: () => B.caves[0] }, bridge: { get: () => B.bridges[0] }, cross: { get: () => B.crosses[0] },
     ci0: { get: () => B.crosses[0].ci0 }, wlc: { get: () => B.crosses[0].wlc },
   });
-  B.mreg = [['a', 'pads'], ['a', 'fires'], ['a', 'glows'], ['a', 'ponds'], ['a', 'env'], ['a', 'caves'], ['a', 'bridges'], ['a', 'crosses'],
+  B.mreg = [['a', 'pads'], ['a', 'fires'], ['a', 'glows'], ['a', 'ponds'], ['a', 'env'], ['a', 'caves'], ['a', 'bridges'], ['a', 'crosses'], ['a', 'junctions'],
     ['o', 'beacon'], ['o', 'gate'], ['o', 'fallAt', ['ox', 'oz']],
     ['paths', 'paths'], ['t', 'SP'], ['f', 'heightAt'], ['f', 'dRoadAt'], ['f', 'dStrAt'], ['f', 'topAt']];
   buildBridge(B); buildPads(B); buildKeep(B); buildCave(B); scatterProps(B);
@@ -444,6 +485,12 @@ function finalizeBoard(B) {
     p.pi = pi; p.s = q.s; p.rem = r.L - p.s;
     p.rel = B.paths.length === 1 ? p.s / r.L : 1 - clamp(p.rem / B.maxL, 0, 1);
     p.face = Math.atan2(r.px[q.i] - p.x, r.pz[q.i] - p.z);
+    // 預先計算各路線非共用段的覆蓋長度（供多路 AI 路線均衡項使用）
+    p.routeCov = B.paths.map(rk => {
+      let c = 0; const r2 = 6.5 * 6.5;
+      for (let i = rk.uniqFrom; i <= rk.uniqTo; i += 2) if (dist2(p.x, p.z, rk.px[i], rk.pz[i]) < r2) c += PATH_STEP * 2;
+      return c;
+    });
   }
   B.soupsDone = true; setBoardCasting(B, false);
   B.chunks.forEach(c => { c.soup = c.water = null; }); B.structs.forEach(s => { s.soup = null; });

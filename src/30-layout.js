@@ -59,7 +59,7 @@ function tryRoad(rng, spec) {
   const way = [[-17.6, zc], [-12.0, zc]];
   const endA = [kx, -6.2], endB = [kx, -11.4];
   let cur = way[1], dir = 0;
-  const nMid = spec ? rng.int(spec.L[0] < 60 ? 3 : 4, spec.L[1] <= 70 ? 5 : spec.L[1] <= 76 ? 6 : 7) : rng.int(4, 7);
+  const nMid = spec ? (spec.fork ? 6 : rng.int(spec.L[0] < 60 ? 3 : 4, spec.L[1] <= 70 ? 5 : spec.L[1] <= 76 ? 6 : 7)) : rng.int(4, 7);
   const clearOf = (p, upto) => { for (let i = 0; i < upto; i++) if (segDist(p[0], p[1], way[i][0], way[i][1], way[i + 1][0], way[i + 1][1]) < 6.2) return false; return true; };
   for (let k = 0; k < nMid; k++) {
     let ok = false;
@@ -203,7 +203,250 @@ function choosePads(rng, road, stream, spec) {
   return pads;
 }
 
+function pointInPoly(x, z, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], zi = poly[i][1], xj = poly[j][0], zj = poly[j][1];
+    if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+function tryForkBranch(rng, road, spec) {
+  const { poly, L, kx } = road, n = poly.length, sLo = spec.shortL[0], sHi = spec.shortL[1];
+  const iSpLo = Math.ceil(n * 0.15), iSpHi = Math.floor(n * 0.30);
+  const iMgLo = Math.ceil(n * 0.70), iMgHi = Math.floor(n * 0.85);
+  const jBuf = Math.round(3.0 / PATH_STEP);
+  const pairs = [];
+  for (let iS = iSpLo; iS <= iSpHi; iS += 4) for (let iM = iMgLo; iM <= iMgHi; iM += 4) {
+    const A = poly[iS], B = poly[iM], D = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    const sh = (iS + n - 1 - iM) * PATH_STEP, midLo = sLo - sh, midHi = sHi - sh;
+    if (D < 10.5 || D > midHi - 0.35 || midHi < 13 || D < midLo - 5.5) continue;
+    pairs.push([iS, iM, D, sh]);
+  }
+  if (!pairs.length) return null;
+  let best = null;
+  for (let k = 0; k < Math.min(48, pairs.length); k++) {
+    const idx = k + Math.floor(rng() * (pairs.length - k));
+    const tmp = pairs[k]; pairs[k] = pairs[idx]; pairs[idx] = tmp;
+    const [iSplit, iMerge, D, shared] = pairs[k];
+    const A = poly[iSplit], B = poly[iMerge];
+    const ux = (B[0] - A[0]) / D, uz = (B[1] - A[1]) / D, nx = -uz, nz = ux;
+    let sSum = 0;
+    for (let i = iSplit; i <= iMerge; i++) sSum += (poly[i][0] - A[0]) * nx + (poly[i][1] - A[1]) * nz;
+    const opp = sSum >= 0 ? -1 : 1;
+    const midLo = Math.max(D + 0.2, sLo - shared), midHi = sHi - shared;
+    const hEst = Math.sqrt(Math.max(0, Math.pow((midLo + midHi) * 0.5, 2) - D * D)) / 2.2;
+    // 優先往長支另一側（opp）彎出，若該側空間緊再試平緩弧，確保不壓界且匯合順暢
+    const hs = [[hEst, hEst], [hEst * 0.65, hEst * 0.65], [hEst * 1.25, hEst * 1.25], [hEst * 0.35, hEst * 1.15], [hEst * 1.15, hEst * 0.35], [2.4, 2.4], [1.0, 1.0], [-1.0, -1.0], [-2.2, -2.2]];
+    for (const [h1, h2] of hs) {
+      const p1 = [A[0] + (B[0] - A[0]) * 0.32 + nx * opp * h1, A[1] + (B[1] - A[1]) * 0.32 + nz * opp * h1];
+      const p2 = [A[0] + (B[0] - A[0]) * 0.68 + nx * opp * h2, A[1] + (B[1] - A[1]) * 0.68 + nz * opp * h2];
+      let mid = relax(catmull([A, p1, p2, B], PATH_STEP), 6);
+      mid = resample(mid, PATH_STEP);
+      mid[0] = A.slice(); mid[mid.length - 1] = B.slice();
+      const mn = mid.length, L1 = (iSplit + mn - 1 + (n - 1 - iMerge)) * PATH_STEP;
+      if (L1 < sLo || L1 > sHi) continue;
+      const aR0Out = Math.atan2(poly[Math.min(n - 1, iSplit + 6)][1] - A[1], poly[Math.min(n - 1, iSplit + 6)][0] - A[0]);
+      const aR1Out = Math.atan2(mid[Math.min(mn - 1, 6)][1] - A[1], mid[Math.min(mn - 1, 6)][0] - A[0]);
+      const aR0In = Math.atan2(A[1] - poly[Math.max(0, iSplit - 6)][1], A[0] - poly[Math.max(0, iSplit - 6)][0]);
+      const turnS = Math.abs(angDiff(aR0In, aR1Out));
+      if (Math.abs(angDiff(aR0Out, aR1Out)) < 0.6 || turnS > 2.45) continue;
+      const aM0In = Math.atan2(B[1] - poly[Math.max(0, iMerge - 6)][1], B[0] - poly[Math.max(0, iMerge - 6)][0]);
+      const aM1In = Math.atan2(B[1] - mid[Math.max(0, mn - 7)][1], B[0] - mid[Math.max(0, mn - 7)][0]);
+      const aM0Out = Math.atan2(poly[Math.min(n - 1, iMerge + 6)][1] - B[1], poly[Math.min(n - 1, iMerge + 6)][0] - B[0]);
+      const turnM = Math.abs(angDiff(aM1In, aM0Out));
+      if (Math.abs(angDiff(aM0In, aM1In)) < 0.6 || turnM > 2.45) continue;
+      let bad = false, maxW = 0;
+      for (let i = 0; i < mn && !bad; i++) {
+        const [x, z] = mid[i];
+        if (x > 15.3 || z > 15.3 || z < -11.6 || x + z > 26 || x < -12.2 || (Math.abs(x - kx) < 5.6 && z < -8.6) || z < -9.2) { bad = true; break; }
+        if (i >= 4 && i < mn - 4) {
+          const a = Math.atan2(mid[i][1] - mid[i - 4][1], mid[i][0] - mid[i - 4][0]);
+          const b = Math.atan2(mid[i + 4][1] - mid[i][1], mid[i + 4][0] - mid[i][0]);
+          if (Math.abs(angDiff(a, b)) > 0.62) { bad = true; break; }
+        }
+        const dS = i * PATH_STEP, dM = (mn - 1 - i) * PATH_STEP;
+        const farBoth = Math.hypot(x - A[0], z - A[1]) >= 6.0 && Math.hypot(x - B[0], z - B[1]) >= 6.0;
+        if (i >= jBuf && i <= mn - 1 - jBuf) {
+          let best0 = 1e9;
+          for (let j = 0; j < n; j++) {
+            const d = Math.hypot(poly[j][0] - x, poly[j][1] - z);
+            if (d < best0) best0 = d;
+            const djS = Math.abs(j - iSplit) * PATH_STEP, djM = Math.abs(j - iMerge) * PATH_STEP;
+            if (farBoth || (dS + djS >= 10.0 && dM + djM >= 10.0)) { if (d < 6.0) { bad = true; break; } }
+            else if (djS >= 3.0 && djM >= 3.0 && d < 3.4) { bad = true; break; }
+          }
+          if (best0 > maxW) maxW = best0;
+        }
+      }
+      if (bad || maxW < 7.0) continue;
+      // 確保短支線段不與長支交叉
+      for (let i = 2; i < mn - 3 && !bad; i += 2) for (let j = 0; j < n - 2 && !bad; j += 2) {
+        if (Math.abs(j - iSplit) < 4 || Math.abs(j - iMerge) < 4) continue;
+        if (segInter(mid[i], mid[i + 2], poly[j], poly[j + 2]) >= 0) bad = true;
+      }
+      if (bad) continue;
+      const sc = (h1 + h2 >= 0 ? 4 : 0) + Math.min(maxW, 13) * 0.5 - (turnS + turnM) * 1.4 - Math.abs(L1 - (sLo + sHi) * 0.5) * 0.25;
+      if (!best || sc > best.sc) best = { mid, L1, iSplit, iMerge, iMerge1: iSplit + mn - 1, A, B, sc };
+    }
+    if (best && best.sc > 4) break;
+  }
+  if (!best) return null;
+  best.poly1 = poly.slice(0, best.iSplit).concat(best.mid, poly.slice(best.iMerge + 1));
+  return best;
+}
+
+function tryStreamFork(rng, road, fork) {
+  const { poly, L, kx } = road, { mid, iSplit, L1, A, B } = fork;
+  for (let t = 0; t < 80; t++) {
+    const sx = rng.range(-10, 12), sz = rng.range(-12.5, 2);
+    if (Math.abs(sx - kx) < 7 && sz < -7) continue;
+    if (polyMinDist(poly, sx, sz)[0] < 3.6 || polyMinDist(mid, sx, sz)[0] < 3.6) continue;
+    const front = rng.chance(0.6);
+    const ex = front ? rng.range(-13, 13) : BH + 0.6, ez = front ? BH + 0.6 : rng.range(-7, 13);
+    const mx = (sx + ex) / 2 + rng.range(-5, 5), mz = (sz + ez) / 2 + rng.range(-5, 5);
+    const raw = [];
+    for (let k = 0; k <= 40; k++) { const u = k / 40, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u; raw.push([a * sx + b * mx + c * ex, a * sz + b * mz + c * ez]); }
+    const sp = resample(raw, 0.5);
+    if (sp.length < 20) continue;
+    const crosses = []; let c0 = 0, c1 = 0, bad = false;
+    const scan = (pts, pi, sOff) => {
+      let cnt = 0;
+      for (let i = 0; i < sp.length - 1 && !bad; i++) {
+        for (let j = 0; j < pts.length - 1; j++) {
+          const tt = segInter(sp[i], sp[i + 1], pts[j], pts[j + 1]);
+          if (tt >= 0) {
+            cnt++; if (cnt > 1) { bad = true; break; }
+            const sa = Math.atan2(sp[i + 1][1] - sp[i][1], sp[i + 1][0] - sp[i][0]), ra = Math.atan2(pts[j + 1][1] - pts[j][1], pts[j + 1][0] - pts[j][0]);
+            let rel = Math.abs(angDiff(sa, ra)); if (rel > HPI) rel = PI - rel;
+            crosses.push({ pi, i, j: sOff + j, s: (sOff + j) * PATH_STEP, x: sp[i][0] + (sp[i + 1][0] - sp[i][0]) * tt, z: sp[i][1] + (sp[i + 1][1] - sp[i][1]) * tt, rel, ra });
+          }
+        }
+      }
+      return cnt;
+    };
+    c0 = scan(poly, 0, 0); if (bad) continue;
+    c1 = scan(mid, 1, iSplit); if (bad || crosses.length < 1 || crosses.length > 2) continue;
+    if (crosses.length === 2 && Math.hypot(crosses[0].x - crosses[1].x, crosses[0].z - crosses[1].z) < 5.0) continue;
+    for (const cr of crosses) {
+      const rL = cr.pi === 0 ? L : L1;
+      if (cr.rel < 1.0 || cr.s < 9 || cr.s > rL - 9) { bad = true; break; }
+      if (Math.hypot(cr.x - A[0], cr.z - A[1]) < 4.8 || Math.hypot(cr.x - B[0], cr.z - B[1]) < 4.8) { bad = true; break; }
+    }
+    if (bad) continue;
+    for (let i = 0; i < sp.length && !bad; i++) {
+      const [x, z] = sp[i];
+      if (crosses.every(cr => Math.hypot(x - cr.x, z - cr.z) > 3.4) && (polyMinDist(poly, x, z)[0] < 3.3 || polyMinDist(mid, x, z)[0] < 3.3)) bad = true;
+      if (Math.abs(x - kx) < 6.2 && z < -9) bad = true;
+      if (x < -12.8) bad = true;
+    }
+    if (bad) continue;
+    return { pts: sp, crosses, src: [sx, sz], front };
+  }
+  return null;
+}
+
+function chooseForkPads(rng, road, fork, stream, spec) {
+  const { poly, L, kx } = road, { mid, iSplit, iMerge, A, B } = fork;
+  const off = ROAD_HALF + 2.0, cand = [];
+  const loop = poly.slice(iSplit, iMerge + 1).concat(mid.slice(1, -1).reverse());
+  const addCand = (x, z) => {
+    if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -11.2) return;
+    if (Math.abs(x - kx) < 6.4 && z < -9.6) return;
+    if (z < -12.6 || x + z < -21) return;
+    if (Math.hypot(x - A[0], z - A[1]) < 3.3 || Math.hypot(x - B[0], z - B[1]) < 3.3) return;
+    const d0 = polyMinDist(poly, x, z), d1 = polyMinDist(mid, x, z);
+    if (d0[0] < off - 0.25 || d1[0] < off - 0.25) return;
+    if (stream && polyMinDist(stream.pts, x, z)[0] < 2.9) return;
+    let cov0 = 0, cov1 = 0, covAll = 0;
+    for (let j = 0; j < poly.length; j++) if (dist2(x, z, poly[j][0], poly[j][1]) < 36) { covAll += PATH_STEP; if (j >= iSplit && j <= iMerge) cov0 += PATH_STEP; }
+    for (let j = 1; j < mid.length - 1; j++) if (dist2(x, z, mid[j][0], mid[j][1]) < 36) { covAll += PATH_STEP; cov1 += PATH_STEP; }
+    if (covAll < 2.0) return;
+    const inner = pointInPoly(x, z, loop);
+    const mergeDual = Math.hypot(x - B[0], z - B[1]) <= 7.8 && cov0 >= 2.1 && cov1 >= 2.1;
+    const pi = d1[0] < d0[0] ? 1 : 0, s = pi === 0 ? d0[1] * PATH_STEP : (iSplit + d1[1]) * PATH_STEP;
+    cand.push({ x, z, s, pi, cov: covAll, cov0, cov1, inner, mergeDual });
+  };
+  for (let s = 7.5; s < L - 3.5; s += 0.9) {
+    const i = Math.round(s / PATH_STEP), a = poly[Math.max(0, i - 2)], b = poly[Math.min(poly.length - 1, i + 2)];
+    const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
+    for (const side of [-1, 1]) addCand(poly[i][0] + nx * off * side, poly[i][1] + nz * off * side);
+  }
+  for (let i = 4; i < mid.length - 4; i += 3) {
+    const a = mid[Math.max(0, i - 2)], b = mid[Math.min(mid.length - 1, i + 2)];
+    const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
+    for (const side of [-1, 1]) addCand(mid[i][0] + nx * off * side, mid[i][1] + nz * off * side);
+  }
+  // 補充匯合口周邊與菱形內側格點候選，確保關鍵雙線位與內側位不會漏掉
+  for (const r of [3.5, 4.6, 5.8]) for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; addCand(B[0] + Math.cos(a) * r, B[1] + Math.sin(a) * r); }
+  let x0 = 99, x1 = -99, z0 = 99, z1 = -99;
+  for (const p of loop) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
+  for (let gx = Math.ceil(x0); gx <= x1; gx += 1.4) for (let gz = Math.ceil(z0); gz <= z1; gz += 1.4) if (pointInPoly(gx, gz, loop)) addCand(gx, gz);
+  const pLo = spec.pads[0], pHi = spec.pads[1];
+  if (cand.length < pLo) return null;
+  const cap = pLo === pHi ? pLo : rng.int(pLo, pHi);
+  const pads = [], far = (c, dmin) => pads.every(p => dist2(p.x, p.z, c.x, c.z) > dmin * dmin);
+  let mergeCnt = 0, innerCnt = 0, sumC0 = 0, sumC1 = 0;
+  const take = c => { if (!c) return false; pads.push(c); if (c.mergeDual) mergeCnt++; if (c.inner) innerCnt++; sumC0 += c.cov0; sumC1 += c.cov1; return true; };
+  const mergeC = cand.filter(c => c.mergeDual).sort((a, b) => (Math.min(b.cov0, b.cov1) * 2 + b.cov) - (Math.min(a.cov0, a.cov1) * 2 + a.cov));
+  const wantMerge = rng.chance(0.55) ? 2 : 1;
+  for (const c of mergeC) { if (mergeCnt >= wantMerge) break; if (far(c, 4.6)) take(c); }
+  if (mergeCnt < 1) return null;
+  const innerC = cand.filter(c => c.inner).sort((a, b) => b.cov - a.cov);
+  for (const c of innerC) { if (innerCnt >= 2) break; if (far(c, 4.6)) take(c); }
+  if (innerCnt < 2) return null;
+  cand.sort((a, b) => b.cov - a.cov);
+  while (pads.length < cap) {
+    const need1 = sumC1 < sumC0 * 0.75;
+    let best = null, bs = -1;
+    for (const c of cand) {
+      if (!far(c, 4.6)) continue;
+      const sc = c.cov + (need1 ? c.cov1 * 0.8 : c.cov0 * 0.4);
+      if (sc > bs) { bs = sc; best = c; }
+    }
+    if (!best) break;
+    take(best);
+  }
+  if (pads.length < pLo) return null;
+  pads.sort((p, q) => p.s - q.s);
+  return pads;
+}
+
+function genForkLayout(seed, spec) {
+  const rng = makeRng(seed * 7919 + 13);
+  let best = null, found = 0, attempts = 0;
+  const midL = (spec.L[0] + spec.L[1]) * 0.5, midS = (spec.shortL[0] + spec.shortL[1]) * 0.5;
+  for (let attempt = 0; attempt < 7500; attempt++) {
+    attempts = attempt + 1;
+    const road = tryRoad(rng, spec); if (!road) continue;
+    const fork = tryForkBranch(rng, road, spec); if (!fork) continue;
+    const stream = tryStreamFork(rng, road, fork); if (!stream) continue;
+    const pads = chooseForkPads(rng, road, fork, stream, spec); if (!pads) continue;
+    const score = fork.sc - Math.abs(road.L - midL) * 0.3 - Math.abs(fork.L1 - midS) * 0.35 + pads.filter(p => p.inner).length * 2 + stream.crosses.length * 1.5 + rng() * 4;
+    if (!best || score > best.score) best = { road, fork, stream, pads, score };
+    if (++found >= 2) break;
+    if (attempt > 300 && best) break;
+  }
+  if (!best) return null;
+  const { road, fork, stream, pads } = best;
+  const cave = { x: -14.6, z: road.zc, side: '-x' };
+  const crosses = stream.crosses, cross = crosses[0];
+  const p0 = { id: 0, caveIdx: 0, pts: road.poly, L: road.L, drawFrom: 0, drawTo: road.poly.length - 1, uniqFrom: fork.iSplit, uniqTo: fork.iMerge };
+  const p1 = { id: 1, caveIdx: 0, pts: fork.poly1, L: fork.L1, drawFrom: fork.iSplit, drawTo: fork.iMerge1, uniqFrom: fork.iSplit, uniqTo: fork.iMerge1, split0: fork.iSplit, merge0: fork.iMerge };
+  const junctions = [
+    { x: fork.A[0], z: fork.A[1], i0: fork.iSplit, i1: fork.iSplit, kind: 'split' },
+    { x: fork.B[0], z: fork.B[1], i0: fork.iMerge, i1: fork.iMerge1, kind: 'merge' },
+  ];
+  return {
+    seed, attempts, fork: true, pts: road.poly, L: road.L, cave, gate: { x: road.kx, z: -11.4 }, kx: road.kx,
+    paths: [p0, p1], caves: [cave], crosses, junctions,
+    stream: stream.pts, cross, streamFront: stream.front, pads, mirrored: false,
+  };
+}
+
 function genLayout(seed, spec) {
+  if (spec && spec.fork) return genForkLayout(seed, spec);
   const rng = makeRng(seed * 7919 + 13);
   let best = null, found = 0;
   const midL = spec ? (spec.L[0] + spec.L[1]) * 0.5 : 0;
