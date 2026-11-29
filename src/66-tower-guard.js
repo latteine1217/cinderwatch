@@ -1,6 +1,6 @@
 defTower('guard', {
   name: 'Guard post', short: 'Guards', icon: 'guard', cost: [80, 90, 150, 240], range: [3.4, 3.7, 4.0, 4.3], n: [2, 3, 3, 3], hp: [62, 90, 135, 190], dmg: [7, 10, 15, 21], rate: [7, 6, 5, 4.2], air: false, ground: true, light: [55, 70, 90, 105], desc: ['Footmen who block', 'and duel on the road.'], fire: true, lightR: 10.5, debris: 'plank',
-  ai: { ideal: .22, blocker: true, need: c => c.swarm * .04 + (c.N >= 1 && c.cnt.guard === 0 ? .9 : 0), site(c, pad, o) { o.sc *= .8 + .5 * c.rel; for (const t of c.towers) if (t.def.ai.blocker && Math.abs(t.pad.s - pad.s) < 9) o.syn -= .5; } },
+  ai: { ideal: .22, blocker: true, need: c => c.swarm * .04 + (c.N >= 1 && c.cnt.guard === 0 ? .9 : 0), site(c, pad, o) { o.sc *= .8 + .5 * c.rel; const mp = G.B.paths.length > 1; for (const t of c.towers) if (t.def.ai.blocker && (mp ? Math.hypot(t.x - pad.x, t.z - pad.z) < 7.5 : Math.abs(t.pad.s - pad.s) < 9)) o.syn -= .5; } },
   info: (d, l, nx) => (nx ? 'Next: ' : '') + d.n[l] + ' footmen · ' + d.hp[l] + ' health',
   model(P, lvl) {
     const { piece, brazier, corners, mounts, w, wd, wl, st, sdk, sl, iron, rng } = P;

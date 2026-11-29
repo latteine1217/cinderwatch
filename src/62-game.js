@@ -74,7 +74,8 @@ function startWave() {
   const num = waveNumber(); if (G.mode === 'endless' && num > G.best) G.best = num;
   G.waveT = 0; G.spawning = true; G.bossWave = G.k === G.maxK; G.waveKills = 0; G.waveLeaks = 0; G.bossDown = false; G.trickle = 6; G.trickleN = 0;
   const bTy = G.bossWave ? bossType() : null, bEx = bTy ? bossExtra(bTy) : null;
-  emit('wave', { num, best: G.best, boss: G.bossWave, bossName: bTy ? MON[bTy].name : null, bossTag: bEx ? bEx.tag : null, x: G.B.cave.x, z: G.B.cave.z });
+  const c0 = G.B.caves[0];
+  emit('wave', { num, best: G.best, boss: G.bossWave, bossName: bTy ? MON[bTy].name : null, bossTag: bEx ? bEx.tag : null, x: c0.x, z: c0.z, caves: G.B.caves });
 }
 function endWave() {
   const l = G.waveLeaks;
@@ -90,7 +91,7 @@ function updateWaves(dt) {
     G.waveT += dt;
     while (G.queue.length && G.queue[0].t <= G.waveT) {
       if (G.mons.length > 84) break;
-      const e = G.queue.shift(); spawnMonster(e.type, e.extra ? { hpMul: e.hpMul, extra: e.extra } : { hpMul: e.hpMul });
+      const e = G.queue.shift(), o = { hpMul: e.hpMul }; if (e.extra) o.extra = e.extra; if (e.pi) o.pi = e.pi; spawnMonster(e.type, o);
     }
     if (!G.queue.length) {
       G.bossAlive = G.mons.some(m => m.def.boss && !m.dead);
@@ -135,7 +136,7 @@ function callWaveEarly() { if (G.phase === 'play' && !G.spawning && !G.bossWave 
 
 function padCoverage(pad, range) {
   const B = G.B; let c = 0; const r2 = range * range;
-  for (let i = 0; i < B.n; i += 2) if (dist2(pad.x, pad.z, B.px[i], B.pz[i]) < r2) c += PATH_STEP * 2;
+  for (const rt of B.paths) for (let i = rt.drawFrom; i <= rt.drawTo; i += 2) if (dist2(pad.x, pad.z, rt.px[i], rt.pz[i]) < r2) c += PATH_STEP * 2;
   return c;
 }
 function buildTower(pad, kind, byPlayer) {
@@ -174,7 +175,7 @@ function aiThink(dt) {
     for (const pad of empty) {
       const cov = padCoverage(pad, def.range[0]) / (def.range[0] * 2);
       let sc = need * (.55 + cov * .5);
-      const rel = pad.s / B.L;
+      const rel = pad.rel;
       if (N < 2) sc *= 1 - Math.abs(rel - .42) * .9;
       sc *= 1 + gatePress * (rel - .5) * .8;
       let syn = 0;
@@ -241,7 +242,7 @@ function beginBattle(first) {
   G.aiAssisted = false; G.clearStars = 0; G.clearAssisted = false;
   for (const k of SPELL_KINDS) G.spellCd[k] = 0; G.zones.length = 0; G.k = 0; G.maxK = G.mode === 'campaign' && G.stage === 4 ? 6 : 5; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
   const n = 4 + Math.min(3, G.level);
-  for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.cave.s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
+  for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.caves[0].s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
   envBegin();
   G.phase = 'play'; G.phaseT = 0;
   emit('phase', { phase: 'battleStart', first, gold: G.gold, B });

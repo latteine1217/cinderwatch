@@ -50,8 +50,8 @@ function findTarget(x, z, range, air, ground, minRange = 0, hitsBurrow = false) 
 }
 function aimPoint(m, dt, out) {
   if (m.fly) { out.x = m.x + m.vx * dt; out.y = m.y; out.z = m.z + m.vz * dt; return out; }
-  const B = G.B, adv = m.blocked ? 0 : m.spdNow * dt, s2 = Math.min(B.L - .1, m.s + adv);
-  pathAt(B, s2, out); out.x += -out.tz * m.lat; out.z += out.tx * m.lat; out.y += m.hitH; return out;
+  const B = G.B, rt = B.paths[m.pi], adv = m.blocked ? 0 : m.spdNow * dt, s2 = Math.min(rt.L - .1, m.s + adv);
+  pathAt(B, s2, out, m.pi); out.x += -out.tz * m.lat; out.z += out.tx * m.lat; out.y += m.hitH; return out;
 }
 
 const _ap = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
