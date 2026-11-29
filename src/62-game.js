@@ -44,11 +44,11 @@ const BOSS_EX = {
 };
 function bossExtra(ty) { return G.mode === 'campaign' && G.stage === 4 ? BOSS_EX[ty] || null : null; }
 const STAGE_SPECS = [
-  { L: [66, 84], pads: [10, 11], bias: 'even' },
-  { L: [60, 76], pads: [9, 10], bias: 'front' },
-  { L: [68, 82], pads: [9, 10], bias: 'even', fork: true, shortL: [46, 56] },
-  { L: [52, 68], pads: [8, 9], bias: 'front' },
-  { L: [60, 76], pads: [8, 9], bias: 'front' },
+  { L: [77, 98], pads: [10, 11], bias: 'even' },
+  { L: [70, 89], pads: [9, 10], bias: 'front' },
+  { L: [79, 96], pads: [9, 10], bias: 'even', fork: true, shortL: [54, 65] },
+  { L: [61, 79], pads: [8, 9], bias: 'front' },
+  { L: [70, 89], pads: [8, 9], bias: 'front' },
 ];
 function buildWave(k, level, maxK = 5) {
   const q = [], boss = k === maxK, lv = 1 + .25 * level;
@@ -263,16 +263,16 @@ function startCrumble() {
   G.mons.length = 0; G.men.length = 0; G.arrows.length = 0; G.shells.length = 0; G.zones.length = 0;
   for (const t of towers) { t.archers.length = 0; t.alive = false; t.state = 'gone'; }
   // 碎片 delay 決定轉場長度，屬模擬；用每個戰場自己的 RNG，Node 與瀏覽器才會一致
-  const q = makeRng(B.seed * 613 + 29);
-  for (const p of B.pieces) p.delay = .25 + q() * .9 + sat((36 - (p.cx + p.cz)) / 72) * 1.3 + (p.kind !== 'chunk' ? .2 : 0);
+  const q = makeRng(B.seed * 613 + 29), span = 2 * BH;
+  for (const p of B.pieces) p.delay = .25 + q() * .9 + sat((span - (p.cx + p.cz)) / (span * 2)) * 1.3 + (p.kind !== 'chunk' ? .2 : 0);
   emit('phase', { phase: 'crumble', B, mons, men, towers });
 }
 function startRise(nextB) {
   const prevB = G.B, prevTowers = G.towers.slice();
   G.towers.length = 0;
   const B = G.B = nextB || buildNextBoard();
-  B.lit = false; B.igniteAt = 0; const q = makeRng(B.seed * 619 + 31);
-  for (const p of B.pieces) p.delay = sat((p.cx + p.cz + 36) / 72) * 1.7 + q() * .25 + (p.kind === 'chunk' ? 0 : 2.0 + q() * .3);
+  B.lit = false; B.igniteAt = 0; const q = makeRng(B.seed * 619 + 31), span = 2 * BH;
+  for (const p of B.pieces) p.delay = sat((p.cx + p.cz + span) / (span * 2)) * 1.7 + q() * .25 + (p.kind === 'chunk' ? 0 : 2.0 + q() * .3);
   emit('phase', { phase: 'rise', B, prevB, prevTowers });
 }
 function beginBattle(first) {

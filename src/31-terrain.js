@@ -56,7 +56,7 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
   const sd = (seed * 53) % 997;
   const kx = lay.kx, zc = lay.cave.z;
   const hBase = (x, z) => {
-    let h = (fbm(x * .055 + sd, z * .055 + 3.1, sd, 3) - .5) * RL[0] + (fbm(x * .17 + 3, z * .17 + 7, sd + 5, 2) - .5) * RL[1] + .9 * smooth(7, -13, z);
+    let h = (fbm(x * .055 + sd, z * .055 + 3.1, sd, 3) - .5) * RL[0] + (fbm(x * .17 + 3, z * .17 + 7, sd + 5, 2) - .5) * RL[1] + .9 * smooth(7 * MAP_S, -13 * MAP_S, z);
     if (RL[3]) { const w = x * .42 + z * .2 + (fbm(x * .09, z * .09, sd + 70, 2) - .5) * 5, r = 1 - Math.abs(Math.sin(w)); h += RL[3] * r * r * (.4 + .9 * fbm(x * .07 + 9, z * .07, sd + 71, 2)); }
     return h;
   };
@@ -99,7 +99,7 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
   const keepY = paths[0].py[paths[0].n - 1];
   yield .17;
 
-  const DN = 145, DS = .25, dRoad = new Float32Array(DN * DN), iRoad = new Uint16Array(DN * DN), dStr = new Float32Array(DN * DN), iStr = new Uint16Array(DN * DN);
+  const DS = .25, DN = Math.round(2 * BH / DS) + 1, dRoad = new Float32Array(DN * DN), iRoad = new Uint16Array(DN * DN), dStr = new Float32Array(DN * DN), iStr = new Uint16Array(DN * DN);
   for (let j = 0; j < DN; j++) {
     for (let i = 0; i < DN; i++) {
       const x = -BH + i * DS, z = -BH + j * DS; let b = 1e9, bi = 0;
@@ -122,11 +122,11 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
   const pads = lay.pads.map(p => ({ x: p.x, z: p.z, s: p.s, pi: p.pi || 0, cov: p.cov, y: 0 }));
   for (const p of pads) { const r = paths[p.pi]; p.y0 = r.py[clamp(Math.round(p.s / PATH_STEP), 0, r.n - 1)] + .05; }
 
-  const ponds = [];
-  for (let t = 0; t < 700 && ponds.length < bio.ponds; t++) {
+  const ponds = [], nPonds = Math.round(bio.ponds * AREA_S);
+  for (let t = 0; t < 900 && ponds.length < nPonds; t++) {
     const r = rng.range(1.2, 2.3), x = rng.range(-BH + 3.4 + r, BH - 3.4 - r), z = rng.range(-BH + 3.4 + r, BH - 3.4 - r);
     if (dfAt(dRoad, x, z) < ROAD_HALF + 2.6 + r || dfAt(dStr, x, z) < 3.9 + r) continue;
-    if (x < -12 + r || z < -12 + r || (Math.abs(x - kx) < 6.5 + r && z < -8.5 + r)) continue;
+    if (x < -(BH - 6) + r || z < -(BH - 6) + r || (Math.abs(x - kx) < 6.5 + r && z < GATE_Z + 2.9 + r)) continue;
     if (pads.some(p => Math.hypot(x - p.x, z - p.z) < 3.1 + r) || ponds.some(q => Math.hypot(x - q.x, z - q.z) < r + q.r + 3.2)) continue;
     let y = 1e9; for (let k = 0; k < 24; k++) { const a = k / 12 * TAU, d = r + (k < 12 ? 1.3 : 2.1); y = Math.min(y, hBase(x + Math.cos(a) * d, z + Math.sin(a) * d)); }
     ponds.push({ x, z, r, y: Math.min(y, hBase(x, z)) - .22 });
@@ -146,17 +146,18 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
     }
     for (const p of pads) { const d = Math.hypot(x - p.x, z - p.z); if (d < 2.7) h = lerp(h, p.y0, smooth(2.7, 1.5, d)); }
     for (const q of ponds) { const d = pondD(q, x, z); if (d < q.r + 1.5) h = lerp(h, q.y - .45, smooth(q.r + 1.5, q.r * .4, d)); }
-    const dkx = Math.max(0, Math.abs(x - kx) - 5.2), dkz = Math.max(0, z + 11.7), dk = Math.hypot(dkx, dkz);
+    const dkx = Math.max(0, Math.abs(x - kx) - 5.2), dkz = Math.max(0, z - (GATE_Z - 0.3)), dk = Math.hypot(dkx, dkz);
     if (dk < 1.8) h = lerp(h, keepY, smooth(1.8, .2, dk));
     const dcl = x + BH + (fbm(z * .23 + 1.7, x * .11, sd + 9, 2) - .5) * 2.6;
-    let c = smooth(5.0, 1.3, dcl) * (3.4 + 2.6 * fbm(x * .21, z * .21, sd + 11, 2) + 1.4 * smooth(4, -15, z)) * RL[2];
+    let c = smooth(5.0, 1.3, dcl) * (3.4 + 2.6 * fbm(x * .21, z * .21, sd + 11, 2) + 1.4 * smooth(4 * MAP_S, -(BH - 3), z)) * RL[2];
     const dbr = z + BH + (fbm(x * .23 + 5.1, z * .11, sd + 13, 2) - .5) * 2.4;
     const c2 = smooth(4.4, 1.0, dbr) * (1.8 + 2.2 * fbm(x * .2 + 9, z * .2, sd + 15, 2)) * smooth(5.4, 7.6, Math.abs(x - kx)) * RL[2];
     c = Math.max(c, c2) + 1.5 * smooth(11, 1, Math.hypot(x + BH, z + BH)) * smooth(7, 2.5, Math.min(x + BH, z + BH));
     if (c > .02) { const v = c / 1.2, f = Math.floor(v); c = (f + smooth(.45, .9, v - f)) * 1.2; }
+    const cCut = -(BH - 5.8);
     for (const cv of lay.caves) {
-      if (cv.side === '-z') { if (z < -12.2) c *= 1 - smooth(2.6, 1.6, Math.abs(x - cv.x)) * smooth(-12.2, -13.2, z); }
-      else if (x < -12.2) c *= 1 - smooth(2.6, 1.6, Math.abs(z - cv.z)) * smooth(-12.2, -13.2, x);
+      if (cv.side === '-z') { if (z < cCut) c *= 1 - smooth(2.6, 1.6, Math.abs(x - cv.x)) * smooth(cCut, cCut - 1, z); }
+      else if (x < cCut) c *= 1 - smooth(2.6, 1.6, Math.abs(z - cv.z)) * smooth(cCut, cCut - 1, x);
     }
     _cl = c; return h + c;
   };
@@ -252,8 +253,8 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
       o1 = (j0 + k) * NV + i0 + CPC; o2 = o1 + NV;
       wallColumn(S, VX[o1], VZ[o1], VY[o1], VX[o2], VZ[o2], VY[o2], 1, 0, ch.i === NCH - 1, VZ[o1] + 150, VZ[o2] + 150);
     }
-    const inx = (ch.i === 0 ? 2.1 : 0) - (ch.i === NCH - 1 ? 2.1 : 0), inz = (ch.j === 0 ? 2.1 : 0) - (ch.j === NCH - 1 ? 2.1 : 0), edge = inx || inz;
-    S.rock(edge ? 2.3 : 3.3, ch.cx + inx, edge ? -6.4 : -4.8, ch.cz + inz, mulC(COL.stoneD, .7), { sq: edge ? .9 : .62, d: 1, jit: .1 });
+    const inOff = 2.1 * CHUNK / 6, inx = (ch.i === 0 ? inOff : 0) - (ch.i === NCH - 1 ? inOff : 0), inz = (ch.j === 0 ? inOff : 0) - (ch.j === NCH - 1 ? inOff : 0), edge = inx || inz;
+    S.rock((edge ? 2.3 : 3.3) * CHUNK / 6, ch.cx + inx, edge ? -6.4 : -4.8, ch.cz + inz, mulC(COL.stoneD, .7), { sq: edge ? .9 : .62, d: 1, jit: .1 });
     if ((ci % 3) === 2) yield .63 + .06 * (ci + 1) / chunks.length;
   }
 
@@ -310,7 +311,7 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
       for (const v of [a, b, e, a, e, d]) S2.v(v[0], v[1], v[2], 0, 1, 0, v[3][0], v[3][1], v[3][2], v[0] * .25, v[2] * .25, L_COBBLE, v[4]);
     }
   }
-  for (let q = 0; q < 16; q++) {
+  for (let q = 0, nCr = Math.round(16 * MAP_S); q < nCr; q++) {
     const pi = q % paths.length, rt = paths[pi], lo = Math.max(rt.drawFrom, 20), hi = Math.min(rt.drawTo, rt.n - 20);
     if (lo >= hi) continue;
     const i = rng.int(lo, hi); if (crosses.some(cr => (cr.pi || 0) === pi && Math.abs(i - cr.ci0) * PATH_STEP < 4)) continue;
@@ -324,7 +325,7 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
     }
   }
   const waterV = (S, x, y, z, u, w, flow, rough) => S.v(x, y, z, 0, 1, 0, 1, 1, 1, u, w, 0, rough, flow, 0);
-  for (let q = 0, made = 0; q < 60 && made < bio.puddles; q++) {
+  for (let q = 0, made = 0, qMax = Math.round(60 * MAP_S), pMax = Math.round(bio.puddles * MAP_S); q < qMax && made < pMax; q++) {
     const pi = q % paths.length, rt = paths[pi], lo = Math.max(rt.drawFrom, 18), hi = Math.min(rt.drawTo, rt.n - 14);
     if (lo >= hi) continue;
     const i = rng.int(lo, hi); if (crosses.some(cr => (cr.pi || 0) === pi && Math.abs(i - cr.ci0) * PATH_STEP < 4.5)) continue;
@@ -348,7 +349,7 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
     }
   }
   if (bio.key === 'ember') {
-    for (let q = 0; q < 46; q++) {
+    for (let q = 0, qMax = Math.round(46 * AREA_S); q < qMax; q++) {
       let x = rng.range(-BH + 1.5, BH - 1.5), z = rng.range(-BH + 1.5, BH - 1.5), a = rng.range(0, TAU);
       if (dfAt(dRoad, x, z) < ROAD_HALF + .6 || dfAt(dStr, x, z) < 1.4 || dfAt(dStr, x, z) > 9 || Math.abs(hAt(x + .6, z) - hAt(x - .6, z)) > .3) continue;
       for (let sgm = 0, m = rng.int(4, 8); sgm < m; sgm++) {
@@ -440,7 +441,7 @@ function* finalizeBoardSteps(B) {
   const mir = B.mirrored;
   B.pieces = [];
   B.group = new THREE.Group();
-  { const TN = 72, raw = new Float32Array(TN * TN).fill(-99), top = new Float32Array(TN * TN);
+  { const TN = Math.round(2 * BH * 2), raw = new Float32Array(TN * TN).fill(-99), top = new Float32Array(TN * TN);
     const mark = S => { const P = S.P; for (let i = 0; i < P.length; i += 3) { const ix = Math.floor((P[i] + BH) * 2), iz = Math.floor((P[i + 2] + BH) * 2); if (ix < 0 || iz < 0 || ix >= TN || iz >= TN) continue; const o = iz * TN + ix; if (P[i + 1] > raw[o]) raw[o] = P[i + 1]; } };
     for (const ch of B.chunks) mark(ch.soup); for (const st of B.structs) mark(st.soup);
     for (let z = 0; z < TN; z++) for (let x = 0; x < TN; x++) { let m = -99; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, zz = z + dz; if (xx >= 0 && zz >= 0 && xx < TN && zz < TN && raw[zz * TN + xx] > m) m = raw[zz * TN + xx]; } top[z * TN + x] = m; }

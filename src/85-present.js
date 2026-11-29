@@ -734,7 +734,8 @@ function presentDraw(dt) {
 const TITLE = { t: 0, T: 6.3, ign: 0, lit: false };
 function titleBegin(B) {
   TITLE.t = 0; TITLE.ign = 0; TITLE.lit = false; R.fade = 0; setBoardCasting(B, true);
-  for (const p of B.pieces) { p.td = .5 + sat((p.cx + p.cz + 36) / 72) * 1.5 + vrnd() * .25 + (p.kind === 'chunk' ? 0 : 1.4 + vrnd() * .3); p.set = false; p.mesh.visible = false; }
+  const span = 2 * BH;
+  for (const p of B.pieces) { p.td = .5 + sat((p.cx + p.cz + span) / (span * 2)) * 1.5 + vrnd() * .25 + (p.kind === 'chunk' ? 0 : 1.4 + vrnd() * .3); p.set = false; p.mesh.visible = false; }
   sfx('rise', 0, 0, 1);
 }
 function presentTitle(dt) {
@@ -758,12 +759,12 @@ function titleSkip() {
 function titleCamera(dt) {
   const T = TITLE; CAM.man = false; CAM.za = null;
   if (T.t >= T.T) {
-    CAM.yaw = angDamp(CAM.yaw, PI / 4 + (T.t - T.T) * .045, 5, dt); CAM.elev = damp(CAM.elev, 36 * PI / 180, 3, dt); CAM.zoom = damp(CAM.zoom, .64, 3, dt);
+    CAM.yaw = angDamp(CAM.yaw, PI / 4 + (T.t - T.T) * .045, 5, dt); CAM.elev = damp(CAM.elev, 36 * PI / 180, 3, dt); CAM.zoom = damp(CAM.zoom, .73, 3, dt);
     CAM.x = CAM.sx = CAM.fx = damp(CAM.x, 0, 3, dt); CAM.z = CAM.sz = CAM.fz = damp(CAM.z, 0, 3, dt); CAM.y = damp(CAM.y, 1.2, 3, dt);
     return;
   }
   const e = easeInOut(T.t / T.T);
-  CAM.yaw = PI / 4 + (T.t - T.T) * .045 - 1.2 * (1 - e); CAM.elev = lerp(60, 36, e) * PI / 180; CAM.zoom = lerp(.45, .64, e);
+  CAM.yaw = PI / 4 + (T.t - T.T) * .045 - 1.2 * (1 - e); CAM.elev = lerp(60, 36, e) * PI / 180; CAM.zoom = lerp(.52, .73, e);
   CAM.x = CAM.sx = CAM.fx = 0; CAM.z = CAM.sz = CAM.fz = 0; CAM.y = lerp(-3, 1.2, e);
 }
 

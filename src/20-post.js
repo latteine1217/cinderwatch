@@ -30,7 +30,8 @@ function initRenderer() {
   r.setClearColor(new THREE.Color(0.0035, 0.005, 0.011), 1);
   r.info.autoReset = false;
   R.scene = new THREE.Scene();
-  R.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 220);
+  R.viewH = +(BH * 1.9).toFixed(1); R.fitW = +(BH * 2.95).toFixed(1); R.fitTall = +(BH * 2.95).toFixed(1);
+  R.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, Math.round(220 * MAP_S));
   R.scene.add(R.cam);
   for (let i = 0; i < R.NL; i++) { R.lightPos.push(new THREE.Vector3()); R.lightCol.push(new THREE.Vector3()); }
 
@@ -248,7 +249,7 @@ function renderFrame() {
   fsPass(M.atmo, T.atmo);
   u = M.dof.uniforms; u.tColor.value = T.atmo.texture; u.tDepth.value = T.scene.depthTexture; u.uPx.value.copy(px);
   const zr = cam.far - cam.near;
-  const dsc = R.dofScale || 1;
+  const dsc = (R.dofScale || 1) * MAP_S;
   u.uDof.value.set((R.focusZ - cam.near) / zr, 3.2 * dsc / zr, 11.5 * dsc / zr, HASH.nodof ? 0.6 : Math.max(2, Math.min(R.ih, R.iw * 1.6) * 0.0145));
   const nd = R.dofD || 20;
   u.uNear.value.set(Math.max(4 * dsc, 0.55 * nd) / zr, Math.max(6, nd) / zr, 0.6, R.opt ? 0.25 : -1);

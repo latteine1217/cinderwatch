@@ -519,7 +519,8 @@ function initRenderer() {
   r.setClearColor(new THREE.Color(0.0035, 0.005, 0.011), 1);
   r.info.autoReset = false;
   R.scene = new THREE.Scene();
-  R.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 220);
+  R.viewH = +(BH * 1.9).toFixed(1); R.fitW = +(BH * 2.95).toFixed(1); R.fitTall = +(BH * 2.95).toFixed(1);
+  R.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, Math.round(220 * MAP_S));
   R.scene.add(R.cam);
   for (let i = 0; i < R.NL; i++) { R.lightPos.push(new THREE.Vector3()); R.lightCol.push(new THREE.Vector3()); }
 
@@ -737,7 +738,7 @@ function renderFrame() {
   fsPass(M.atmo, T.atmo);
   u = M.dof.uniforms; u.tColor.value = T.atmo.texture; u.tDepth.value = T.scene.depthTexture; u.uPx.value.copy(px);
   const zr = cam.far - cam.near;
-  const dsc = R.dofScale || 1;
+  const dsc = (R.dofScale || 1) * MAP_S;
   u.uDof.value.set((R.focusZ - cam.near) / zr, 3.2 * dsc / zr, 11.5 * dsc / zr, HASH.nodof ? 0.6 : Math.max(2, Math.min(R.ih, R.iw * 1.6) * 0.0145));
   const nd = R.dofD || 20;
   u.uNear.value.set(Math.max(4 * dsc, 0.55 * nd) / zr, Math.max(6, nd) / zr, 0.6, R.opt ? 0.25 : -1);
@@ -863,7 +864,8 @@ function updateBiomeLook(dt) {
 }
 
 
-const BH = 18, CHUNK = 6, NCH = 6, CELL = 0.5, ROAD_HALF = 1.25, PATH_STEP = 0.3;
+const BH = 21, CHUNK = 7, NCH = 6, CELL = 0.5, ROAD_HALF = 1.25, PATH_STEP = 0.3;
+const MAP_S = BH / 18, AREA_S = MAP_S * MAP_S, GATE_Z = -(BH - 6.6), KEEP_Z = GATE_Z - 0.95, CAVE_X = -(BH - 3.4), CAVE_IN = -(BH - 0.4), CAVE_OUT = -(BH - 6.0);
 
 function segDist2(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
@@ -983,11 +985,11 @@ function polyMinDist(poly, x, z, i0 = 0, i1 = poly.length - 1) {
 }
 
 function tryRoad(rng, spec) {
-  const zc = rng.range(-6.5, 9), kx = rng.range(0.5, 10.5);
-  const way = [[-17.6, zc], [-12.0, zc]];
-  const endA = [kx, -6.2], endB = [kx, -11.4];
+  const zc = rng.range(-(BH - 11.5), BH - 9), kx = rng.range(0.5, BH - 7.5);
+  const way = [[CAVE_IN, zc], [CAVE_OUT, zc]];
+  const endA = [kx, GATE_Z + 5.2], endB = [kx, GATE_Z];
   let cur = way[1], dir = 0;
-  const nMid = spec ? (spec.fork ? 6 : rng.int(spec.L[0] < 60 ? 3 : 4, spec.L[1] <= 70 ? 5 : spec.L[1] <= 76 ? 6 : 7)) : rng.int(4, 7);
+  const nMid = spec ? (spec.fork ? 6 : rng.int(spec.L[0] < 60 * MAP_S ? 3 : 4, spec.L[1] <= 70 * MAP_S ? 5 : spec.L[1] <= 76 * MAP_S ? 6 : 7)) : rng.int(4, 7);
   const clearOf = (px, pz, upto) => {
     for (let i = 0; i < upto; i++) {
       const d2 = segDist2(px, pz, way[i][0], way[i][1], way[i + 1][0], way[i + 1][1]);
@@ -998,12 +1000,12 @@ function tryRoad(rng, spec) {
   for (let k = 0; k < nMid; k++) {
     let ok = false;
     for (let t = 0; t < 30 && !ok; t++) {
-      const a = dir + rng.range(-2.3, 2.3), len = rng.range(5.5, 11.5);
+      const a = dir + rng.range(-2.3, 2.3), len = rng.range(5.5 * MAP_S, 11.5 * MAP_S);
       const px = cur[0] + Math.cos(a) * len, pz = cur[1] + Math.sin(a) * len;
-      if (px < -10.5 || px > 14.2 || pz < -6.5 || pz > 14.2) continue;
-      if (px + pz > 24) continue;
+      if (px < -(BH - 7.5) || px > BH - 3.8 || pz < GATE_Z + 4.9 || pz > BH - 3.8) continue;
+      if (px + pz > 2 * BH - 12) continue;
       const dkx = px - kx;
-      if (dkx < 6.5 && dkx > -6.5 && pz < -4) continue;
+      if (dkx < 6.5 && dkx > -6.5 && pz < GATE_Z + 7.4) continue;
       if (!clearOf(px, pz, way.length - 2)) continue;
       let bad = false;
       const cx0 = cur[0], cz0 = cur[1], dx = px - cx0, dz = pz - cz0;
@@ -1022,19 +1024,19 @@ function tryRoad(rng, spec) {
     if (!ok) return null;
   }
   way.push(endA, endB);
-  const loL = spec ? spec.L[0] : 58, hiL = spec ? spec.L[1] : 92, gap = Math.round(10 / PATH_STEP);
+  const loL = spec ? spec.L[0] : Math.round(58 * MAP_S), hiL = spec ? spec.L[1] : Math.round(92 * MAP_S), gap = Math.round(10 / PATH_STEP);
   // 保守快篩：絕不誤殺可通過原版驗證的候選，僅提前排除確定失敗者
   const fn = smoothFlat(way, PATH_STEP, 10, _PX, _PZ, loL - 0.5);
   if (!fn) return null;
-  _PX[fn - 1] = kx; _PZ[fn - 1] = -11.4;
+  _PX[fn - 1] = kx; _PZ[fn - 1] = GATE_Z;
   const fL = (fn - 1) * PATH_STEP;
   if (fL < loL - 0.5 || fL > hiL + 0.5) return null;
   for (let i = 0; i < fn; i++) {
     const x = _PX[i], z = _PZ[i], s = i * PATH_STEP, dkx = x - kx;
-    if (x > 15.35 || z > 15.35 || z < -11.65 || x + z > 26.05) return null;
-    if (s > 7.5 && x < -12.25) return null;
-    if (s < fL - 6.0 && dkx < 5.55 && dkx > -5.55 && z < -8.65) return null;
-    if (s > 7.5 && s < fL - 6.5 && z < -9.25) return null;
+    if (x > BH - 2.65 || z > BH - 2.65 || z < GATE_Z - 0.25 || x + z > 2 * BH - 9.95) return null;
+    if (s > 7.5 && x < -(BH - 5.75)) return null;
+    if (s < fL - 6.0 && dkx < 5.55 && dkx > -5.55 && z < GATE_Z + 2.75) return null;
+    if (s > 7.5 && s < fL - 6.5 && z < GATE_Z + 2.15) return null;
     if (i >= 4 && i < fn - 4 && curvFastBad(_PX, _PZ, i)) return null;
   }
   for (let i = 0; i < fn - gap; i += 4) {
@@ -1053,15 +1055,15 @@ function tryRoad(rng, spec) {
   }
   let poly = relax(catmull(way, PATH_STEP), 10);
   poly = resample(poly, PATH_STEP);
-  poly[poly.length - 1] = [kx, -11.4];
+  poly[poly.length - 1] = [kx, GATE_Z];
   const n = poly.length, L = (n - 1) * PATH_STEP;
   if (L < loL || L > hiL) return null;
   for (let i = 0; i < n; i++) {
     const [x, z] = poly[i], s = i * PATH_STEP;
-    if (x > 15.3 || z > 15.3 || z < -11.6 || x + z > 26) return null;
-    if (s > 7 && x < -12.2) return null;
-    if (s < L - 5.5 && Math.abs(x - kx) < 5.6 && z < -8.6) return null;
-    if (s > 7 && s < L - 6 && (z < -9.2)) return null;
+    if (x > BH - 2.7 || z > BH - 2.7 || z < GATE_Z - 0.2 || x + z > 2 * BH - 10) return null;
+    if (s > 7 && x < -(BH - 5.8)) return null;
+    if (s < L - 5.5 && Math.abs(x - kx) < 5.6 && z < GATE_Z + 2.8) return null;
+    if (s > 7 && s < L - 6 && (z < GATE_Z + 2.2)) return null;
     for (let j = i + gap; j < n; j += 2) if (Math.hypot(poly[j][0] - x, poly[j][1] - z) < 6.0) return null;
     if (i >= 4 && i < n - 4) {
       const a = Math.atan2(poly[i][1] - poly[i - 4][1], poly[i][0] - poly[i - 4][0]), b = Math.atan2(poly[i + 4][1] - poly[i][1], poly[i + 4][0] - poly[i][0]);
@@ -1074,12 +1076,12 @@ function tryRoad(rng, spec) {
 function tryStream(rng, road) {
   const { poly, L, kx } = road;
   for (let t = 0; t < 60; t++) {
-    const sx = rng.range(-10, 12), sz = rng.range(-12.5, 2);
-    if (Math.abs(sx - kx) < 7 && sz < -7) continue;
+    const sx = rng.range(-(BH - 8), BH - 6), sz = rng.range(-(BH - 5.5), BH - 16);
+    if (Math.abs(sx - kx) < 7 && sz < GATE_Z + 4.4) continue;
     if (polyMinDist(poly, sx, sz)[0] < 3.6) continue;
     const front = rng.chance(0.6);
-    const ex = front ? rng.range(-13, 13) : BH + 0.6, ez = front ? BH + 0.6 : rng.range(-7, 13);
-    const mx = (sx + ex) / 2 + rng.range(-5, 5), mz = (sz + ez) / 2 + rng.range(-5, 5);
+    const ex = front ? rng.range(-(BH - 5), BH - 5) : BH + 0.6, ez = front ? BH + 0.6 : rng.range(GATE_Z + 4.4, BH - 5);
+    const mx = (sx + ex) / 2 + rng.range(-5 * MAP_S, 5 * MAP_S), mz = (sz + ez) / 2 + rng.range(-5 * MAP_S, 5 * MAP_S);
     const raw = [];
     for (let k = 0; k <= 40; k++) { const u = k / 40, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u; raw.push([a * sx + b * mx + c * ex, a * sz + b * mz + c * ez]); }
     const sp = resample(raw, 0.5);
@@ -1101,8 +1103,8 @@ function tryStream(rng, road) {
     for (let i = 0; i < sp.length && !bad; i++) {
       const [x, z] = sp[i];
       if (Math.hypot(x - cross.x, z - cross.z) > 3.4 && polyMinDist(poly, x, z)[0] < 3.3) bad = true;
-      if (Math.abs(x - kx) < 6.2 && z < -9) bad = true;
-      if (x < -12.8) bad = true;
+      if (Math.abs(x - kx) < 6.2 && z < GATE_Z + 2.4) bad = true;
+      if (x < -(BH - 5.2)) bad = true;
     }
     if (bad) continue;
     return { pts: sp, cross, src: [sx, sz], front };
@@ -1118,9 +1120,9 @@ function choosePads(rng, road, stream, spec) {
     const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
     for (const side of [-1, 1]) {
       const x = poly[i][0] + nx * off * side, z = poly[i][1] + nz * off * side;
-      if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -11.2) continue;
-      if (Math.abs(x - kx) < 6.4 && z < -9.6) continue;
-      if (z < -12.6 || x + z < -21) continue;
+      if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -(BH - 6.8)) continue;
+      if (Math.abs(x - kx) < 6.4 && z < GATE_Z + 1.8) continue;
+      if (z < -(BH - 5.4) || x + z < -(2 * BH - 15)) continue;
       const md = polyMinDist(poly, x, z);
       if (md[0] < off - 0.25) continue;
       if (stream && polyMinDist(stream.pts, x, z)[0] < 2.9) continue;
@@ -1191,7 +1193,7 @@ function tryForkBranch(rng, road, spec) {
   for (let iS = iSpLo; iS <= iSpHi; iS += 4) for (let iM = iMgLo; iM <= iMgHi; iM += 4) {
     const A = poly[iS], B = poly[iM], D = Math.hypot(B[0] - A[0], B[1] - A[1]);
     const sh = (iS + n - 1 - iM) * PATH_STEP, midLo = sLo - sh, midHi = sHi - sh;
-    if (D < 10.5 || D > midHi - 0.35 || midHi < 13 || D < midLo - 5.5) continue;
+    if (D < 10.5 || D > midHi - 0.35 || midHi < 13 || D < midLo - 5.5 * MAP_S) continue;
     pairs.push([iS, iM, D, sh]);
   }
   if (!pairs.length) return null;
@@ -1238,7 +1240,7 @@ function tryForkBranch(rng, road, spec) {
       let bad = false;
       for (let i = 0; i < fmn; i++) {
         const x = _MX[i], z = _MZ[i], dkx = x - kx;
-        if (x > 15.35 || z > 15.35 || z < -11.65 || x + z > 26.05 || x < -12.25 || (dkx < 5.55 && dkx > -5.55 && z < -8.65) || z < -9.25) { bad = true; break; }
+        if (x > BH - 2.65 || z > BH - 2.65 || z < GATE_Z - 0.25 || x + z > 2 * BH - 9.95 || x < -(BH - 5.75) || (dkx < 5.55 && dkx > -5.55 && z < GATE_Z + 2.75) || z < GATE_Z + 2.15) { bad = true; break; }
         if (i >= 4 && i < fmn - 4 && curvFastBad(_MX, _MZ, i)) { bad = true; break; }
       }
       if (bad) continue;
@@ -1291,7 +1293,7 @@ function tryForkBranch(rng, road, spec) {
       let maxW = 0;
       for (let i = 0; i < mn && !bad; i++) {
         const [x, z] = mid[i];
-        if (x > 15.3 || z > 15.3 || z < -11.6 || x + z > 26 || x < -12.2 || (Math.abs(x - kx) < 5.6 && z < -8.6) || z < -9.2) { bad = true; break; }
+        if (x > BH - 2.7 || z > BH - 2.7 || z < GATE_Z - 0.2 || x + z > 2 * BH - 10 || x < -(BH - 5.8) || (Math.abs(x - kx) < 5.6 && z < GATE_Z + 2.8) || z < GATE_Z + 2.2) { bad = true; break; }
         if (i >= 4 && i < mn - 4) {
           const a = Math.atan2(mid[i][1] - mid[i - 4][1], mid[i][0] - mid[i - 4][0]);
           const b = Math.atan2(mid[i + 4][1] - mid[i][1], mid[i + 4][0] - mid[i][0]);
@@ -1331,12 +1333,12 @@ function tryForkBranch(rng, road, spec) {
 function tryStreamFork(rng, road, fork) {
   const { poly, L, kx } = road, { mid, iSplit, L1, A, B } = fork;
   for (let t = 0; t < 80; t++) {
-    const sx = rng.range(-10, 12), sz = rng.range(-12.5, 2);
-    if (Math.abs(sx - kx) < 7 && sz < -7) continue;
+    const sx = rng.range(-(BH - 8), BH - 6), sz = rng.range(-(BH - 5.5), BH - 16);
+    if (Math.abs(sx - kx) < 7 && sz < GATE_Z + 4.4) continue;
     if (polyMinDist(poly, sx, sz)[0] < 3.6 || polyMinDist(mid, sx, sz)[0] < 3.6) continue;
     const front = rng.chance(0.6);
-    const ex = front ? rng.range(-13, 13) : BH + 0.6, ez = front ? BH + 0.6 : rng.range(-7, 13);
-    const mx = (sx + ex) / 2 + rng.range(-5, 5), mz = (sz + ez) / 2 + rng.range(-5, 5);
+    const ex = front ? rng.range(-(BH - 5), BH - 5) : BH + 0.6, ez = front ? BH + 0.6 : rng.range(GATE_Z + 4.4, BH - 5);
+    const mx = (sx + ex) / 2 + rng.range(-5 * MAP_S, 5 * MAP_S), mz = (sz + ez) / 2 + rng.range(-5 * MAP_S, 5 * MAP_S);
     const raw = [];
     for (let k = 0; k <= 40; k++) { const u = k / 40, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u; raw.push([a * sx + b * mx + c * ex, a * sz + b * mz + c * ez]); }
     const sp = resample(raw, 0.5);
@@ -1369,8 +1371,8 @@ function tryStreamFork(rng, road, fork) {
     for (let i = 0; i < sp.length && !bad; i++) {
       const [x, z] = sp[i];
       if (crosses.every(cr => Math.hypot(x - cr.x, z - cr.z) > 3.4) && (polyMinDist(poly, x, z)[0] < 3.3 || polyMinDist(mid, x, z)[0] < 3.3)) bad = true;
-      if (Math.abs(x - kx) < 6.2 && z < -9) bad = true;
-      if (x < -12.8) bad = true;
+      if (Math.abs(x - kx) < 6.2 && z < GATE_Z + 2.4) bad = true;
+      if (x < -(BH - 5.2)) bad = true;
     }
     if (bad) continue;
     return { pts: sp, crosses, src: [sx, sz], front };
@@ -1383,9 +1385,9 @@ function chooseForkPads(rng, road, fork, stream, spec) {
   const off = ROAD_HALF + 2.0, cand = [];
   const loop = poly.slice(iSplit, iMerge + 1).concat(mid.slice(1, -1).reverse());
   const addCand = (x, z) => {
-    if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -11.2) return;
-    if (Math.abs(x - kx) < 6.4 && z < -9.6) return;
-    if (z < -12.6 || x + z < -21) return;
+    if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -(BH - 6.8)) return;
+    if (Math.abs(x - kx) < 6.4 && z < GATE_Z + 1.8) return;
+    if (z < -(BH - 5.4) || x + z < -(2 * BH - 15)) return;
     if (Math.hypot(x - A[0], z - A[1]) < 3.3 || Math.hypot(x - B[0], z - B[1]) < 3.3) return;
     const d0 = polyMinDist(poly, x, z), d1 = polyMinDist(mid, x, z);
     if (d0[0] < off - 0.25 || d1[0] < off - 0.25) return;
@@ -1470,7 +1472,7 @@ function* genForkLayoutSteps(seed, spec) {
   }
   if (!best) return null;
   const { road, fork, stream, pads } = best;
-  const cave = { x: -14.6, z: road.zc, side: '-x' };
+  const cave = { x: CAVE_X, z: road.zc, side: '-x' };
   const crosses = stream.crosses, cross = crosses[0];
   const p0 = { id: 0, caveIdx: 0, pts: road.poly, L: road.L, drawFrom: 0, drawTo: road.poly.length - 1, uniqFrom: fork.iSplit, uniqTo: fork.iMerge };
   const p1 = { id: 1, caveIdx: 0, pts: fork.poly1, L: fork.L1, drawFrom: fork.iSplit, drawTo: fork.iMerge1, uniqFrom: fork.iSplit, uniqTo: fork.iMerge1, split0: fork.iSplit, merge0: fork.iMerge };
@@ -1479,7 +1481,7 @@ function* genForkLayoutSteps(seed, spec) {
     { x: fork.B[0], z: fork.B[1], i0: fork.iMerge, i1: fork.iMerge1, kind: 'merge' },
   ];
   return {
-    seed, attempts, fork: true, pts: road.poly, L: road.L, cave, gate: { x: road.kx, z: -11.4 }, kx: road.kx,
+    seed, attempts, fork: true, pts: road.poly, L: road.L, cave, gate: { x: road.kx, z: GATE_Z }, kx: road.kx,
     paths: [p0, p1], caves: [cave], crosses, junctions,
     stream: stream.pts, cross, streamFront: stream.front, pads, mirrored: false,
   };
@@ -1503,8 +1505,8 @@ function* genLayoutSteps(seed, spec) {
           let turn = 0; const pp = road.poly;
           for (let i = 6; i < pp.length - 6; i += 3) turn += Math.abs(angDiff(Math.atan2(pp[i][1] - pp[i - 3][1], pp[i][0] - pp[i - 3][0]), Math.atan2(pp[i + 3][1] - pp[i][1], pp[i + 3][0] - pp[i][0])));
           const score = spec
-            ? -Math.abs(road.L - midL) * 0.45 + turn * 3.2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5
-            : Math.min(road.L, 84) * 0.55 + turn * 3.2 + pads.length * 2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5;
+            ? -Math.abs(road.L - midL) * 0.45 + turn * 3.2 + (maxx - Math.max(minx, -(BH - 6))) * 0.3 + (maxz - minz) * 0.3 + rng() * 5
+            : Math.min(road.L, Math.round(84 * MAP_S)) * 0.55 + turn * 3.2 + pads.length * 2 + (maxx - Math.max(minx, -(BH - 6))) * 0.3 + (maxz - minz) * 0.3 + rng() * 5;
           if (!best || score > best.score) best = { road, stream, pads, score, turn };
           if (spec && ++found >= 12) break;
           if (attempt > 700 && best) break;
@@ -1515,10 +1517,10 @@ function* genLayoutSteps(seed, spec) {
   }
   if (!best) return null;
   const { road, stream, pads } = best;
-  const cave = { x: -14.6, z: road.zc, side: '-x' };
+  const cave = { x: CAVE_X, z: road.zc, side: '-x' };
   const cross = Object.assign({ pi: 0 }, stream.cross);
   return {
-    seed, pts: road.poly, L: road.L, cave, gate: { x: road.kx, z: -11.4 }, kx: road.kx,
+    seed, pts: road.poly, L: road.L, cave, gate: { x: road.kx, z: GATE_Z }, kx: road.kx,
     paths: [{ id: 0, caveIdx: 0, pts: road.poly, L: road.L, drawFrom: 0, drawTo: road.poly.length - 1 }],
     caves: [cave], crosses: [cross],
     stream: stream.pts, cross, streamFront: stream.front, pads, mirrored: false,
@@ -1584,7 +1586,7 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
   const sd = (seed * 53) % 997;
   const kx = lay.kx, zc = lay.cave.z;
   const hBase = (x, z) => {
-    let h = (fbm(x * .055 + sd, z * .055 + 3.1, sd, 3) - .5) * RL[0] + (fbm(x * .17 + 3, z * .17 + 7, sd + 5, 2) - .5) * RL[1] + .9 * smooth(7, -13, z);
+    let h = (fbm(x * .055 + sd, z * .055 + 3.1, sd, 3) - .5) * RL[0] + (fbm(x * .17 + 3, z * .17 + 7, sd + 5, 2) - .5) * RL[1] + .9 * smooth(7 * MAP_S, -13 * MAP_S, z);
     if (RL[3]) { const w = x * .42 + z * .2 + (fbm(x * .09, z * .09, sd + 70, 2) - .5) * 5, r = 1 - Math.abs(Math.sin(w)); h += RL[3] * r * r * (.4 + .9 * fbm(x * .07 + 9, z * .07, sd + 71, 2)); }
     return h;
   };
@@ -1627,7 +1629,7 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
   const keepY = paths[0].py[paths[0].n - 1];
   yield .17;
 
-  const DN = 145, DS = .25, dRoad = new Float32Array(DN * DN), iRoad = new Uint16Array(DN * DN), dStr = new Float32Array(DN * DN), iStr = new Uint16Array(DN * DN);
+  const DS = .25, DN = Math.round(2 * BH / DS) + 1, dRoad = new Float32Array(DN * DN), iRoad = new Uint16Array(DN * DN), dStr = new Float32Array(DN * DN), iStr = new Uint16Array(DN * DN);
   for (let j = 0; j < DN; j++) {
     for (let i = 0; i < DN; i++) {
       const x = -BH + i * DS, z = -BH + j * DS; let b = 1e9, bi = 0;
@@ -1650,11 +1652,11 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
   const pads = lay.pads.map(p => ({ x: p.x, z: p.z, s: p.s, pi: p.pi || 0, cov: p.cov, y: 0 }));
   for (const p of pads) { const r = paths[p.pi]; p.y0 = r.py[clamp(Math.round(p.s / PATH_STEP), 0, r.n - 1)] + .05; }
 
-  const ponds = [];
-  for (let t = 0; t < 700 && ponds.length < bio.ponds; t++) {
+  const ponds = [], nPonds = Math.round(bio.ponds * AREA_S);
+  for (let t = 0; t < 900 && ponds.length < nPonds; t++) {
     const r = rng.range(1.2, 2.3), x = rng.range(-BH + 3.4 + r, BH - 3.4 - r), z = rng.range(-BH + 3.4 + r, BH - 3.4 - r);
     if (dfAt(dRoad, x, z) < ROAD_HALF + 2.6 + r || dfAt(dStr, x, z) < 3.9 + r) continue;
-    if (x < -12 + r || z < -12 + r || (Math.abs(x - kx) < 6.5 + r && z < -8.5 + r)) continue;
+    if (x < -(BH - 6) + r || z < -(BH - 6) + r || (Math.abs(x - kx) < 6.5 + r && z < GATE_Z + 2.9 + r)) continue;
     if (pads.some(p => Math.hypot(x - p.x, z - p.z) < 3.1 + r) || ponds.some(q => Math.hypot(x - q.x, z - q.z) < r + q.r + 3.2)) continue;
     let y = 1e9; for (let k = 0; k < 24; k++) { const a = k / 12 * TAU, d = r + (k < 12 ? 1.3 : 2.1); y = Math.min(y, hBase(x + Math.cos(a) * d, z + Math.sin(a) * d)); }
     ponds.push({ x, z, r, y: Math.min(y, hBase(x, z)) - .22 });
@@ -1674,17 +1676,18 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
     }
     for (const p of pads) { const d = Math.hypot(x - p.x, z - p.z); if (d < 2.7) h = lerp(h, p.y0, smooth(2.7, 1.5, d)); }
     for (const q of ponds) { const d = pondD(q, x, z); if (d < q.r + 1.5) h = lerp(h, q.y - .45, smooth(q.r + 1.5, q.r * .4, d)); }
-    const dkx = Math.max(0, Math.abs(x - kx) - 5.2), dkz = Math.max(0, z + 11.7), dk = Math.hypot(dkx, dkz);
+    const dkx = Math.max(0, Math.abs(x - kx) - 5.2), dkz = Math.max(0, z - (GATE_Z - 0.3)), dk = Math.hypot(dkx, dkz);
     if (dk < 1.8) h = lerp(h, keepY, smooth(1.8, .2, dk));
     const dcl = x + BH + (fbm(z * .23 + 1.7, x * .11, sd + 9, 2) - .5) * 2.6;
-    let c = smooth(5.0, 1.3, dcl) * (3.4 + 2.6 * fbm(x * .21, z * .21, sd + 11, 2) + 1.4 * smooth(4, -15, z)) * RL[2];
+    let c = smooth(5.0, 1.3, dcl) * (3.4 + 2.6 * fbm(x * .21, z * .21, sd + 11, 2) + 1.4 * smooth(4 * MAP_S, -(BH - 3), z)) * RL[2];
     const dbr = z + BH + (fbm(x * .23 + 5.1, z * .11, sd + 13, 2) - .5) * 2.4;
     const c2 = smooth(4.4, 1.0, dbr) * (1.8 + 2.2 * fbm(x * .2 + 9, z * .2, sd + 15, 2)) * smooth(5.4, 7.6, Math.abs(x - kx)) * RL[2];
     c = Math.max(c, c2) + 1.5 * smooth(11, 1, Math.hypot(x + BH, z + BH)) * smooth(7, 2.5, Math.min(x + BH, z + BH));
     if (c > .02) { const v = c / 1.2, f = Math.floor(v); c = (f + smooth(.45, .9, v - f)) * 1.2; }
+    const cCut = -(BH - 5.8);
     for (const cv of lay.caves) {
-      if (cv.side === '-z') { if (z < -12.2) c *= 1 - smooth(2.6, 1.6, Math.abs(x - cv.x)) * smooth(-12.2, -13.2, z); }
-      else if (x < -12.2) c *= 1 - smooth(2.6, 1.6, Math.abs(z - cv.z)) * smooth(-12.2, -13.2, x);
+      if (cv.side === '-z') { if (z < cCut) c *= 1 - smooth(2.6, 1.6, Math.abs(x - cv.x)) * smooth(cCut, cCut - 1, z); }
+      else if (x < cCut) c *= 1 - smooth(2.6, 1.6, Math.abs(z - cv.z)) * smooth(cCut, cCut - 1, x);
     }
     _cl = c; return h + c;
   };
@@ -1780,8 +1783,8 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
       o1 = (j0 + k) * NV + i0 + CPC; o2 = o1 + NV;
       wallColumn(S, VX[o1], VZ[o1], VY[o1], VX[o2], VZ[o2], VY[o2], 1, 0, ch.i === NCH - 1, VZ[o1] + 150, VZ[o2] + 150);
     }
-    const inx = (ch.i === 0 ? 2.1 : 0) - (ch.i === NCH - 1 ? 2.1 : 0), inz = (ch.j === 0 ? 2.1 : 0) - (ch.j === NCH - 1 ? 2.1 : 0), edge = inx || inz;
-    S.rock(edge ? 2.3 : 3.3, ch.cx + inx, edge ? -6.4 : -4.8, ch.cz + inz, mulC(COL.stoneD, .7), { sq: edge ? .9 : .62, d: 1, jit: .1 });
+    const inOff = 2.1 * CHUNK / 6, inx = (ch.i === 0 ? inOff : 0) - (ch.i === NCH - 1 ? inOff : 0), inz = (ch.j === 0 ? inOff : 0) - (ch.j === NCH - 1 ? inOff : 0), edge = inx || inz;
+    S.rock((edge ? 2.3 : 3.3) * CHUNK / 6, ch.cx + inx, edge ? -6.4 : -4.8, ch.cz + inz, mulC(COL.stoneD, .7), { sq: edge ? .9 : .62, d: 1, jit: .1 });
     if ((ci % 3) === 2) yield .63 + .06 * (ci + 1) / chunks.length;
   }
 
@@ -1838,7 +1841,7 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
       for (const v of [a, b, e, a, e, d]) S2.v(v[0], v[1], v[2], 0, 1, 0, v[3][0], v[3][1], v[3][2], v[0] * .25, v[2] * .25, L_COBBLE, v[4]);
     }
   }
-  for (let q = 0; q < 16; q++) {
+  for (let q = 0, nCr = Math.round(16 * MAP_S); q < nCr; q++) {
     const pi = q % paths.length, rt = paths[pi], lo = Math.max(rt.drawFrom, 20), hi = Math.min(rt.drawTo, rt.n - 20);
     if (lo >= hi) continue;
     const i = rng.int(lo, hi); if (crosses.some(cr => (cr.pi || 0) === pi && Math.abs(i - cr.ci0) * PATH_STEP < 4)) continue;
@@ -1852,7 +1855,7 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
     }
   }
   const waterV = (S, x, y, z, u, w, flow, rough) => S.v(x, y, z, 0, 1, 0, 1, 1, 1, u, w, 0, rough, flow, 0);
-  for (let q = 0, made = 0; q < 60 && made < bio.puddles; q++) {
+  for (let q = 0, made = 0, qMax = Math.round(60 * MAP_S), pMax = Math.round(bio.puddles * MAP_S); q < qMax && made < pMax; q++) {
     const pi = q % paths.length, rt = paths[pi], lo = Math.max(rt.drawFrom, 18), hi = Math.min(rt.drawTo, rt.n - 14);
     if (lo >= hi) continue;
     const i = rng.int(lo, hi); if (crosses.some(cr => (cr.pi || 0) === pi && Math.abs(i - cr.ci0) * PATH_STEP < 4.5)) continue;
@@ -1876,7 +1879,7 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
     }
   }
   if (bio.key === 'ember') {
-    for (let q = 0; q < 46; q++) {
+    for (let q = 0, qMax = Math.round(46 * AREA_S); q < qMax; q++) {
       let x = rng.range(-BH + 1.5, BH - 1.5), z = rng.range(-BH + 1.5, BH - 1.5), a = rng.range(0, TAU);
       if (dfAt(dRoad, x, z) < ROAD_HALF + .6 || dfAt(dStr, x, z) < 1.4 || dfAt(dStr, x, z) > 9 || Math.abs(hAt(x + .6, z) - hAt(x - .6, z)) > .3) continue;
       for (let sgm = 0, m = rng.int(4, 8); sgm < m; sgm++) {
@@ -1968,7 +1971,7 @@ function* finalizeBoardSteps(B) {
   const mir = B.mirrored;
   B.pieces = [];
   B.group = new THREE.Group();
-  { const TN = 72, raw = new Float32Array(TN * TN).fill(-99), top = new Float32Array(TN * TN);
+  { const TN = Math.round(2 * BH * 2), raw = new Float32Array(TN * TN).fill(-99), top = new Float32Array(TN * TN);
     const mark = S => { const P = S.P; for (let i = 0; i < P.length; i += 3) { const ix = Math.floor((P[i] + BH) * 2), iz = Math.floor((P[i + 2] + BH) * 2); if (ix < 0 || iz < 0 || ix >= TN || iz >= TN) continue; const o = iz * TN + ix; if (P[i + 1] > raw[o]) raw[o] = P[i + 1]; } };
     for (const ch of B.chunks) mark(ch.soup); for (const st of B.structs) mark(st.soup);
     for (let z = 0; z < TN; z++) for (let x = 0; x < TN; x++) { let m = -99; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, zz = z + dz; if (xx >= 0 && zz >= 0 && xx < TN && zz < TN && raw[zz * TN + xx] > m) m = raw[zz * TN + xx]; } top[z * TN + x] = m; }
@@ -2317,7 +2320,7 @@ function buildPads(B) {
 }
 
 function buildKeep(B) {
-  const rng = B.rng, kx = B.kx, ky = B.keepY, oz = -12.35;
+  const rng = B.rng, kx = B.kx, ky = B.keepY, oz = KEEP_Z;
   const TG = new Soup(), TT = new Soup();
   const st = COL.stone, sdk = COL.stoneD, sl = COL.stoneL;
   const mc = () => mixC(sdk, sl, rng() * .8 + .1);
@@ -2374,7 +2377,7 @@ function buildKeep(B) {
   B.structs.push({ soup: new Soup().merge(TG, { p: [kx, ky, oz], ao: [0, .9, .7] }), cx: kx, cy: ky, cz: oz - 2.5, kind: 'keep' });
   B.structs.push({ soup: new Soup().merge(TT, { p: [kx, ky, oz], ao: [0, 1.4, .65] }), cx: kx + bx, cy: ky, cz: oz + bz, kind: 'beaconTower' });
   B.beacon = { x: kx + bx, y: ky + bh + 1.45, z: oz + bz };
-  B.gate = { x: kx, y: ky, z: -11.4 };
+  B.gate = { x: kx, y: ky, z: GATE_Z };
 }
 
 function buildCave(B) {
@@ -2382,8 +2385,8 @@ function buildCave(B) {
   for (let ci = 0; ci < B.lay.caves.length; ci++) {
     const cv = B.lay.caves[ci], zSide = cv.side === '-z', rt = B.paths.find(r => r.caveIdx === ci) || B.paths[0];
     const T = new Soup(), D = new Soup();
-    let i0 = 0; for (let i = 0; i < rt.n; i++) if ((zSide ? rt.pz[i] : rt.px[i]) >= -14.6) { i0 = i; break; }
-    const y0 = rt.py[i0], ox = zSide ? cv.x : -14.5, oz = zSide ? -14.5 : cv.z, ry = zSide ? -HPI : 0;
+    let i0 = 0; for (let i = 0; i < rt.n; i++) if ((zSide ? rt.pz[i] : rt.px[i]) >= CAVE_X) { i0 = i; break; }
+    const y0 = rt.py[i0], ox = zSide ? cv.x : CAVE_X + .1, oz = zSide ? CAVE_X + .1 : cv.z, ry = zSide ? -HPI : 0;
     const rk = (r, x, y, z, o = {}) => T.rock(r, x, y, z, mixC(COL.stoneD, COL.stone, rng() * .7), o);
     for (const s of [-1, 1]) { rk(1.3, .1, .65, s * 2.45); rk(1.1, .2, 1.9, s * 2.3); rk(.95, .2, 2.95, s * 1.95); rk(.62, 1.0, .3, s * 2.15); rk(.45, 1.5, .2, s * 1.95); }
     rk(1.35, .15, 3.65, 0, { sq: .55 }); rk(1.05, .25, 3.55, -1.05, { sq: .6 }); rk(1.05, .25, 3.55, 1.05, { sq: .6 });
@@ -2408,10 +2411,11 @@ function* scatterPropsSteps(B) {
     if (B.dStrAt(x, z) < 1.5 + r) return false;
     for (const p of B.pads) if (dist2(x, z, p.x, p.z) < (2.15 + r) * (2.15 + r)) return false;
     for (const jn of B.junctions) if (dist2(x, z, jn.x, jn.z) < (2.15 + r) * (2.15 + r)) return false;
-    if (Math.abs(x - B.kx) < 5.7 + r && z < -11.2 + r) return false;
+    if (Math.abs(x - B.kx) < 5.7 + r && z < GATE_Z + .2 + r) return false;
+    const cClr = -(BH - 5.6);
     for (const cv of B.caves) {
-      if (cv.side === '-z') { if (z < -12.4 && Math.abs(x - cv.x) < 3.4 + r) return false; }
-      else if (x < -12.4 && Math.abs(z - cv.z) < 3.4 + r) return false;
+      if (cv.side === '-z') { if (z < cClr && Math.abs(x - cv.x) < 3.4 + r) return false; }
+      else if (x < cClr && Math.abs(z - cv.z) < 3.4 + r) return false;
     }
     for (const q of B.ponds) if (dist2(x, z, q.x, q.z) < (q.r * 1.25 + .9 + r) * (q.r * 1.25 + .9 + r)) return false;
     for (const q of placed) if (dist2(x, z, q[0], q[1]) < (q[2] + r) * (q[2] + r)) return false;
@@ -2446,7 +2450,7 @@ function* scatterPropsSteps(B) {
   drop(T => PROP.well(T, rng), 1.3, { near: 5.5, far: 2.6 });
   drop(T => PROP.statue(T, rng), 1.2, { near: 6, far: 2.4 });
   drop(T => PROP.ribcage(T, rng), 2.4, { far: 2.8 });
-  for (let k = 0; k < 3; k++) { const len = rng.range(4, 7); drop(T => PROP.wallRun(T, rng, len, rng.range(1.8, 3.2)), len * .5, { far: 1.6 }); }
+  for (let k = 0, nW = Math.round(3 * AREA_S); k < nW; k++) { const len = rng.range(4, 7); drop(T => PROP.wallRun(T, rng, len, rng.range(1.8, 3.2)), len * .5, { far: 1.6 }); }
   { const g = find(3.2, { far: 3.4 }); if (g) {
       const ry = rng() * TAU, cs = Math.cos(ry), sn = Math.sin(ry);
       for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { if (rng() < .2) continue; const lx = (c - 1.5) * 1.15 + rng.range(-.15, .15), lz = (r - 1) * 1.5 + rng.range(-.15, .15), T = new Soup(); PROP.grave(T, rng); B.put(T, g[0] + lx * cs + lz * sn, g[1] - lx * sn + lz * cs, { ry: ry + rng.range(-.2, .2) }); }
@@ -2456,9 +2460,9 @@ function* scatterPropsSteps(B) {
     } }
   yield .75;
   for (let k = 0; k < 2; k++) { const pi = k % B.paths.length, p = beside(10, B.paths[pi].L - 8, 1.25, 1.1, pi); if (p) drop(T => PROP.cart(T, rng, k === 1), 1.1, { at: p, ry: -p[2] + rng.range(-.3, .3), r: k === 1 ? [0, -p[2] + .4, .22] : undefined }); }
-  for (let k = 0; k < 4; k++) { const pi = k % B.paths.length, p = beside(8, B.paths[pi].L - 6, .75, .3, pi); if (p) { const len = rng.range(2.6, 4.2); drop(T => PROP.palisade(T, rng, len), 1.0, { at: p, ry: -p[2] }); } }
-  for (let k = 0; k < 4; k++) { const pi = k % B.paths.length, p = beside(8, B.paths[pi].L - 6, 1.0, .4, pi); if (p) { const len = rng.range(2.5, 4.5); drop(T => PROP.fence(T, rng, len), 1.2, { at: p, ry: -p[2] + rng.range(-.15, .15) }); } }
-  for (let k = 0; k < 4; k++) { const pi = k % B.paths.length, p = beside(8, B.paths[pi].L - 5, .8, .25, pi); if (p) drop(T => PROP.banner(T, rng, k & 1 ? COL.clothR : COL.clothB), .3, { at: p, ry: -p[2] + HPI * p[3] }); }
+  for (let k = 0, nP = Math.round(4 * MAP_S); k < nP; k++) { const pi = k % B.paths.length, p = beside(8, B.paths[pi].L - 6, .75, .3, pi); if (p) { const len = rng.range(2.6, 4.2); drop(T => PROP.palisade(T, rng, len), 1.0, { at: p, ry: -p[2] }); } }
+  for (let k = 0, nF = Math.round(4 * MAP_S); k < nF; k++) { const pi = k % B.paths.length, p = beside(8, B.paths[pi].L - 6, 1.0, .4, pi); if (p) { const len = rng.range(2.5, 4.5); drop(T => PROP.fence(T, rng, len), 1.2, { at: p, ry: -p[2] + rng.range(-.15, .15) }); } }
+  for (let k = 0, nB = Math.round(4 * MAP_S); k < nB; k++) { const pi = k % B.paths.length, p = beside(8, B.paths[pi].L - 5, .8, .25, pi); if (p) drop(T => PROP.banner(T, rng, k & 1 ? COL.clothR : COL.clothB), .3, { at: p, ry: -p[2] + HPI * p[3] }); }
   { const p = beside(B.paths[0].L * .3, B.paths[0].L * .7, .8, .3, 0); if (p) drop(T => PROP.signpost(T, rng), .3, { at: p, ry: -p[2] }); }
   { const p = beside(12, B.paths[0].L * .6, 1.3, .6, 0); if (p) drop(T => PROP.gibbet(T, rng), .6, { at: p, ry: -p[2] + HPI }); }
   for (const pad of B.pads) {
@@ -2473,29 +2477,30 @@ function* scatterPropsSteps(B) {
     const z = cv.side === '-z' ? cv.z + rng.range(1.8, 7) : cv.z + rng.sign() * rng.range(1.9, 5);
     if (free(x, z, .4, .2)) drop(T => PROP.bones(T, rng, rng.int(4, 7)), .5, { at: [x, z], ao: null });
   }
-  for (let k = 0; k < 5; k++) drop(T => PROP.bones(T, rng, rng.int(3, 5)), .45, { ao: null });
-  for (let k = 0; k < 3; k++) drop(T => PROP.cairn(T, rng), .5, {});
+  for (let k = 0, nBo = Math.round(5 * AREA_S); k < nBo; k++) drop(T => PROP.bones(T, rng, rng.int(3, 5)), .45, { ao: null });
+  for (let k = 0, nCa = Math.round(3 * AREA_S); k < nCa; k++) drop(T => PROP.cairn(T, rng), .5, {});
   yield .765;
   BIOME_DRESS[bio.key]({ B, rng, drop, find, beside, free, at, H, placed, slope });
   yield .78;
-  const trees = []; let ti = 0;
-  for (const [kind, cnt, h0, h1] of bio.trees) for (let k = 0; k < cnt; k++) { const h = rng.range(h0, h1), p = drop(T => PROP[kind](T, rng, h), kind === 'tree' || kind === 'charred' ? .55 : .8, { far: 1.0, water: kind === 'palm' && k < 6 ? 5.5 : 0 }); if (p && kind === 'tree') trees.push([p, h]); if ((ti++ & 1) === 1) yield .78 + .03 * sat(ti / 20); }
-  for (let k = 0; k < bio.webs && k < trees.length; k++) {
+  const trees = [], nTreeTot = Math.max(1, bio.trees.reduce((a, e) => a + Math.round(e[1] * AREA_S), 0)); let ti = 0;
+  for (const [kind, cnt, h0, h1] of bio.trees) for (let k = 0, nC = Math.round(cnt * AREA_S); k < nC; k++) { const h = rng.range(h0, h1), p = drop(T => PROP[kind](T, rng, h), kind === 'tree' || kind === 'charred' ? .55 : .8, { far: 1.0, water: kind === 'palm' && k < Math.round(6 * AREA_S) ? 5.5 : 0 }); if (p && kind === 'tree') trees.push([p, h]); if ((ti++ & 1) === 1) yield .78 + .03 * sat(ti / nTreeTot); }
+  for (let k = 0, nWeb = Math.round(bio.webs * AREA_S); k < nWeb && k < trees.length; k++) {
     const [p, h] = trees[k], y = H(p[0], p[1]), a = rng() * TAU, T = new Soup();
     PROP.web(T, [0, h * .42, 0], [Math.cos(a) * .9, h * .55, Math.sin(a) * .9], [Math.cos(a) * .7, h * .18, Math.sin(a) * .7]);
     B.put(T, p[0], p[1], { y, ao: null });
   }
-  for (let k = 0; k < bio.stumps; k++) drop(T => PROP.stump(T, rng), .4, {});
+  for (let k = 0, nSt = Math.round(bio.stumps * AREA_S); k < nSt; k++) drop(T => PROP.stump(T, rng), .4, {});
   yield .815;
-  for (let k = 0; k < bio.rocks; k++) { const r = rng() < .2 ? rng.range(.6, 1.25) : rng.range(.16, .5); drop(T => T.rock(r, 0, r * .28, 0, mixC(COL.stoneD, COL.stone, rng())), r * .8, { steep: true, roadMin: .25, ao: [0, r * .6, .6] }); if ((k & 15) === 15) yield .815 + .018 * (k + 1) / Math.max(1, bio.rocks); }
-  for (let k = 0; k < bio.tufts; k++) {
+  const nRocks = Math.round(bio.rocks * AREA_S), nTufts = Math.round(bio.tufts * AREA_S);
+  for (let k = 0; k < nRocks; k++) { const r = rng() < .2 ? rng.range(.6, 1.25) : rng.range(.16, .5); drop(T => T.rock(r, 0, r * .28, 0, mixC(COL.stoneD, COL.stone, rng())), r * .8, { steep: true, roadMin: .25, ao: [0, r * .6, .6] }); if ((k & 15) === 15) yield .815 + .018 * (k + 1) / Math.max(1, nRocks); }
+  for (let k = 0; k < nTufts; k++) {
     const x = rng.range(-BH + .8, BH - .8), z = rng.range(-BH + .8, BH - .8);
-    if (B.dRoadAt(x, z) >= ROAD_HALF + .35 && waterD(x, z) >= 1.1 && slope(x, z) <= .5 && !(Math.abs(x - B.kx) < 5.4 && z < -11.6)) {
+    if (B.dRoadAt(x, z) >= ROAD_HALF + .35 && waterD(x, z) >= 1.1 && slope(x, z) <= .5 && !(Math.abs(x - B.kx) < 5.4 && z < GATE_Z - .2)) {
       const T = new Soup(); PROP.tuft(T, rng); B.put(T, x, z, { ao: null, s: rng.range(.8, 1.5) });
     }
-    if ((k & 63) === 63) yield .833 + .014 * (k + 1) / Math.max(1, bio.tufts);
+    if ((k & 63) === 63) yield .833 + .014 * (k + 1) / Math.max(1, nTufts);
   }
-  for (let k = 0; k < 60; k++) {
+  for (let k = 0, nPeb = Math.round(60 * MAP_S); k < nPeb; k++) {
     const rt = B.paths[k % B.paths.length], lo = Math.max(rt.drawFrom, 16), hi = Math.min(rt.drawTo, rt.n - 12);
     if (lo >= hi) continue;
     const i = rng.int(lo, hi), side = rng.sign(), d = ROAD_HALF + rng.range(.1, .45), x = rt.px[i] - rt.tz[i] * side * d, z = rt.pz[i] + rt.tx[i] * side * d;
@@ -2634,18 +2639,18 @@ Object.assign(PROP, {
 });
 
 const BIOME_DRESS = {
-  ashen(X) { for (let k = 0; k < 3; k++) X.drop(T => PROP.log(T, X.rng), .9, { far: 1.2 }); },
+  ashen(X) { for (let k = 0, n = Math.round(3 * AREA_S); k < n; k++) X.drop(T => PROP.log(T, X.rng), .9, { far: 1.2 }); },
   frost(X) {
     const { B, rng, drop } = X, snow = B.bio.coverCol;
-    for (let k = 0; k < 30; k++) { const r = rng.range(.5, 1.25); drop(T => PROP.drift(T, rng, r, snow), r * .35, { roadMin: .5, ao: null, steep: true }); }
+    for (let k = 0, n = Math.round(30 * AREA_S); k < n; k++) { const r = rng.range(.5, 1.25); drop(T => PROP.drift(T, rng, r, snow), r * .35, { roadMin: .5, ao: null, steep: true }); }
     for (const q of B.ponds) for (let k = 0; k < 2; k++) { const a = rng() * TAU, d = q.r + rng.range(.9, 1.3); X.at(q.x + Math.cos(a) * d, q.z + Math.sin(a) * d, T => PROP.crystal(T, rng, COL.ice, .03), .5); }
-    for (let k = 0; k < 5; k++) drop(T => PROP.crystal(T, rng, COL.ice, .03), .5, { water: 3.2 });
-    for (let k = 0; k < 2; k++) drop(T => PROP.log(T, rng), .9, { far: 1.2 });
+    for (let k = 0, n = Math.round(5 * AREA_S); k < n; k++) drop(T => PROP.crystal(T, rng, COL.ice, .03), .5, { water: 3.2 });
+    for (let k = 0, n = Math.round(2 * AREA_S); k < n; k++) drop(T => PROP.log(T, rng), .9, { far: 1.2 });
     if (B.ponds[0]) B.env.push({ x: B.ponds[0].x, y: B.ponds[0].y + .9, z: B.ponds[0].z, c: 0x7fc8ff, I: 6, d: 7 });
   },
   fen(X) {
     const { B, rng, drop } = X;
-    for (let k = 0; k < 52; k++) {
+    for (let k = 0, n = Math.round(52 * MAP_S); k < n; k++) {
       const u = rng.int(2, B.SP.length - 2), a = B.SP[u - 1], b = B.SP[u + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, off = rng.sign() * rng.range(.95, 1.9), x = B.SP[u][0] - dz / l * off, z = B.SP[u][1] + dx / l * off;
       if (Math.abs(x) > BH - .8 || Math.abs(z) > BH - .8 || B.dRoadAt(x, z) < ROAD_HALF + .9) continue;
       X.at(x, z, T => PROP.reeds(T, rng), 0);
@@ -2655,23 +2660,23 @@ const BIOME_DRESS = {
       for (let k = 0; k < 4; k++) { const a = rng() * TAU, d = q.r * rng.range(0, .55), T = new Soup(); PROP.lily(T, rng); B.put(T, q.x + Math.cos(a) * d, q.z + Math.sin(a) * d, { y: q.y + .012, ao: null }); }
     }
     const sh = [];
-    for (let k = 0; k < 16; k++) { const p = drop(T => PROP.shroom(T, rng), .35, { ao: null }); if (p) sh.push(p); }
+    for (let k = 0, n = Math.round(16 * AREA_S); k < n; k++) { const p = drop(T => PROP.shroom(T, rng), .35, { ao: null }); if (p) sh.push(p); }
     for (let k = 0; k < Math.min(2, sh.length); k++) B.env.push({ x: sh[k][0], y: X.H(sh[k][0], sh[k][1]) + .7, z: sh[k][1], c: 0x45e0b8, I: 5, d: 6 });
-    for (let k = 0; k < 5; k++) drop(T => PROP.log(T, rng), .9, { far: 1.2 });
+    for (let k = 0, n = Math.round(5 * AREA_S); k < n; k++) drop(T => PROP.log(T, rng), .9, { far: 1.2 });
   },
   ember(X) {
     const { B, rng, drop } = X, cols = [COL.stoneD, COL.stone, C(0x5a2a22), COL.stoneD];
-    for (let k = 0; k < 9; k++) drop(T => PROP.basalt(T, rng), 1.0, { far: 1.4 });
-    for (let k = 0; k < 6; k++) { const hh = rng.range(2.0, 4.2); drop(T => PROP.spire(T, rng, hh, cols), hh * .28, { far: 1.6, steep: true }); }
-    for (let k = 0; k < 4; k++) { const p = drop(T => PROP.vent(T, rng), .8, { far: 2.2 }); if (p) B.fires.push({ x: p[0], y: X.H(p[0], p[1]) + .12, z: p[1], size: .5, fx: { layers: 0, smoke: 1.3, embers: 1.1, glow: .55 } }); }
+    for (let k = 0, n = Math.round(9 * AREA_S); k < n; k++) drop(T => PROP.basalt(T, rng), 1.0, { far: 1.4 });
+    for (let k = 0, n = Math.round(6 * AREA_S); k < n; k++) { const hh = rng.range(2.0, 4.2); drop(T => PROP.spire(T, rng, hh, cols), hh * .28, { far: 1.6, steep: true }); }
+    for (let k = 0, n = Math.round(4 * AREA_S); k < n; k++) { const p = drop(T => PROP.vent(T, rng), .8, { far: 2.2 }); if (p) B.fires.push({ x: p[0], y: X.H(p[0], p[1]) + .12, z: p[1], size: .5, fx: { layers: 0, smoke: 1.3, embers: 1.1, glow: .55 } }); }
     if (B.bridges[0]) B.env.push({ x: B.bridges[0].x, y: B.crosses[0].wlc + .55, z: B.bridges[0].z, c: 0xff5a1e, I: 44, d: 9, flick: 1 });
     if (B.ponds[0]) { const q = B.ponds[0]; B.env.push({ x: q.x, y: q.y + .7, z: q.z, c: 0xff5a1e, I: 40, d: 9, flick: 1 }); }
     if (B.fallAt) B.env.push({ x: B.fallAt.x - B.fallAt.ox * 1.2, y: B.fallAt.y + .6, z: B.fallAt.z - B.fallAt.oz * 1.2, c: 0xff5a1e, I: 36, d: 8, flick: 1 });
   },
   dunes(X) {
     const { B, rng, drop } = X, cols = B.bio.strata.map(h => C(h));
-    for (let k = 0; k < 11; k++) drop(T => PROP.cactus(T, rng), .4, { far: .9 });
-    for (let k = 0; k < 6; k++) { const hh = rng.range(2.2, 4.6); drop(T => PROP.spire(T, rng, hh, cols), hh * .28, { far: 1.6, steep: true }); }
+    for (let k = 0, n = Math.round(11 * AREA_S); k < n; k++) drop(T => PROP.cactus(T, rng), .4, { far: .9 });
+    for (let k = 0, n = Math.round(6 * AREA_S); k < n; k++) { const hh = rng.range(2.2, 4.6); drop(T => PROP.spire(T, rng, hh, cols), hh * .28, { far: 1.6, steep: true }); }
     for (const q of B.ponds) {
       for (let k = 0; k < 4; k++) { const a = rng() * TAU, d = q.r + rng.range(1.1, 1.9), h = rng.range(3, 4.4); X.at(q.x + Math.cos(a) * d, q.z + Math.sin(a) * d, T => PROP.palm(T, rng, h), .5); }
       for (let k = 0; k < 7; k++) { const a = rng() * TAU, d = q.r * rng.range(.8, 1.2); X.at(q.x + Math.cos(a) * d, q.z + Math.sin(a) * d, T => PROP.reeds(T, rng), 0); }
@@ -2694,11 +2699,11 @@ function initLights() {
   const S = R.scene;
   LT.hemi = new THREE.HemisphereLight(0x6d83bd, 0x1c1f2a, 1.15); S.add(LT.hemi);
   const moon = LT.moon = new THREE.DirectionalLight(0xa9c0f6, 1.55); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048);
-  const sc = moon.shadow.camera; sc.left = -31; sc.right = 31; sc.top = 31; sc.bottom = -31; sc.near = 5; sc.far = 130; moon.shadow.bias = -0.0005; moon.shadow.normalBias = 0.06;
+  const sc = moon.shadow.camera, ms = Math.ceil(31 * MAP_S); sc.left = -ms; sc.right = ms; sc.top = ms; sc.bottom = -ms; sc.near = 5; sc.far = Math.round(130 * MAP_S); moon.shadow.bias = -0.0005; moon.shadow.normalBias = 0.06;
   S.add(moon); S.add(moon.target);
   LT.fill = new THREE.DirectionalLight(0x4a5f96, 0.3); LT.fill.position.set(30, 14, 34); S.add(LT.fill);
-  const b = LT.beacon = new THREE.PointLight(0xff8a3a, 0, 80, 2); b.castShadow = true; b.shadow.mapSize.set(1024, 1024);
-  b.shadow.camera.near = .5; b.shadow.camera.far = 80; b.shadow.bias = -0.004; b.shadow.normalBias = 0.05; S.add(b);
+  const bf = Math.round(80 * MAP_S), b = LT.beacon = new THREE.PointLight(0xff8a3a, 0, bf, 2); b.castShadow = true; b.shadow.mapSize.set(1024, 1024);
+  b.shadow.camera.near = .5; b.shadow.camera.far = bf; b.shadow.bias = -0.004; b.shadow.normalBias = 0.05; S.add(b);
   for (let i = 0; i < 3; i++) {
     const s = new THREE.SpotLight(0xff9646, 0, 17, 1.12, .85, 2); s.castShadow = true; s.shadow.mapSize.set(1024, 1024);
     s.shadow.camera.near = .4; s.shadow.camera.far = 18; s.shadow.bias = -0.0025; s.shadow.normalBias = 0.04;
@@ -3087,7 +3092,7 @@ function clearFX() { FX.parts.length = 0; FX.smokes.length = 0; FX.timed.length 
 
 const WX = { mesh: null, u: null, fade: 1 };
 function initWeather() {
-  const N = 2600, g = new THREE.InstancedBufferGeometry(), rng = makeRng(4242), seed = new Float32Array(N * 4);
+  const wxH = BH + 7, wxW = wxH * 2, N = Math.round(2600 * (wxH / 24) * (wxH / 24)), g = new THREE.InstancedBufferGeometry(), rng = makeRng(4242), seed = new Float32Array(N * 4);
   for (let i = 0; i < N; i++) { seed[i * 4] = rng(); seed[i * 4 + 1] = rng(); seed[i * 4 + 2] = rng(); seed[i * 4 + 3] = (i + .5) / N; }
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   g.setAttribute('iSeed', new THREE.InstancedBufferAttribute(seed, 4)); g.instanceCount = N;
@@ -3106,9 +3111,9 @@ void main(){
   float base = uN.x + uN.y, isS = step(base, iSeed.w) * step(iSeed.w, base + uStorm.x), isB = max(step(iSeed.w, uN.y), isS), show = step(iSeed.w, base + uStorm.x);
   vec3 vel = mix(uVelA, uVelB, isB), al = mix(uAlA, uAlB, isB); vec2 sway = mix(uSwayA, uSwayB, isB), sz = mix(uSizeA, uSizeB, isB), yr = mix(uYA, uYB, isB); vec4 cp = mix(uColA, uColB, isB);
   float r1 = fract(iSeed.w * 91.7 + iSeed.x * 3.1), r2 = fract(iSeed.w * 357.3 + iSeed.z * 5.7), span = max(yr.y - yr.x, 0.01);
-  vec3 p = vec3(iSeed.x * 48.0, iSeed.y * span, iSeed.z * 48.0) + (vel * uTime + uGust) * (0.65 + 0.7 * r1);
+  vec3 p = vec3(iSeed.x * ${wxW.toFixed(1)}, iSeed.y * span, iSeed.z * ${wxW.toFixed(1)}) + (vel * uTime + uGust) * (0.65 + 0.7 * r1);
   p.x += sin(uTime * sway.y * (0.6 + r2) + iSeed.y * 40.0) * sway.x; p.z += cos(uTime * sway.y * (0.5 + r1) + iSeed.x * 40.0) * sway.x; p.y += sin(uTime * sway.y * 0.7 + r1 * 30.0) * sway.x * 0.3;
-  p.x = mod(p.x, 48.0) - 24.0; p.z = mod(p.z, 48.0) - 24.0; p.y = mod(p.y, span) + yr.x;
+  p.x = mod(p.x, ${wxW.toFixed(1)}) - ${wxH.toFixed(1)}; p.z = mod(p.z, ${wxW.toFixed(1)}) - ${wxH.toFixed(1)}; p.y = mod(p.y, span) + yr.x;
   float size = mix(sz.x, sz.y, r2);
   vec4 mv = viewMatrix * vec4(p, 1.0);
   vec3 vv = (viewMatrix * vec4(vel + uGustV, 0.0)).xyz; float vl = length(vv.xy); vec2 dir = vl > 0.0001 ? vv.xy / vl : vec2(0.0, 1.0);
@@ -3116,7 +3121,7 @@ void main(){
   gl_Position = show > 0.5 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
   vec3 L = uAmb; for (int i = 0; i < 12; i++) { vec3 d = uLightPos[i] - p; L += uLightCol[i] / (dot(d, d) + 3.0); }
   float tw = al.y > 0.0 ? pow(max(0.0, sin(uTime * al.y * (0.5 + r1) + r2 * 60.0)), 4.0) : 1.0;
-  float ef = smoothstep(24.0, 21.0, max(abs(p.x), abs(p.z))) * smoothstep(yr.x, yr.x + 0.5, p.y) * smoothstep(yr.y, yr.y - 1.2, p.y);
+  float ef = smoothstep(${wxH.toFixed(1)}, ${(wxH - 3).toFixed(1)}, max(abs(p.x), abs(p.z))) * smoothstep(yr.x, yr.x + 0.5, p.y) * smoothstep(yr.y, yr.y - 1.2, p.y);
   vCol = vec4(cp.rgb * mix(vec3(1.0), L, cp.a), al.x * tw * ef * uFade * mix(1.0, uStorm.y, isS)); vAdd = 1.0 - cp.a; vUv = position.xy;
 }`,
     fragmentShader: `precision highp float; varying vec4 vCol; varying vec2 vUv; varying float vAdd;
@@ -5052,11 +5057,11 @@ const BOSS_EX = {
 };
 function bossExtra(ty) { return G.mode === 'campaign' && G.stage === 4 ? BOSS_EX[ty] || null : null; }
 const STAGE_SPECS = [
-  { L: [66, 84], pads: [10, 11], bias: 'even' },
-  { L: [60, 76], pads: [9, 10], bias: 'front' },
-  { L: [68, 82], pads: [9, 10], bias: 'even', fork: true, shortL: [46, 56] },
-  { L: [52, 68], pads: [8, 9], bias: 'front' },
-  { L: [60, 76], pads: [8, 9], bias: 'front' },
+  { L: [77, 98], pads: [10, 11], bias: 'even' },
+  { L: [70, 89], pads: [9, 10], bias: 'front' },
+  { L: [79, 96], pads: [9, 10], bias: 'even', fork: true, shortL: [54, 65] },
+  { L: [61, 79], pads: [8, 9], bias: 'front' },
+  { L: [70, 89], pads: [8, 9], bias: 'front' },
 ];
 function buildWave(k, level, maxK = 5) {
   const q = [], boss = k === maxK, lv = 1 + .25 * level;
@@ -5271,16 +5276,16 @@ function startCrumble() {
   G.mons.length = 0; G.men.length = 0; G.arrows.length = 0; G.shells.length = 0; G.zones.length = 0;
   for (const t of towers) { t.archers.length = 0; t.alive = false; t.state = 'gone'; }
   // 碎片 delay 決定轉場長度，屬模擬；用每個戰場自己的 RNG，Node 與瀏覽器才會一致
-  const q = makeRng(B.seed * 613 + 29);
-  for (const p of B.pieces) p.delay = .25 + q() * .9 + sat((36 - (p.cx + p.cz)) / 72) * 1.3 + (p.kind !== 'chunk' ? .2 : 0);
+  const q = makeRng(B.seed * 613 + 29), span = 2 * BH;
+  for (const p of B.pieces) p.delay = .25 + q() * .9 + sat((span - (p.cx + p.cz)) / (span * 2)) * 1.3 + (p.kind !== 'chunk' ? .2 : 0);
   emit('phase', { phase: 'crumble', B, mons, men, towers });
 }
 function startRise(nextB) {
   const prevB = G.B, prevTowers = G.towers.slice();
   G.towers.length = 0;
   const B = G.B = nextB || buildNextBoard();
-  B.lit = false; B.igniteAt = 0; const q = makeRng(B.seed * 619 + 31);
-  for (const p of B.pieces) p.delay = sat((p.cx + p.cz + 36) / 72) * 1.7 + q() * .25 + (p.kind === 'chunk' ? 0 : 2.0 + q() * .3);
+  B.lit = false; B.igniteAt = 0; const q = makeRng(B.seed * 619 + 31), span = 2 * BH;
+  for (const p of B.pieces) p.delay = sat((p.cx + p.cz + span) / (span * 2)) * 1.7 + q() * .25 + (p.kind === 'chunk' ? 0 : 2.0 + q() * .3);
   emit('phase', { phase: 'rise', B, prevB, prevTowers });
 }
 function beginBattle(first) {
@@ -8460,7 +8465,8 @@ function presentDraw(dt) {
 const TITLE = { t: 0, T: 6.3, ign: 0, lit: false };
 function titleBegin(B) {
   TITLE.t = 0; TITLE.ign = 0; TITLE.lit = false; R.fade = 0; setBoardCasting(B, true);
-  for (const p of B.pieces) { p.td = .5 + sat((p.cx + p.cz + 36) / 72) * 1.5 + vrnd() * .25 + (p.kind === 'chunk' ? 0 : 1.4 + vrnd() * .3); p.set = false; p.mesh.visible = false; }
+  const span = 2 * BH;
+  for (const p of B.pieces) { p.td = .5 + sat((p.cx + p.cz + span) / (span * 2)) * 1.5 + vrnd() * .25 + (p.kind === 'chunk' ? 0 : 1.4 + vrnd() * .3); p.set = false; p.mesh.visible = false; }
   sfx('rise', 0, 0, 1);
 }
 function presentTitle(dt) {
@@ -8484,12 +8490,12 @@ function titleSkip() {
 function titleCamera(dt) {
   const T = TITLE; CAM.man = false; CAM.za = null;
   if (T.t >= T.T) {
-    CAM.yaw = angDamp(CAM.yaw, PI / 4 + (T.t - T.T) * .045, 5, dt); CAM.elev = damp(CAM.elev, 36 * PI / 180, 3, dt); CAM.zoom = damp(CAM.zoom, .64, 3, dt);
+    CAM.yaw = angDamp(CAM.yaw, PI / 4 + (T.t - T.T) * .045, 5, dt); CAM.elev = damp(CAM.elev, 36 * PI / 180, 3, dt); CAM.zoom = damp(CAM.zoom, .73, 3, dt);
     CAM.x = CAM.sx = CAM.fx = damp(CAM.x, 0, 3, dt); CAM.z = CAM.sz = CAM.fz = damp(CAM.z, 0, 3, dt); CAM.y = damp(CAM.y, 1.2, 3, dt);
     return;
   }
   const e = easeInOut(T.t / T.T);
-  CAM.yaw = PI / 4 + (T.t - T.T) * .045 - 1.2 * (1 - e); CAM.elev = lerp(60, 36, e) * PI / 180; CAM.zoom = lerp(.45, .64, e);
+  CAM.yaw = PI / 4 + (T.t - T.T) * .045 - 1.2 * (1 - e); CAM.elev = lerp(60, 36, e) * PI / 180; CAM.zoom = lerp(.52, .73, e);
   CAM.x = CAM.sx = CAM.fx = 0; CAM.z = CAM.sz = CAM.fz = 0; CAM.y = lerp(-3, 1.2, e);
 }
 
@@ -8712,7 +8718,7 @@ Object.assign(EV_HANDLERS, {
 });
 
 
-const CAM = { yaw: PI / 4, elev: 38 * PI / 180, dist: 90, x: 0, y: 0, z: 0, zoom: 1, fx: 0, fz: 0, sx: 0, sz: 0, man: false, mx: 0, mz: 0, mzoom: 1, base: 27, aspect: 1.6, za: null };
+const CAM = { yaw: PI / 4, elev: 38 * PI / 180, dist: Math.round(90 * MAP_S), x: 0, y: 0, z: 0, zoom: 1, fx: 0, fz: 0, sx: 0, sz: 0, man: false, mx: 0, mz: 0, mzoom: 1, base: +(BH * 1.9).toFixed(1), aspect: 1.6, za: null };
 const _cr = new THREE.Vector3(), _cu = new THREE.Vector3(), _cd = new THREE.Vector3(), _ct = new THREE.Vector3();
 function applyCamera() {
   const cam = R.cam, e = CAM.elev, sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
@@ -8725,7 +8731,7 @@ function applyCamera() {
   R.sub.set((u - us) / R.px, (v - vs) / R.px);
   R.ditherOfs.set(((Math.round(us / R.px) % 8) + 8) % 8, ((Math.round(vs / R.px) % 8) + 8) % 8);
   _ct.addScaledVector(_cr, us - u).addScaledVector(_cu, vs - v);
-  cam.left = -vh * aspect / 2; cam.right = vh * aspect / 2; cam.top = vh / 2; cam.bottom = -vh / 2; cam.near = 1; cam.far = 210;
+  cam.left = -vh * aspect / 2; cam.right = vh * aspect / 2; cam.top = vh / 2; cam.bottom = -vh / 2; cam.near = 1; cam.far = Math.round(210 * MAP_S);
   cam.position.copy(_ct).addScaledVector(_cd, CAM.dist); cam.up.set(0, 1, 0); cam.lookAt(_ct);
   cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
   R.focusZ = CAM.dist;
@@ -8743,7 +8749,7 @@ function updateCamera(dt) {
     }
     for (const t of G.towers) if (t.recent > 5) { const w = Math.min(4, t.recent / 20); wx += t.x * w; wz += t.z * w; ws += w; }
   }
-  let tx = wx / ws, tz = wz / ws; const l = Math.hypot(tx, tz), lim = lerp(10.5, 6.5, smooth(.62, 1.15, CAM.aspect)); if (l > lim) { tx *= lim / l; tz *= lim / l; }
+  let tx = wx / ws, tz = wz / ws; const l = Math.hypot(tx, tz), lim = lerp(10.5, 6.5, smooth(.62, 1.15, CAM.aspect)) * MAP_S; if (l > lim) { tx *= lim / l; tz *= lim / l; }
   const away = G.phase === 'clear' || G.phase === 'crumble' || G.phase === 'gen' || G.phase === 'rise';
   if (away) { tx = 0; tz = 0; }
   CAM.fx = damp(CAM.fx, tx, .9, dt); CAM.fz = damp(CAM.fz, tz, .9, dt);
@@ -8753,7 +8759,7 @@ function updateCamera(dt) {
   if (CAM.man) { CAM.x = CAM.sx = CAM.mx; CAM.z = CAM.sz = CAM.mz; CAM.zoom = CAM.mzoom; }
   else {
     CAM.x = CAM.sx; CAM.z = CAM.sz;
-    const zt = away ? .62 : (G.phase === 'defeat' ? .92 : (boss ? 1.14 : 1));
+    const zt = away ? .72 : (G.phase === 'defeat' ? .92 : (boss ? 1.14 : 1));
     CAM.zoom = damp(CAM.zoom, zt, zt < CAM.zoom ? 1.1 : .7, dt);
   }
   CAM.y = damp(CAM.y, away ? -2.2 : .4, 1, dt);
@@ -8761,17 +8767,17 @@ function updateCamera(dt) {
 }
 
 function camGrab() { if (!CAM.man) { CAM.man = true; CAM.mx = CAM.x; CAM.mz = CAM.z; CAM.mzoom = CAM.zoom; } }
-function camZoomMin() { return Math.min(1, CAM.base * CAM.aspect / 56, CAM.base / 46); }
+function camZoomMin() { return Math.min(1, CAM.base * CAM.aspect / (64 * MAP_S), CAM.base / (52 * MAP_S)); }
 function camPan(dx, dy) {
   if (G.phase === 'crumble' || G.phase === 'gen' || G.phase === 'rise' || G.phase === 'clear' || G.phase === 'title') return;
-  camGrab(); const upp = CAM.base * CAM.aspect / CAM.mzoom / R.dw, se = Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw), du = dx * upp, dv = -dy * upp;
-  CAM.mx = clamp(CAM.mx - cy * du + sy * dv / se, -17, 17); CAM.mz = clamp(CAM.mz + sy * du + cy * dv / se, -17, 17);
+  camGrab(); const upp = CAM.base * CAM.aspect / CAM.mzoom / R.dw, se = Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw), du = dx * upp, dv = -dy * upp, lim = BH - 1;
+  CAM.mx = clamp(CAM.mx - cy * du + sy * dv / se, -lim, lim); CAM.mz = clamp(CAM.mz + sy * du + cy * dv / se, -lim, lim);
 }
 function camZoomAt(f, px, py) {
   if (G.phase === 'crumble' || G.phase === 'gen' || G.phase === 'rise' || G.phase === 'clear' || G.phase === 'title') return;
   camGrab(); const z0 = CAM.mzoom, z1 = clamp(z0 * f, camZoomMin(), 3), k = 1 - z0 / z1, upp = CAM.base * CAM.aspect / z0 / R.dw;
-  const a = (px - R.dw / 2) * upp * k, b = -(py - R.dh / 2) * upp * k / Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
-  CAM.mx = clamp(CAM.mx + cy * a - sy * b, -17, 17); CAM.mz = clamp(CAM.mz - sy * a - cy * b, -17, 17); CAM.mzoom = z1;
+  const a = (px - R.dw / 2) * upp * k, b = -(py - R.dh / 2) * upp * k / Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw), lim = BH - 1;
+  CAM.mx = clamp(CAM.mx + cy * a - sy * b, -lim, lim); CAM.mz = clamp(CAM.mz - sy * a - cy * b, -lim, lim); CAM.mzoom = z1;
 }
 function camReset() { CAM.man = false; CAM.za = null; }
 function camZoomTo(z, px, py, rate) { CAM.za = { to: clamp(z, camZoomMin(), 3), px: px === undefined ? R.dw / 2 : px, py: py === undefined ? R.dh / 2 : py, rate }; }
@@ -8781,7 +8787,7 @@ function camZoomBy(f) { camZoomTo(camZoomNow() * f); }
 function sfx(name, x, z, gain = 1, p = 0) {
   if (!AU.ready) return;
   const dx = x - CAM.x, dz = z - CAM.z, u = dx * Math.cos(CAM.yaw) - dz * Math.sin(CAM.yaw);
-  AU.play(name, clamp(u / ((R.viewW || 40) * .5), -1, 1) * .75, gain * clamp(1.12 - Math.hypot(dx, dz) / 46, .4, 1) * (.72 + .28 * CAM.zoom), p);
+  AU.play(name, clamp(u / ((R.viewW || 40) * .5), -1, 1) * .75, gain * clamp(1.12 - Math.hypot(dx, dz) / (46 * MAP_S), .4, 1) * (.72 + .28 * CAM.zoom), p);
 }
 
 function step(rdt) {

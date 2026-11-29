@@ -1,5 +1,6 @@
 
-const BH = 18, CHUNK = 6, NCH = 6, CELL = 0.5, ROAD_HALF = 1.25, PATH_STEP = 0.3;
+const BH = 21, CHUNK = 7, NCH = 6, CELL = 0.5, ROAD_HALF = 1.25, PATH_STEP = 0.3;
+const MAP_S = BH / 18, AREA_S = MAP_S * MAP_S, GATE_Z = -(BH - 6.6), KEEP_Z = GATE_Z - 0.95, CAVE_X = -(BH - 3.4), CAVE_IN = -(BH - 0.4), CAVE_OUT = -(BH - 6.0);
 
 function segDist2(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
@@ -119,11 +120,11 @@ function polyMinDist(poly, x, z, i0 = 0, i1 = poly.length - 1) {
 }
 
 function tryRoad(rng, spec) {
-  const zc = rng.range(-6.5, 9), kx = rng.range(0.5, 10.5);
-  const way = [[-17.6, zc], [-12.0, zc]];
-  const endA = [kx, -6.2], endB = [kx, -11.4];
+  const zc = rng.range(-(BH - 11.5), BH - 9), kx = rng.range(0.5, BH - 7.5);
+  const way = [[CAVE_IN, zc], [CAVE_OUT, zc]];
+  const endA = [kx, GATE_Z + 5.2], endB = [kx, GATE_Z];
   let cur = way[1], dir = 0;
-  const nMid = spec ? (spec.fork ? 6 : rng.int(spec.L[0] < 60 ? 3 : 4, spec.L[1] <= 70 ? 5 : spec.L[1] <= 76 ? 6 : 7)) : rng.int(4, 7);
+  const nMid = spec ? (spec.fork ? 6 : rng.int(spec.L[0] < 60 * MAP_S ? 3 : 4, spec.L[1] <= 70 * MAP_S ? 5 : spec.L[1] <= 76 * MAP_S ? 6 : 7)) : rng.int(4, 7);
   const clearOf = (px, pz, upto) => {
     for (let i = 0; i < upto; i++) {
       const d2 = segDist2(px, pz, way[i][0], way[i][1], way[i + 1][0], way[i + 1][1]);
@@ -134,12 +135,12 @@ function tryRoad(rng, spec) {
   for (let k = 0; k < nMid; k++) {
     let ok = false;
     for (let t = 0; t < 30 && !ok; t++) {
-      const a = dir + rng.range(-2.3, 2.3), len = rng.range(5.5, 11.5);
+      const a = dir + rng.range(-2.3, 2.3), len = rng.range(5.5 * MAP_S, 11.5 * MAP_S);
       const px = cur[0] + Math.cos(a) * len, pz = cur[1] + Math.sin(a) * len;
-      if (px < -10.5 || px > 14.2 || pz < -6.5 || pz > 14.2) continue;
-      if (px + pz > 24) continue;
+      if (px < -(BH - 7.5) || px > BH - 3.8 || pz < GATE_Z + 4.9 || pz > BH - 3.8) continue;
+      if (px + pz > 2 * BH - 12) continue;
       const dkx = px - kx;
-      if (dkx < 6.5 && dkx > -6.5 && pz < -4) continue;
+      if (dkx < 6.5 && dkx > -6.5 && pz < GATE_Z + 7.4) continue;
       if (!clearOf(px, pz, way.length - 2)) continue;
       let bad = false;
       const cx0 = cur[0], cz0 = cur[1], dx = px - cx0, dz = pz - cz0;
@@ -158,19 +159,19 @@ function tryRoad(rng, spec) {
     if (!ok) return null;
   }
   way.push(endA, endB);
-  const loL = spec ? spec.L[0] : 58, hiL = spec ? spec.L[1] : 92, gap = Math.round(10 / PATH_STEP);
+  const loL = spec ? spec.L[0] : Math.round(58 * MAP_S), hiL = spec ? spec.L[1] : Math.round(92 * MAP_S), gap = Math.round(10 / PATH_STEP);
   // 保守快篩：絕不誤殺可通過原版驗證的候選，僅提前排除確定失敗者
   const fn = smoothFlat(way, PATH_STEP, 10, _PX, _PZ, loL - 0.5);
   if (!fn) return null;
-  _PX[fn - 1] = kx; _PZ[fn - 1] = -11.4;
+  _PX[fn - 1] = kx; _PZ[fn - 1] = GATE_Z;
   const fL = (fn - 1) * PATH_STEP;
   if (fL < loL - 0.5 || fL > hiL + 0.5) return null;
   for (let i = 0; i < fn; i++) {
     const x = _PX[i], z = _PZ[i], s = i * PATH_STEP, dkx = x - kx;
-    if (x > 15.35 || z > 15.35 || z < -11.65 || x + z > 26.05) return null;
-    if (s > 7.5 && x < -12.25) return null;
-    if (s < fL - 6.0 && dkx < 5.55 && dkx > -5.55 && z < -8.65) return null;
-    if (s > 7.5 && s < fL - 6.5 && z < -9.25) return null;
+    if (x > BH - 2.65 || z > BH - 2.65 || z < GATE_Z - 0.25 || x + z > 2 * BH - 9.95) return null;
+    if (s > 7.5 && x < -(BH - 5.75)) return null;
+    if (s < fL - 6.0 && dkx < 5.55 && dkx > -5.55 && z < GATE_Z + 2.75) return null;
+    if (s > 7.5 && s < fL - 6.5 && z < GATE_Z + 2.15) return null;
     if (i >= 4 && i < fn - 4 && curvFastBad(_PX, _PZ, i)) return null;
   }
   for (let i = 0; i < fn - gap; i += 4) {
@@ -189,15 +190,15 @@ function tryRoad(rng, spec) {
   }
   let poly = relax(catmull(way, PATH_STEP), 10);
   poly = resample(poly, PATH_STEP);
-  poly[poly.length - 1] = [kx, -11.4];
+  poly[poly.length - 1] = [kx, GATE_Z];
   const n = poly.length, L = (n - 1) * PATH_STEP;
   if (L < loL || L > hiL) return null;
   for (let i = 0; i < n; i++) {
     const [x, z] = poly[i], s = i * PATH_STEP;
-    if (x > 15.3 || z > 15.3 || z < -11.6 || x + z > 26) return null;
-    if (s > 7 && x < -12.2) return null;
-    if (s < L - 5.5 && Math.abs(x - kx) < 5.6 && z < -8.6) return null;
-    if (s > 7 && s < L - 6 && (z < -9.2)) return null;
+    if (x > BH - 2.7 || z > BH - 2.7 || z < GATE_Z - 0.2 || x + z > 2 * BH - 10) return null;
+    if (s > 7 && x < -(BH - 5.8)) return null;
+    if (s < L - 5.5 && Math.abs(x - kx) < 5.6 && z < GATE_Z + 2.8) return null;
+    if (s > 7 && s < L - 6 && (z < GATE_Z + 2.2)) return null;
     for (let j = i + gap; j < n; j += 2) if (Math.hypot(poly[j][0] - x, poly[j][1] - z) < 6.0) return null;
     if (i >= 4 && i < n - 4) {
       const a = Math.atan2(poly[i][1] - poly[i - 4][1], poly[i][0] - poly[i - 4][0]), b = Math.atan2(poly[i + 4][1] - poly[i][1], poly[i + 4][0] - poly[i][0]);
@@ -210,12 +211,12 @@ function tryRoad(rng, spec) {
 function tryStream(rng, road) {
   const { poly, L, kx } = road;
   for (let t = 0; t < 60; t++) {
-    const sx = rng.range(-10, 12), sz = rng.range(-12.5, 2);
-    if (Math.abs(sx - kx) < 7 && sz < -7) continue;
+    const sx = rng.range(-(BH - 8), BH - 6), sz = rng.range(-(BH - 5.5), BH - 16);
+    if (Math.abs(sx - kx) < 7 && sz < GATE_Z + 4.4) continue;
     if (polyMinDist(poly, sx, sz)[0] < 3.6) continue;
     const front = rng.chance(0.6);
-    const ex = front ? rng.range(-13, 13) : BH + 0.6, ez = front ? BH + 0.6 : rng.range(-7, 13);
-    const mx = (sx + ex) / 2 + rng.range(-5, 5), mz = (sz + ez) / 2 + rng.range(-5, 5);
+    const ex = front ? rng.range(-(BH - 5), BH - 5) : BH + 0.6, ez = front ? BH + 0.6 : rng.range(GATE_Z + 4.4, BH - 5);
+    const mx = (sx + ex) / 2 + rng.range(-5 * MAP_S, 5 * MAP_S), mz = (sz + ez) / 2 + rng.range(-5 * MAP_S, 5 * MAP_S);
     const raw = [];
     for (let k = 0; k <= 40; k++) { const u = k / 40, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u; raw.push([a * sx + b * mx + c * ex, a * sz + b * mz + c * ez]); }
     const sp = resample(raw, 0.5);
@@ -237,8 +238,8 @@ function tryStream(rng, road) {
     for (let i = 0; i < sp.length && !bad; i++) {
       const [x, z] = sp[i];
       if (Math.hypot(x - cross.x, z - cross.z) > 3.4 && polyMinDist(poly, x, z)[0] < 3.3) bad = true;
-      if (Math.abs(x - kx) < 6.2 && z < -9) bad = true;
-      if (x < -12.8) bad = true;
+      if (Math.abs(x - kx) < 6.2 && z < GATE_Z + 2.4) bad = true;
+      if (x < -(BH - 5.2)) bad = true;
     }
     if (bad) continue;
     return { pts: sp, cross, src: [sx, sz], front };
@@ -254,9 +255,9 @@ function choosePads(rng, road, stream, spec) {
     const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
     for (const side of [-1, 1]) {
       const x = poly[i][0] + nx * off * side, z = poly[i][1] + nz * off * side;
-      if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -11.2) continue;
-      if (Math.abs(x - kx) < 6.4 && z < -9.6) continue;
-      if (z < -12.6 || x + z < -21) continue;
+      if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -(BH - 6.8)) continue;
+      if (Math.abs(x - kx) < 6.4 && z < GATE_Z + 1.8) continue;
+      if (z < -(BH - 5.4) || x + z < -(2 * BH - 15)) continue;
       const md = polyMinDist(poly, x, z);
       if (md[0] < off - 0.25) continue;
       if (stream && polyMinDist(stream.pts, x, z)[0] < 2.9) continue;
@@ -327,7 +328,7 @@ function tryForkBranch(rng, road, spec) {
   for (let iS = iSpLo; iS <= iSpHi; iS += 4) for (let iM = iMgLo; iM <= iMgHi; iM += 4) {
     const A = poly[iS], B = poly[iM], D = Math.hypot(B[0] - A[0], B[1] - A[1]);
     const sh = (iS + n - 1 - iM) * PATH_STEP, midLo = sLo - sh, midHi = sHi - sh;
-    if (D < 10.5 || D > midHi - 0.35 || midHi < 13 || D < midLo - 5.5) continue;
+    if (D < 10.5 || D > midHi - 0.35 || midHi < 13 || D < midLo - 5.5 * MAP_S) continue;
     pairs.push([iS, iM, D, sh]);
   }
   if (!pairs.length) return null;
@@ -374,7 +375,7 @@ function tryForkBranch(rng, road, spec) {
       let bad = false;
       for (let i = 0; i < fmn; i++) {
         const x = _MX[i], z = _MZ[i], dkx = x - kx;
-        if (x > 15.35 || z > 15.35 || z < -11.65 || x + z > 26.05 || x < -12.25 || (dkx < 5.55 && dkx > -5.55 && z < -8.65) || z < -9.25) { bad = true; break; }
+        if (x > BH - 2.65 || z > BH - 2.65 || z < GATE_Z - 0.25 || x + z > 2 * BH - 9.95 || x < -(BH - 5.75) || (dkx < 5.55 && dkx > -5.55 && z < GATE_Z + 2.75) || z < GATE_Z + 2.15) { bad = true; break; }
         if (i >= 4 && i < fmn - 4 && curvFastBad(_MX, _MZ, i)) { bad = true; break; }
       }
       if (bad) continue;
@@ -427,7 +428,7 @@ function tryForkBranch(rng, road, spec) {
       let maxW = 0;
       for (let i = 0; i < mn && !bad; i++) {
         const [x, z] = mid[i];
-        if (x > 15.3 || z > 15.3 || z < -11.6 || x + z > 26 || x < -12.2 || (Math.abs(x - kx) < 5.6 && z < -8.6) || z < -9.2) { bad = true; break; }
+        if (x > BH - 2.7 || z > BH - 2.7 || z < GATE_Z - 0.2 || x + z > 2 * BH - 10 || x < -(BH - 5.8) || (Math.abs(x - kx) < 5.6 && z < GATE_Z + 2.8) || z < GATE_Z + 2.2) { bad = true; break; }
         if (i >= 4 && i < mn - 4) {
           const a = Math.atan2(mid[i][1] - mid[i - 4][1], mid[i][0] - mid[i - 4][0]);
           const b = Math.atan2(mid[i + 4][1] - mid[i][1], mid[i + 4][0] - mid[i][0]);
@@ -467,12 +468,12 @@ function tryForkBranch(rng, road, spec) {
 function tryStreamFork(rng, road, fork) {
   const { poly, L, kx } = road, { mid, iSplit, L1, A, B } = fork;
   for (let t = 0; t < 80; t++) {
-    const sx = rng.range(-10, 12), sz = rng.range(-12.5, 2);
-    if (Math.abs(sx - kx) < 7 && sz < -7) continue;
+    const sx = rng.range(-(BH - 8), BH - 6), sz = rng.range(-(BH - 5.5), BH - 16);
+    if (Math.abs(sx - kx) < 7 && sz < GATE_Z + 4.4) continue;
     if (polyMinDist(poly, sx, sz)[0] < 3.6 || polyMinDist(mid, sx, sz)[0] < 3.6) continue;
     const front = rng.chance(0.6);
-    const ex = front ? rng.range(-13, 13) : BH + 0.6, ez = front ? BH + 0.6 : rng.range(-7, 13);
-    const mx = (sx + ex) / 2 + rng.range(-5, 5), mz = (sz + ez) / 2 + rng.range(-5, 5);
+    const ex = front ? rng.range(-(BH - 5), BH - 5) : BH + 0.6, ez = front ? BH + 0.6 : rng.range(GATE_Z + 4.4, BH - 5);
+    const mx = (sx + ex) / 2 + rng.range(-5 * MAP_S, 5 * MAP_S), mz = (sz + ez) / 2 + rng.range(-5 * MAP_S, 5 * MAP_S);
     const raw = [];
     for (let k = 0; k <= 40; k++) { const u = k / 40, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u; raw.push([a * sx + b * mx + c * ex, a * sz + b * mz + c * ez]); }
     const sp = resample(raw, 0.5);
@@ -505,8 +506,8 @@ function tryStreamFork(rng, road, fork) {
     for (let i = 0; i < sp.length && !bad; i++) {
       const [x, z] = sp[i];
       if (crosses.every(cr => Math.hypot(x - cr.x, z - cr.z) > 3.4) && (polyMinDist(poly, x, z)[0] < 3.3 || polyMinDist(mid, x, z)[0] < 3.3)) bad = true;
-      if (Math.abs(x - kx) < 6.2 && z < -9) bad = true;
-      if (x < -12.8) bad = true;
+      if (Math.abs(x - kx) < 6.2 && z < GATE_Z + 2.4) bad = true;
+      if (x < -(BH - 5.2)) bad = true;
     }
     if (bad) continue;
     return { pts: sp, crosses, src: [sx, sz], front };
@@ -519,9 +520,9 @@ function chooseForkPads(rng, road, fork, stream, spec) {
   const off = ROAD_HALF + 2.0, cand = [];
   const loop = poly.slice(iSplit, iMerge + 1).concat(mid.slice(1, -1).reverse());
   const addCand = (x, z) => {
-    if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -11.2) return;
-    if (Math.abs(x - kx) < 6.4 && z < -9.6) return;
-    if (z < -12.6 || x + z < -21) return;
+    if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -(BH - 6.8)) return;
+    if (Math.abs(x - kx) < 6.4 && z < GATE_Z + 1.8) return;
+    if (z < -(BH - 5.4) || x + z < -(2 * BH - 15)) return;
     if (Math.hypot(x - A[0], z - A[1]) < 3.3 || Math.hypot(x - B[0], z - B[1]) < 3.3) return;
     const d0 = polyMinDist(poly, x, z), d1 = polyMinDist(mid, x, z);
     if (d0[0] < off - 0.25 || d1[0] < off - 0.25) return;
@@ -606,7 +607,7 @@ function* genForkLayoutSteps(seed, spec) {
   }
   if (!best) return null;
   const { road, fork, stream, pads } = best;
-  const cave = { x: -14.6, z: road.zc, side: '-x' };
+  const cave = { x: CAVE_X, z: road.zc, side: '-x' };
   const crosses = stream.crosses, cross = crosses[0];
   const p0 = { id: 0, caveIdx: 0, pts: road.poly, L: road.L, drawFrom: 0, drawTo: road.poly.length - 1, uniqFrom: fork.iSplit, uniqTo: fork.iMerge };
   const p1 = { id: 1, caveIdx: 0, pts: fork.poly1, L: fork.L1, drawFrom: fork.iSplit, drawTo: fork.iMerge1, uniqFrom: fork.iSplit, uniqTo: fork.iMerge1, split0: fork.iSplit, merge0: fork.iMerge };
@@ -615,7 +616,7 @@ function* genForkLayoutSteps(seed, spec) {
     { x: fork.B[0], z: fork.B[1], i0: fork.iMerge, i1: fork.iMerge1, kind: 'merge' },
   ];
   return {
-    seed, attempts, fork: true, pts: road.poly, L: road.L, cave, gate: { x: road.kx, z: -11.4 }, kx: road.kx,
+    seed, attempts, fork: true, pts: road.poly, L: road.L, cave, gate: { x: road.kx, z: GATE_Z }, kx: road.kx,
     paths: [p0, p1], caves: [cave], crosses, junctions,
     stream: stream.pts, cross, streamFront: stream.front, pads, mirrored: false,
   };
@@ -639,8 +640,8 @@ function* genLayoutSteps(seed, spec) {
           let turn = 0; const pp = road.poly;
           for (let i = 6; i < pp.length - 6; i += 3) turn += Math.abs(angDiff(Math.atan2(pp[i][1] - pp[i - 3][1], pp[i][0] - pp[i - 3][0]), Math.atan2(pp[i + 3][1] - pp[i][1], pp[i + 3][0] - pp[i][0])));
           const score = spec
-            ? -Math.abs(road.L - midL) * 0.45 + turn * 3.2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5
-            : Math.min(road.L, 84) * 0.55 + turn * 3.2 + pads.length * 2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5;
+            ? -Math.abs(road.L - midL) * 0.45 + turn * 3.2 + (maxx - Math.max(minx, -(BH - 6))) * 0.3 + (maxz - minz) * 0.3 + rng() * 5
+            : Math.min(road.L, Math.round(84 * MAP_S)) * 0.55 + turn * 3.2 + pads.length * 2 + (maxx - Math.max(minx, -(BH - 6))) * 0.3 + (maxz - minz) * 0.3 + rng() * 5;
           if (!best || score > best.score) best = { road, stream, pads, score, turn };
           if (spec && ++found >= 12) break;
           if (attempt > 700 && best) break;
@@ -651,10 +652,10 @@ function* genLayoutSteps(seed, spec) {
   }
   if (!best) return null;
   const { road, stream, pads } = best;
-  const cave = { x: -14.6, z: road.zc, side: '-x' };
+  const cave = { x: CAVE_X, z: road.zc, side: '-x' };
   const cross = Object.assign({ pi: 0 }, stream.cross);
   return {
-    seed, pts: road.poly, L: road.L, cave, gate: { x: road.kx, z: -11.4 }, kx: road.kx,
+    seed, pts: road.poly, L: road.L, cave, gate: { x: road.kx, z: GATE_Z }, kx: road.kx,
     paths: [{ id: 0, caveIdx: 0, pts: road.poly, L: road.L, drawFrom: 0, drawTo: road.poly.length - 1 }],
     caves: [cave], crosses: [cross],
     stream: stream.pts, cross, streamFront: stream.front, pads, mirrored: false,
