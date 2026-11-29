@@ -44,11 +44,12 @@ for (const k in MON) MON[k].spd *= .9;
 // 各 hook 依本表的 key 順序執行，順序沿用重構前 updateUnits/killMonster 的順序；summon 會消耗 rnd，調換會改變行為指紋。
 const TRAITS = {
   explode: { tick(m) { if (!m.foe) return; m.hp = 0; killMonster(m, 'blast', 0, 0, null); return true; }, onGone(m, p) { blastAround(m, p); } },
-  split: { onDeath(m, p) { if (G.mons.length >= 90) return; const [ty, n] = p, fl = MON[ty].fly; for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) * 2 - 1 : 0; const q = spawnMonster(ty, fl ? { s: Math.max(.5, m.s - .15), x: m.x + u * .45, y: m.y, z: m.z - u * .4, hpMul: m.maxHp / m.def.hp, pop: 1 } : { s: Math.max(.5, m.s - .15 - .1 * Math.abs(u)), lat: clamp(m.lat + u * .34, -.95, .95), hpMul: m.maxHp / m.def.hp, pop: 1 }); if (fl) { q.vx = u * 2.4; q.vz = -u * 1.4; } else q.kl = u * 2.2; } } },
+  split: { onDeath(m, p) { if (G.mons.length >= 90) return; const [ty, n] = p, fl = MON[ty].fly; for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) * 2 - 1 : 0; const q = spawnMonster(ty, fl ? { pi: m.pi, s: Math.max(.5, m.s - .15), x: m.x + u * .45, y: m.y, z: m.z - u * .4, hpMul: m.maxHp / m.def.hp, pop: 1 } : { pi: m.pi, s: Math.max(.5, m.s - .15 - .1 * Math.abs(u)), lat: clamp(m.lat + u * .34, -.95, .95), hpMul: m.maxHp / m.def.hp, pop: 1 }); if (fl) { q.vx = u * 2.4; q.vz = -u * 1.4; } else q.kl = u * 2.2; } } },
   regen: { tick(m, dt, c, p) { if (m.hp < m.maxHp && G.t - m.hitAt > 2.2) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * p * dt); } },
   ghost: { intang: true, tick(m, dt, c, p) { m.gT = (m.gT + dt) % (p[0] + p[1]); m.eth = m.gT < p[0]; } },
   aura: {
-    pre(d, mons, p) { if (!d.vis || d.dying) return; for (const m of mons) if (m !== d && !m.dead && !m.fly && !m.def.boss && Math.abs(m.s - d.s) < p[0]) m.haste = p[1]; },
+    // 單路保留 |Δs| 維持行為等價；多路改用世界距離避免跨路誤觸發
+    pre(d, mons, p) { if (!d.vis || d.dying) return; const mp = G.B.paths.length > 1, r2 = p[0] * p[0]; for (const m of mons) if (m !== d && !m.dead && !m.fly && !m.def.boss && (mp ? dist2(m.x, m.z, d.x, d.z) < r2 : Math.abs(m.s - d.s) < p[0])) m.haste = p[1]; },
     tick(m, dt, c, p) { const b0 = m.beat; m.beat += dt * 7.5; if (m.vis && Math.floor(m.beat / TAU) !== Math.floor(b0 / TAU)) emit('auraBeat', { m, r: p[0] }); },
   },
   summon: {
@@ -58,7 +59,7 @@ const TRAITS = {
       if (!m.vis) return; m.sumT -= dt;
       if (m.sumT <= 0 && m.sumN < p.max && G.mons.length < 78) {
         const def = m.def, kids = []; m.sumT = p.every; m.sumN++; m.cast = 1;
-        for (let i = 0; i < p.n; i++) kids.push(spawnMonster(p.type, { s: Math.max(.5, m.s - .6 - .3 * i - (def.boss ? 1.2 : 0)), lat: clamp(m.lat + (i - (p.n - 1) / 2) * .8 + rr(-.1, .1), -.9, .9), hpMul: (m.maxHp / def.hp) * p.hp, pop: 1 }));
+        for (let i = 0; i < p.n; i++) kids.push(spawnMonster(p.type, { pi: m.pi, s: Math.max(.5, m.s - .6 - .3 * i - (def.boss ? 1.2 : 0)), lat: clamp(m.lat + (i - (p.n - 1) / 2) * .8 + rr(-.1, .1), -.9, .9), hpMul: (m.maxHp / def.hp) * p.hp, pop: 1 }));
         emit('summon', { m, kids });
       }
     },
@@ -171,9 +172,9 @@ const TRAITS = {
 for (const ty in MON) { const d = MON[ty]; d.traits = Object.keys(TRAITS).filter(k => d[k]); d.intang = d.traits.some(k => TRAITS[k].intang); }
 
 function spawnMonster(type, o = {}) {
-  const B = G.B, def = MON[type], hpMul = o.hpMul || 1, bt = B.bio.tints;
+  const B = G.B, def = MON[type], hpMul = o.hpMul || 1, bt = B.bio.tints, pi = o.pi || 0, rt = B.paths[pi] || B.paths[0], cv = B.caves[rt.caveIdx] || B.caves[0];
   const m = {
-    type, def, hp: def.hp * hpMul, maxHp: def.hp * hpMul, s: o.s === undefined ? .7 + rnd() * .5 : o.s, lat: o.lat === undefined ? rr(-.85, .85) : o.lat,
+    type, def, pi, hp: def.hp * hpMul, maxHp: def.hp * hpMul, s: o.s === undefined ? .7 + rnd() * .5 : o.s, lat: o.lat === undefined ? rr(-.85, .85) : o.lat,
     x: 0, y: 0, z: 0, yaw: 0, ph: 0, mv: 1, vf: def.spd, spdNow: def.spd, spdMul: rr(.93, 1.07) * (o.spdMul || 1), slowT: 0, slowF: 0,
     flash: 0, flinch: 0, atk: -1, cd: rr(.1, .5), foe: null, prog: 0, vis: false, dead: false, dying: 0, ks: 0, kl: 0, hop: rnd(), rad: def.rad * (o.radMul || 1), mass: def.mass,
     hitH: def.hitH, scale: def.scale, fly: !!def.fly, torch: false, flame: null, tint: (bt && bt[type]) || def.tint || null, men: 0, struck: false, step: 0, alive: true, lI: 0, lx: 0, ly: 0, lz: 0, lseed: rnd() * 9, vx: 0, vz: 0, pop: o.pop || 0,
@@ -188,9 +189,9 @@ function spawnMonster(type, o = {}) {
   if (def.glow) { m.glowL = true; m.lI = def.glow; m.lCol = B.bio.wispHex || 0xb0a0ff; }
   if (m.fly) {
     if (o.x !== undefined) { m.x = o.x; m.y = o.y; m.z = o.z; m.s = o.s; }
-    else { const c = B.cave; m.x = c.x + rr(-.5, .5); m.z = c.z + rr(-1, 1); m.y = c.y + 2.2; m.s = c.s + rr(0, .6); }
+    else { m.x = cv.x + rr(-.5, .5); m.z = cv.z + rr(-1, 1); m.y = cv.y + 2.2; m.s = cv.s + rr(0, .6); }
     m.alt = rr(def.alt[0], def.alt[1]); m.side = rr(-1.1, 1.1) * (def.glow ? 1.4 : 1); m.vis = true;
-  } else { const p = pathAt(B, m.s, _ap); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat; m.y = p.y; }
+  } else { const p = pathAt(B, m.s, _ap, pi); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat; m.y = p.y; }
   emit('monSpawn', { m });
   G.mons.push(m); return m;
 }
@@ -213,7 +214,7 @@ function hitMonster(m, dmg, kind, dx, dz, tower) {
   if (kind === 'arrow' && m.def.armor && dmg > 0) { dmg *= m.def.armor; emit('monHit', { m, kind, armorPing: true }); }
   m.hp -= dmg; m.flash = 1; m.flinch = m.def.boss ? Math.max(m.flinch, .25) : 1; m.hitAt = G.t;
   const kb = (kind === 'blast' ? 2.6 : kind === 'sword' ? 1.3 : kind === 'arrow' ? .7 : .2) / Math.sqrt(m.mass);
-  if (!m.fly && (dx || dz)) { const p = pathAt(G.B, m.s, _ap); m.ks += (dx * p.tx + dz * p.tz) * kb; m.kl += (-dx * p.tz + dz * p.tx) * kb; }
+  if (!m.fly && (dx || dz)) { const p = pathAt(G.B, m.s, _ap, m.pi); m.ks += (dx * p.tx + dz * p.tz) * kb; m.kl += (-dx * p.tz + dz * p.tx) * kb; }
   if (tower) { tower.dealt += dealt + dmg; tower.recent += dealt + dmg; }
   if (m.hp <= 0) { killMonster(m, kind, dx, dz, tower); return true; }
   return false;
@@ -253,7 +254,7 @@ function spawnFootman(tower) {
   const d = tower.def, lvl = tower.lvl, door = tower.w(tower.mounts.door, {});
   const used = tower.men.map(f => f.slot); let slot = 0; while (used.includes(slot)) slot++;
   const f = {
-    isMan: true, tower, slot, x: door.x, y: door.y, z: door.z, yaw: tower.yaw, ph: 0, mv: 0, atk: -1, flinch: 0, flash: 0, hp: d.hp[lvl], maxHp: d.hp[lvl], dmg: d.dmg[lvl],
+    isMan: true, tower, slot, pi: tower.pad.pi || 0, x: door.x, y: door.y, z: door.z, yaw: tower.yaw, ph: 0, mv: 0, atk: -1, flinch: 0, flash: 0, hp: d.hp[lvl], maxHp: d.hp[lvl], dmg: d.dmg[lvl],
     rad: .26, mass: 7, s: tower.pad.s, lat: 0, onRoad: false, state: 'march', target: null, cd: rr(.2, .6), torch: slot === 0, gone: false, dead: false, vf: 0, scale: .9 + lvl * .05,
     struck: false, alive: true, lI: slot === 0 ? 32 : 0, lx: 0, ly: 0, lz: 0, lseed: 0, flame: null, leave: false, lvlUp: false, weapon: null, shield: null, age: 0, foes: 0,
   };
@@ -266,7 +267,7 @@ function killFootman(f, dx, dz) {
 }
 function slotPos(f, out) {
   const B = G.B, n = f.tower.def.n[f.tower.lvl], lat = (n === 2 ? [-.48, .48] : [-.66, 0, .66])[f.slot % n] || 0;
-  const p = pathAt(B, f.tower.pad.s, out); p.x += -p.tz * lat; p.z += p.tx * lat; return p;
+  const p = pathAt(B, f.tower.pad.s, out, f.tower.pad.pi || 0); p.x += -p.tz * lat; p.z += p.tx * lat; return p;
 }
 const _fp = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
 function footmanThink(f, dt) {
@@ -274,17 +275,18 @@ function footmanThink(f, dt) {
   if (f.lvlUp) { f.lvlUp = false; const d = tw.def, r = f.hp / f.maxHp; f.maxHp = d.hp[tw.lvl]; f.hp = f.maxHp * Math.max(r, .6); f.dmg = d.dmg[tw.lvl]; f.scale = .9 + tw.lvl * .05; }
   if (!tw.alive) f.leave = true;
   let gx, gz, face = null, speed = 2.1, fighting = false;
-  const rally = slotPos(f, _fp), rs = tw.pad.s;
+  const rally = slotPos(f, _fp), rs = tw.pad.s, rpi = tw.pad.pi || 0, mp = B.paths.length > 1;
   if (f.leave) { f.gone = true; f.alive = false; emit('manLeave', { f }); return; }
   let m = f.target;
-  if (m && (m.dead || m.hp <= 0 || m.burrowed || m.downT > 0 || Math.abs(m.s - rs) > 3.0 || m.dying)) { if (m.foe === f) m.foe = null; m.men = Math.max(0, m.men - 1); m = f.target = null; }
+  // 單路保留 |Δs| 維持行為等價；多路改用世界距離以支援匯合口跨線攔截
+  if (m && (m.dead || m.hp <= 0 || m.burrowed || m.downT > 0 || (mp ? dist2(rally.x, rally.z, m.x, m.z) > 3.3 * 3.3 : Math.abs(m.s - rs) > 3.0) || m.dying)) { if (m.foe === f) m.foe = null; m.men = Math.max(0, m.men - 1); m = f.target = null; }
   if (!m && f.state !== 'march') {
     let best = null, bd = 1e9;
-    for (const q of G.mons) { if (q.dead || q.fly || q.hp <= 0 || !q.vis || q.dying || q.def.intang || q.burrowed || q.downT > 0) continue; if (Math.abs(q.s - rs) > 2.5) continue; const d = dist2(f.x, f.z, q.x, q.z) + q.men * 6; if (d < bd) { bd = d; best = q; } }
+    for (const q of G.mons) { if (q.dead || q.fly || q.hp <= 0 || !q.vis || q.dying || q.def.intang || q.burrowed || q.downT > 0) continue; if (mp ? dist2(rally.x, rally.z, q.x, q.z) > 2.8 * 2.8 : Math.abs(q.s - rs) > 2.5) continue; const d = dist2(f.x, f.z, q.x, q.z) + q.men * 6; if (d < bd) { bd = d; best = q; } }
     if (best) { m = f.target = best; best.men++; }
   }
   if (m) {
-    const p = pathAt(B, m.s, _ap), reach = m.rad + f.rad + .14;
+    const p = pathAt(B, m.s, _ap, m.pi), reach = m.rad + f.rad + .14;
     gx = m.x + p.tx * reach; gz = m.z + p.tz * reach;
     const d = Math.hypot(m.x - f.x, m.z - f.z);
     face = Math.atan2(m.x - f.x, m.z - f.z);
@@ -292,7 +294,7 @@ function footmanThink(f, dt) {
   } else { gx = rally.x; gz = rally.z; if (f.state === 'march' && Math.hypot(gx - f.x, gz - f.z) < .2) f.state = 'ready'; }
   const dx = gx - f.x, dz = gz - f.z, dl = Math.hypot(dx, dz);
   if (dl > .06) { const st = Math.min(dl, speed * dt); f.x += dx / dl * st; f.z += dz / dl * st; f.ph += st * 6.2; f.mv = damp(f.mv, 1, 12, dt); if (!fighting) face = Math.atan2(dx, dz); }
-  else { f.mv = damp(f.mv, 0, 10, dt); if (!m) { const p = pathAt(B, rs, _ap); face = Math.atan2(-p.tx, -p.tz); } }
+  else { f.mv = damp(f.mv, 0, 10, dt); if (!m) { const p = pathAt(B, rs, _ap, rpi); face = Math.atan2(-p.tx, -p.tz); } }
   if (face !== null) f.yaw = angDamp(f.yaw, face, 12, dt);
   f.cd -= dt;
   if (f.atk >= 0) {
@@ -301,8 +303,18 @@ function footmanThink(f, dt) {
     if (f.atk >= 1) { f.atk = -1; f.cd = rr(.3, .5); }
   } else if (fighting && f.cd <= 0) { f.atk = 0; f.struck = false; }
   f.flash = Math.max(0, f.flash - dt * 7); f.flinch = Math.max(0, f.flinch - dt * 4.5);
-  const q = pathNear(B, f.x, f.z, f.s, 20); f.s = q.s; f.lat = q.lat; f.onRoad = Math.abs(q.lat) < ROAD_HALF + .3;
-  f.y = f.onRoad ? B.py[q.i] + .03 : B.heightAt(f.x, f.z);
+  let q;
+  if (!mp) { q = pathNear(B, f.x, f.z, f.s, 20, f.pi); }
+  else {
+    let bd = 1e9;
+    for (let k = 0; k < B.paths.length; k++) {
+      const rk = B.paths[k], qk = pathNear(B, f.x, f.z, k === f.pi ? f.s : rk.L * .5, k === f.pi ? 20 : rk.n, k);
+      const d = dist2(f.x, f.z, rk.px[qk.i], rk.pz[qk.i]);
+      if (d < bd) { bd = d; q = qk; }
+    }
+  }
+  f.pi = q.pi; f.s = q.s; f.lat = q.lat; f.onRoad = Math.abs(q.lat) < ROAD_HALF + .3;
+  f.y = f.onRoad ? B.paths[f.pi].py[q.i] + .03 : B.heightAt(f.x, f.z);
 }
 function strike(a, b, dmg, byMan) {
   const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, big = !!(a.def && a.def.boss);
@@ -321,7 +333,7 @@ function strike(a, b, dmg, byMan) {
 
 const _units = [], _trc = { want: 0, gait: 1 };
 function updateUnits(dt) {
-  const B = G.B, mons = G.mons, men = G.men, L = B.L, maxLatBase = ROAD_HALF + .04;
+  const B = G.B, mons = G.mons, men = G.men, maxLatBase = ROAD_HALF + .04;
   for (let i = men.length - 1; i >= 0; i--) { const f = men[i]; if (f.gone) { swapRemove(men, i); continue; } footmanThink(f, dt); if (f.gone) swapRemove(men, i); }
   _units.length = 0;
   for (const m of mons) { m.haste = 0; if (!m.dead && !m.fly && !m.def.intang && !m.burrowed && !(m.downT > 0)) _units.push(m); }
@@ -336,7 +348,7 @@ function updateUnits(dt) {
     m.flash = Math.max(0, m.flash - dt * 7); m.flinch = Math.max(0, m.flinch - dt * 4.2);
     if (m.slowT > 0) { m.slowT -= dt; if (m.slowT <= 0) m.slowF = 0; }
     if (m.fly) { updateBat(m, dt); continue; }
-    const def = m.def, maxLat = Math.max(0, maxLatBase - m.rad * .7);
+    const def = m.def, rt = B.paths[m.pi], L = rt.L, maxLat = Math.max(0, maxLatBase - m.rad * .7);
     if (m.dying > 0) {
       m.dying -= dt; m.flinch = .5 + .5 * Math.sin(m.dying * 22); m.mv = 0; m.atk = -1; m.y -= dt * .12;
       if (m.dying <= 0) finishBoss(m); continue;
@@ -349,11 +361,11 @@ function updateUnits(dt) {
     if (gone) continue;
     const want = c.want; let v = want * c.gait, obstacle = null, og = 9;
     if (def.boss) {
-      if (!m.foe) for (const f of men) if (!f.dead && f.onRoad && f.s > m.s - .3 && f.s - m.s < 1.9 && Math.abs(f.lat - m.lat) < 1.4) { m.foe = f; break; }
+      if (!m.foe) for (const f of men) if (!f.dead && f.onRoad && f.pi === m.pi && f.s > m.s - .3 && f.s - m.s < 1.9 && Math.abs(f.lat - m.lat) < 1.4) { m.foe = f; break; }
       if (m.foe) v *= .55;
     } else if (m.foe) v = 0;
     else if (!def.intang && !m.burrowed) for (let j = 0; j < nu; j++) {
-      const o = U[j]; if (o === m || (def.slip && o.isMan)) continue; const ds = o.s - m.s; if (ds <= 0 || ds > 1.7 + m.rad + o.rad) continue;
+      const o = U[j]; if (o === m || o.pi !== m.pi || (def.slip && o.isMan)) continue; const ds = o.s - m.s; if (ds <= 0 || ds > 1.7 + m.rad + o.rad) continue;
       if (Math.abs(o.lat - m.lat) > (m.rad + o.rad) * .92) continue;
       const gap = ds - (m.rad + o.rad), lim = Math.max(0, (o.vf || 0) + gap * 2.6);
       if (lim < v) { v = lim; obstacle = o; og = gap; }
@@ -364,7 +376,7 @@ function updateUnits(dt) {
         m.laneT = .35; const first = rnd() < .5 ? 1 : -1;
         for (const d of [first * .5, -first * .5, first * 1.0, -first * 1.0]) {
           const cand = clamp(m.lat + d, -maxLat, maxLat); if (Math.abs(cand - m.lat) < .2) continue; let free = true;
-          for (let j = 0; j < nu && free; j++) { const o = U[j]; if (o === m) continue; const ds = o.s - m.s; if (ds < -.5 - o.rad || ds > 1.3 + o.rad) continue; if (Math.abs(o.lat - cand) < (m.rad + o.rad) * .97) free = false; }
+          for (let j = 0; j < nu && free; j++) { const o = U[j]; if (o === m || o.pi !== m.pi) continue; const ds = o.s - m.s; if (ds < -.5 - o.rad || ds > 1.3 + o.rad) continue; if (Math.abs(o.lat - cand) < (m.rad + o.rad) * .97) free = false; }
           if (free) { m.lane = cand; break; }
         }
       } else m.laneT -= dt;
@@ -381,12 +393,12 @@ function updateUnits(dt) {
       if (m.atk >= .5 && !m.struck) { m.struck = true; const f = m.foe; if (f && !f.dead && Math.hypot(f.x - m.x, f.z - m.z) < m.rad + f.rad + (def.boss ? 1.4 : .8)) strike(m, f, def.dmg * G.dmgMul, false); }
       if (m.atk >= 1) { m.atk = -1; m.cd = def.atkT * rr(.35, .5); }
     } else if (m.foe && m.cd <= 0) { m.atk = 0; m.struck = false; if (def.boss) emit('bossAttack', { m }); }
-    if (def.boss && v > .05) { const st = Math.floor(m.ph / PI); if (st !== m.step) { m.step = st; const p = pathAt(B, m.s, _ap), sd = (st & 1) ? 1 : -1; emit('bossStep', { m, x: m.x - p.tz * sd * .5, y: m.y + .05, z: m.z + p.tx * sd * .5 }); } }
+    if (def.boss && v > .05) { const st = Math.floor(m.ph / PI); if (st !== m.step) { m.step = st; const p = pathAt(B, m.s, _ap, m.pi), sd = (st & 1) ? 1 : -1; emit('bossStep', { m, x: m.x - p.tz * sd * .5, y: m.y + .05, z: m.z + p.tx * sd * .5 }); } }
     if (m.s >= L - .35) { leak(m); continue; }
   }
   for (const u of U) if (u.isMan) u.foes = 0;
   for (const m of mons) if (!m.dead && m.foe) m.foe.foes++;
-  for (const m of mons) { if (m.dead || m.fly) continue; const p = pathAt(B, m.s, _ap); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat; m.y = p.y + .02 - (m.dying > 0 ? (1.9 - m.dying) * .15 : 0); m._tx = p.tx; m._tz = p.tz; m._x0 = m.x; m._z0 = m.z; }
+  for (const m of mons) { if (m.dead || m.fly) continue; const p = pathAt(B, m.s, _ap, m.pi); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat; m.y = p.y + .02 - (m.dying > 0 ? (1.9 - m.dying) * .15 : 0); m._tx = p.tx; m._tz = p.tz; m._x0 = m.x; m._z0 = m.z; }
   for (let i = 0; i < nu; i++) {
     const a = U[i]; if (a.dead) continue;
     for (let j = i + 1; j < nu; j++) {
@@ -400,32 +412,34 @@ function updateUnits(dt) {
     if (m.dead || m.fly || m.downT > 0) continue;
     const dx = m.x - m._x0, dz = m.z - m._z0, maxLat = Math.max(0, maxLatBase - m.rad * .7);
     if (dx || dz) { m.s = Math.max(.3, m.s + clamp(dx * m._tx + dz * m._tz, -.12, .12)); m.lat = clamp(m.lat + (-dx * m._tz + dz * m._tx), -maxLat, maxLat); }
-    const p = pathAt(B, m.s, _ap); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat;
+    const p = pathAt(B, m.s, _ap, m.pi); m.x = p.x - p.tz * m.lat; m.z = p.z + p.tx * m.lat;
     let yaw = Math.atan2(p.tx, p.tz); if (m.foe) yaw = Math.atan2(m.foe.x - m.x, m.foe.z - m.z);
     m.yaw = angDamp(m.yaw, yaw, m.def.boss ? 4 : 9, dt);
-    m.prog = m.s / L; if (!m.vis && m.s > B.cave.s + 1.7) { m.vis = true; emit('monSeen', { mon: m.type, m }); }
+    const rt = B.paths[m.pi], cv = B.caves[rt.caveIdx] || B.caves[0];
+    m.prog = B.paths.length === 1 ? m.s / rt.L : 1 - clamp((rt.L - m.s) / B.maxL, 0, 1);
+    if (!m.vis && m.s > cv.s + 1.7) { m.vis = true; emit('monSeen', { mon: m.type, m }); }
     if (m.pop > 0) m.pop = Math.max(0, m.pop - dt * 3);
   }
 }
 function updateBat(m, dt) {
-  const B = G.B, b = B.beacon, def = m.def, c = _trc;
+  const B = G.B, rt = B.paths[m.pi], cv = B.caves[rt.caveIdx] || B.caves[0], b = B.beacon, def = m.def, c = _trc;
   c.want = def.spd * m.spdMul * (1 - m.slowF); c.gait = 1;
   if (def.traits.length) for (const k of def.traits) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, def[k])) return; }
   if (m.xt) for (const k of m.xt) { const T = TRAITS[k]; if (T.tick && T.tick(m, dt, c, m.ex[k])) return; }
   const v = c.want;
-  m.s = Math.min(B.L, m.s + v * dt);
-  const f = clamp(m.s / PATH_STEP, 0, B.n - 1.001), i = Math.floor(f), u = f - i, dxp = B.ax[i + 1] - B.ax[i], dzp = B.az[i + 1] - B.az[i], dl = Math.hypot(dxp, dzp) || 1;
-  const lat = m.side + Math.sin(G.t * (def.glow ? 2.6 : 1.7) + m.lseed * 3) * (def.glow ? .7 : .45), e = sat((m.s - (B.L - 6)) / 6), e2 = e * e * (3 - 2 * e);
-  const tx = lerp(lerp(B.ax[i], B.ax[i + 1], u) - dzp / dl * lat, b.x, e2), tz = lerp(lerp(B.az[i], B.az[i + 1], u) + dxp / dl * lat, b.z, e2);
+  m.s = Math.min(rt.L, m.s + v * dt);
+  const f = clamp(m.s / PATH_STEP, 0, rt.n - 1.001), i = Math.floor(f), u = f - i, dxp = rt.ax[i + 1] - rt.ax[i], dzp = rt.az[i + 1] - rt.az[i], dl = Math.hypot(dxp, dzp) || 1;
+  const lat = m.side + Math.sin(G.t * (def.glow ? 2.6 : 1.7) + m.lseed * 3) * (def.glow ? .7 : .45), e = sat((m.s - (rt.L - 6)) / 6), e2 = e * e * (3 - 2 * e);
+  const tx = lerp(lerp(rt.ax[i], rt.ax[i + 1], u) - dzp / dl * lat, b.x, e2), tz = lerp(lerp(rt.az[i], rt.az[i + 1], u) + dxp / dl * lat, b.z, e2);
   let vx = (tx - m.x) * 4, vz = (tz - m.z) * 4; const sp = Math.hypot(vx, vz), cap = v * 2.2 + .5; if (sp > cap) { vx *= cap / sp; vz *= cap / sp; }
   m.vx = damp(m.vx, vx, 8, dt); m.vz = damp(m.vz, vz, 8, dt); m.x += m.vx * dt; m.z += m.vz * dt;
-  const ground = B.heightAt(m.x, m.z), k = sat((m.s - B.cave.s - 1.5) / 2.5);
+  const ground = B.heightAt(m.x, m.z), k = sat((m.s - cv.s - 1.5) / 2.5);
   let top = Math.max(B.topAt(m.x, m.z), B.topAt(m.x + m.vx * .45, m.z + m.vz * .45));
   for (const t of G.towers) if (t.alive && dist2(t.x, t.z, m.x + m.vx * .3, m.z + m.vz * .3) < 3.2) top = Math.max(top, t.y + (t.mounts ? t.mounts.top : 2.5) + .4);
   let wantY = Math.max(ground + m.alt, lerp(ground + m.alt, top + (def.glow ? .45 : .7), k)) + (def.glow ? Math.sin(G.t * 2.3 + m.lseed * 5) * .3 : 0);
   wantY = lerp(wantY, b.y - .2, e2 * e2);
   m.y = damp(m.y, wantY, wantY > m.y ? 5 : 2.2, dt); if (sp > .05) m.yaw = angDamp(m.yaw, Math.atan2(m.vx, m.vz), 8, dt); m.ph += dt * def.flap;
-  m.prog = m.s / B.L * .98;
+  m.prog = (B.paths.length === 1 ? m.s / rt.L : 1 - clamp((rt.L - m.s) / B.maxL, 0, 1)) * .98;
   if (e >= 1 && (dist2(b.x, b.z, m.x, m.z) < .8 || (m.endT = (m.endT || 0) + dt) > 3)) leak(m);
 }
 function leak(m) {
