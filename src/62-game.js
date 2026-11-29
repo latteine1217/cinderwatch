@@ -55,15 +55,17 @@ function buildWave(k, level, maxK = 5) {
   let budget = (34 + 25 * (k - 1)) * lv * G.press * (boss ? .7 : 1) * .9, heavy = 0, air = budget * .42;
   const hpMul = (1 + .13 * (k - 1)) * (1 + .27 * level) * (.85 + .15 * G.press);
   const menu = waveMenu(k, level), tot = menu.reduce((a, b) => a + b[1], 0);
-  let t = .6;
-  if (boss) { const ty = bossType(), ex = bossExtra(ty); q.push({ t: 2.2, type: ty, hpMul: (1 + .4 * level) * Math.pow(G.press, .4), extra: ex }); }
+  let t = .6, bi = 0;
+  const np = G.B.paths.length;
+  if (boss) { const ty = bossType(), ex = bossExtra(ty); q.push({ t: 2.2, type: ty, hpMul: (1 + .4 * level) * Math.pow(G.press, .4), extra: ex, pi: 0 }); }
   while (budget > 0) {
     let r = rnd() * tot, type = 'skel'; for (const [ty, w] of menu) { r -= w; if (r <= 0) { type = ty; break; } }
     let R = ROSTER[type];
     if (R[0] > budget + 5 || (R[0] >= 30 && heavy >= 1 + (level >> 1)) || (MON[type].fly && air <= 0)) { type = 'skel'; R = ROSTER.skel; }
     if (R[0] >= 30) heavy++;
-    const n = Math.floor(rr(R[1], R[2] + .999)), gap = R[3];
-    for (let i = 0; i < n && budget > 0; i++) { q.push({ t, type, hpMul }); t += gap * rr(.8, 1.25); budget -= R[0]; if (MON[type].fly) air -= R[0]; }
+    const n = Math.floor(rr(R[1], R[2] + .999)), gap = R[3], pi = np > 1 ? bi % np : 0;
+    bi++;
+    for (let i = 0; i < n && budget > 0; i++) { q.push({ t, type, hpMul, pi }); t += gap * rr(.8, 1.25); budget -= R[0]; if (MON[type].fly) air -= R[0]; }
     t += rr(1.1, 2.3) * (boss ? 1.5 : 1);
   }
   q.sort((a, b) => a.t - b.t);
@@ -166,6 +168,18 @@ function aiThink(dt) {
   const lt = G.leakTypes; let air = 0, armor = 0, swarm = 0; for (const ty in lt) { const c = MON[ty].cat; if (c === 'air') air += lt[ty]; else if (c === 'armor') armor += lt[ty]; else if (c === 'swarm') swarm += lt[ty]; }
   const gatePress = sat(G.leaks / 8), ctx = { N, cnt, air, armor, swarm, towers, rel: 0 };
   if (aiSpell(!empty.length && towers.every(t => t.lvl >= TOWER_MAX))) return;
+  const np = B.paths.length, mp = np > 1;
+  let routeDef = null;
+  if (mp) {
+    const rd = Array(np).fill(0);
+    for (const t of towers) {
+      const pw = (1 + t.lvl * .75) * (t.def.ai.blocker ? .7 : 1), rc = t.pad.routeCov;
+      for (let pi = 0; pi < np; pi++) rd[pi] += pw * (rc[pi] / 12);
+    }
+    // 路線 0 承擔 boss、trickle 與奇數批，目標火力配重略高於次路線（1.35:1）
+    const mx = Math.max(...rd.map((v, i) => v / (i === 0 ? 1.35 : 1)));
+    routeDef = rd.map((v, i) => { const tgt = mx * (i === 0 ? 1.35 : 1); return Math.max(0, (tgt - v) / (tgt + .5)); });
+  }
   const opts = [];
   for (const kind of TOWER_KINDS) {
     const def = TOWER[kind], ai = def.ai;
@@ -182,6 +196,11 @@ function aiThink(dt) {
       for (const t of towers) { const d = Math.hypot(t.x - pad.x, t.z - pad.z); if (ai.blocker && !t.def.ai.blocker && d < t.range + 1.5) syn += .16; if (!ai.blocker && t.def.ai.blocker && d < def.range[0] + 1) syn += .2; if (t.kind === kind && d < 6) syn -= .12; }
       if (ai.site) { ctx.rel = rel; const o = { sc, syn }; ai.site(ctx, pad, o); sc = o.sc; syn = o.syn; }
       sc *= 1 + syn;
+      if (mp) {
+        let bal = 0;
+        for (let pi = 0; pi < np; pi++) bal += routeDef[pi] * sat(pad.routeCov[pi] / 8);
+        sc *= 1 + 1.6 * bal;
+      }
       opts.push({ sc, cost: def.cost[0], act: 'build', kind, pad });
     }
   }
@@ -190,6 +209,11 @@ function aiThink(dt) {
     const c = t.def.cost[t.lvl + 1], use = sat(t.recent / 60);
     let sc = (.5 + use * .9 + (t.lvl === 0 ? .12 : 0)) * (N >= 4 ? 1.25 : .7) * (empty.length === 0 ? 1.6 : 1) * (110 / c);
     if (t.def.ai.upMul) sc *= t.def.ai.upMul(ctx);
+    if (mp) {
+      let bal = 0;
+      for (let pi = 0; pi < np; pi++) bal += routeDef[pi] * sat(t.pad.routeCov[pi] / 8);
+      sc *= 1 + .5 * bal;
+    }
     opts.push({ sc, cost: c, act: 'up', t });
   }
   if (!opts.length) return;

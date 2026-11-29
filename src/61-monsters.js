@@ -365,8 +365,19 @@ function updateUnits(dt) {
       if (m.foe) v *= .55;
     } else if (m.foe) v = 0;
     else if (!def.intang && !m.burrowed) for (let j = 0; j < nu; j++) {
-      const o = U[j]; if (o === m || o.pi !== m.pi || (def.slip && o.isMan)) continue; const ds = o.s - m.s; if (ds <= 0 || ds > 1.7 + m.rad + o.rad) continue;
-      if (Math.abs(o.lat - m.lat) > (m.rad + o.rad) * .92) continue;
+      const o = U[j]; if (o === m || (def.slip && o.isMan)) continue;
+      let ds, dlat;
+      if (o.pi === m.pi) {
+        ds = o.s - m.s; if (ds <= 0 || ds > 1.7 + m.rad + o.rad) continue;
+        dlat = Math.abs(o.lat - m.lat);
+      } else {
+        // 多路共用段／交會口跨路線單位改用世界座標投影跟車，減少重疊與推擠抖動
+        const dx = o.x - m.x, dz = o.z - m.z; if (dx * dx + dz * dz > 9) continue;
+        const p = pathAt(B, m.s, _ap, m.pi);
+        ds = dx * p.tx + dz * p.tz; if (ds <= 0 || ds > 1.7 + m.rad + o.rad) continue;
+        dlat = Math.abs(-dx * p.tz + dz * p.tx);
+      }
+      if (dlat > (m.rad + o.rad) * .92) continue;
       const gap = ds - (m.rad + o.rad), lim = Math.max(0, (o.vf || 0) + gap * 2.6);
       if (lim < v) { v = lim; obstacle = o; og = gap; }
     }
@@ -376,7 +387,11 @@ function updateUnits(dt) {
         m.laneT = .35; const first = rnd() < .5 ? 1 : -1;
         for (const d of [first * .5, -first * .5, first * 1.0, -first * 1.0]) {
           const cand = clamp(m.lat + d, -maxLat, maxLat); if (Math.abs(cand - m.lat) < .2) continue; let free = true;
-          for (let j = 0; j < nu && free; j++) { const o = U[j]; if (o === m || o.pi !== m.pi) continue; const ds = o.s - m.s; if (ds < -.5 - o.rad || ds > 1.3 + o.rad) continue; if (Math.abs(o.lat - cand) < (m.rad + o.rad) * .97) free = false; }
+          for (let j = 0; j < nu && free; j++) {
+            const o = U[j]; if (o === m) continue;
+            if (o.pi === m.pi) { const ds = o.s - m.s; if (ds < -.5 - o.rad || ds > 1.3 + o.rad) continue; if (Math.abs(o.lat - cand) < (m.rad + o.rad) * .97) free = false; }
+            else { const dx = o.x - m.x, dz = o.z - m.z; if (dx * dx + dz * dz > 9) continue; const p = pathAt(B, m.s, _ap, m.pi), ds = dx * p.tx + dz * p.tz; if (ds < -.5 - o.rad || ds > 1.3 + o.rad) continue; const ol = m.lat + (-dx * p.tz + dz * p.tx); if (Math.abs(ol - cand) < (m.rad + o.rad) * .97) free = false; }
+          }
           if (free) { m.lane = cand; break; }
         }
       } else m.laneT -= dt;
