@@ -392,6 +392,17 @@ const AU = (function () {
     const b = gn(d), o = osc('sine', 300 * k, t, 0.1, b); sw(o.frequency, t, 320 * k, 110 * k, 0.07); ad(b.gain, t, 0.4, 0.003, 0.07);
     grains(d, t + 0.08, 5, 0.32, 0.12, 0.006, 0.02, 2000, 4200, 6, 1);
   };
+  S.envWarn = (d, t, p) => {
+    const f = (165 + 55 * p) * rr(0.98, 1.02), lp = flt(d, 'lowpass', 1400, 0.8);
+    for (let i = 0; i < 2; i++) {
+      const ti = t + i * 0.24, g = gn(lp), o = osc('triangle', f * (i ? 1.19 : 1), ti, 0.32, g);
+      osc('sine', f * (i ? 0.595 : 0.5), ti, 0.34, gn(g, 0.55));
+      sw(o.frequency, ti, f * (i ? 1.15 : 0.96), f * (i ? 1.2 : 1.02), 0.14);
+      ad(g.gain, ti, i ? 0.42 : 0.34, 0.025, 0.26);
+    }
+    const w = gn(d), wf = flt(w, 'bandpass', 520 + 260 * p, 1.6); noi(t, 0.65, wf, bufPink);
+    sw(wf.frequency, t, 360, 920 + 300 * p, 0.55); ad(w.gain, t, 0.24, 0.12, 0.48);
+  };
 
   const DEF = {
     bow: [S.bow, 0.05, 0.18, 1, 0.3, 0.55],
@@ -425,6 +436,7 @@ const AU = (function () {
     beaconOut: [S.beaconOut, 1.5, 0.6, 3, 3.6, 0.85],
     ignite: [S.ignite, 0.15, 0.35, 2, 1.2, 0.7],
     splash: [S.splash, 0.09, 0.3, 0, 0.5, 0.5],
+    envWarn: [S.envWarn, 0.8, 0.4, 2, 0.85, 0.75],
   };
   const CAP = [16, 22, 28, 34];
 

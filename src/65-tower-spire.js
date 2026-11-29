@@ -21,7 +21,7 @@ defTower('spire', {
     if (was < .68 && t.charge >= .68 && tgt) emit('spireCharge', { t });
     if (t.charge >= 1 && tgt) {
       const cp = t.w(t.mounts.crystal, _ap);
-      t.charge = 0; const jr = envIs('wet') ? 3.8 : 3.0; let from = [cp.x, cp.y, cp.z], cur = tgt, dmg = d.dmg[lvl]; const hit = [], hops = [];
+      t.charge = 0; const jr = envSpireJump(); let from = [cp.x, cp.y, cp.z], cur = tgt, dmg = d.dmg[lvl]; const hit = [], hops = [];
       for (let j = 0; j < d.jumps[lvl] && cur; j++) {
         hit.push(cur); const to = [cur.x, cur.y + cur.hitH, cur.z];
         hops.push({ from, to, j });

@@ -62,10 +62,10 @@ const UI = (() => {
     get manual() { return G.manual; }, set manual(v) { setManual(v); },
     touch: false, ptrs: new Map(), gest: null, lastTap: { t: -9, x: 0, y: 0 }, waveRect: null, followRect: null, menuRect: null, wake: null, panning: false,
     hud: [], tips: [], tip: null, keys: new Set(), sndArmed: false, vvT: 0, vvN: 0,
-    tm: { page: 'main', focus: 0, sr: 0, sc: 0 }, tOut: -1, fromTitle: false, wantStages: false, battleMenu: null, defFocus: 0, spCd: {}, spFx: {}, spLift: {},
+    tm: { page: 'main', focus: 0, sr: 0, sc: 0 }, tOut: -1, fromTitle: false, wantStages: false, battleMenu: null, defFocus: 0, spCd: {}, spFx: {}, spLift: {}, warn: null,
   };
   const COLR = { bg: 'rgba(9,11,17,0.86)', bg2: 'rgba(24,27,38,0.94)', bd: '#5d4c35', bdHi: '#e8b04a', tx: '#efe4cd', dim: '#a79e8a', amber: '#e8b04a', ember: '#ff8a3c', cold: '#8fc7ff', red: '#e5553c', dark: '#0b0d14', ok: '#9fd08a' };
-  const ENV_HUD = { blizzard: COLR.cold, sand: '#f0c27a', vents: COLR.ember, rift: '#c4a6ff', wet: COLR.ok };
+  const ENV_HUD = { blizzard: COLR.cold, sand: '#f0c27a', vents: COLR.ember, rift: '#c4a6ff', wet: '#72d8b4' };
   const CARD = { volley: { art: 'cardVolley', bg: '#2a130b', bg2: '#4a1f0c', glow: '#ff8a3c', fl: '#ffe2a0' }, frost: { art: 'cardFrost', bg: '#0c1726', bg2: '#15304c', glow: '#8fc7ff', fl: '#e6f4ff' } };
   const _pv = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
   function proj(x, y, z) { _pv.set(x, y, z).project(R.cam); return { x: (_pv.x * .5 + .5) * R.dw, y: (1 - (_pv.y * .5 + .5)) * R.dh }; }
@@ -73,6 +73,8 @@ const UI = (() => {
   U.playerActive = () => U.manual;
   U.setManual = on => { U.manual = !!on; if (!on) { U.menu = null; U.armed = null; } };
   U.banner = (text, dur, big) => { U.msg = { text, t: 0, dur, big }; };
+  U.envWarn = (text, kind) => { U.warn = { text, kind, t: 0, dur: 2.6 }; };
+  U.clearWarn = () => { U.warn = null; };
   U.ping = (x, y, z, byPlayer) => { fxTimed(4, x, y + .12, z, 5, 5, byPlayer ? 1.0 : 1.5, byPlayer ? 1.4 : 1.1, byPlayer ? 1.8 : .5, .7, .55, { ground: true }); };
   U.closeMenu = () => { U.menu = null; U.armed = null; };
   U.coinFrom = (x, y, z, value) => {
@@ -367,7 +369,7 @@ const UI = (() => {
     return [0, 0];
   }
   U.onReturnTitle = () => {
-    U.msg = null; U.tip = null; U.tips.length = 0; U.menu = null; U.armed = null; U.tOut = -1; U.fromTitle = false;
+    U.msg = null; U.warn = null; U.tip = null; U.tips.length = 0; U.menu = null; U.armed = null; U.tOut = -1; U.fromTitle = false;
     if (U.wantStages) { U.wantStages = false; U.tm.page = 'stages'; [U.tm.sr, U.tm.sc] = stageFocus(); }
     else { U.tm.page = 'main'; U.tm.focus = 0; }
   };
@@ -622,6 +624,19 @@ const UI = (() => {
       c.globalAlpha = 1;
       if (b.boss) text(b.name, p.x, y - LH - 2 * pix, COLR.tx, { align: 'c', outline: COLR.dark });
     }
+    if (G.phase === 'play' && G.env && G.env.on) {
+      const E = G.env, ek = Math.max(2, Math.round(pix * 1.15));
+      for (const t of G.towers) {
+        if (!t.alive || t.state !== 'active' || t.def.ai.blocker) continue;
+        let ic = null;
+        if (E.kind === 'blizzard' && !t.def.fire) ic = envWarm(t) ? 'envWarm' : 'envSnow';
+        else if (E.kind === 'vents' && t.pad.hot) ic = 'envHot';
+        else if (E.kind === 'sand' && !t.pad.oasis) ic = 'envSand';
+        if (!ic) continue;
+        const p = proj(t.x, t.y + (t.mounts ? t.mounts.top : 2.5) + .55, t.z), [iw, ih] = PX.iconSize(ic), bob = Math.round(Math.sin(G.t * 4.5 + t.idx) * pix);
+        if (p.x > -24 && p.x < W + 24 && p.y > 0 && p.y < H) PX.icon(c, ic, Math.round(p.x - iw * ek / 2), Math.round(p.y - ih * ek + bob), ek, .96);
+      }
+    }
     const [iL, iT, iR, iB] = R.safe, Wr = W - iR, Hb = H - iB, tch = U.touch, mouse = U.inside && !tch && !U.panning;
     const over = (x, y, w, h) => mouse && U.mx >= x && U.mx <= x + w && U.my >= y && U.my <= y + h;
     const stats = [['flame', '' + G.lives, U.hurt > 0 ? COLR.red : COLR.tx], ['coin', '' + Math.floor(U.goldShown), U.deny > 0 ? COLR.red : (U.goldBump > 0 ? '#ffe2a0' : COLR.tx)], ['skull', '' + G.slain, U.slainBump > .5 ? '#ffffff' : COLR.tx]];
@@ -665,7 +680,11 @@ const UI = (() => {
     } else text(sub, W / 2, yw + pad + LH + s, callable && (tch || hotW) ? COLR.tx : COLR.dim, { align: 'c' });
     if (frac >= 0) { c.fillStyle = '#2a2620'; c.fillRect(xw + 3 * s, yw + hW - 3 * s, wW - 6 * s, s); c.fillStyle = COLR.amber; c.fillRect(xw + 3 * s, yw + hW - 3 * s, Math.round((wW - 6 * s) * sat(frac)), s); }
     if (aiBadge) text('AI assisted · max 2 stars', W / 2, yw + hW + 2 * s, COLR.dim, { align: 'c', outline: COLR.dark });
-    if (envSt) text(envSt[0], W / 2, yw + hW + 2 * s + envY, envSt[1] ? ENV_HUD[G.env.kind] : COLR.dim, { align: 'c', outline: COLR.dark });
+    if (envSt) {
+      const ec = ENV_HUD[G.env.kind], warn = envSt[2], fl = warn && Math.sin(G.t * 14) > 0, ey = yw + hW + 2 * s + envY;
+      if (warn) { const ew = tw(envSt[0]) + 6 * s; c.fillStyle = fl ? 'rgba(40,22,12,0.82)' : 'rgba(9,11,17,0.72)'; c.fillRect(Math.round(W / 2 - ew / 2), ey - s, ew, LH + s); }
+      text(envSt[0], W / 2, ey, envSt[1] ? ec : warn ? (fl ? '#fff4d2' : ec) : COLR.dim, { align: 'c', outline: COLR.dark });
+    }
     const hotC = over(xc, yc, cW, hW); U.cmdRect = { id: 'cmd', x: xc, y: yc, w: cW, h: hW, hot: hotC, fn: toggleCommand, hud: true }; U.hud.push(U.cmdRect); if (hotC) U.hudHot = true;
     plate(xc, yc, cW, hW, hotC ? { bd: COLR.bdHi, bg: COLR.bg2 } : you ? { bd: COLR.bdHi } : {});
     PX.icon(c, ic, xc + pad, yc + pad - s, s); text(ct, xc + pad + icw + 3 * s, yc + pad, you ? COLR.amber : COLR.tx); text(cs, xc + pad, yc + pad + LH + s, COLR.dim);
@@ -763,9 +782,24 @@ const UI = (() => {
       PX.icon(c, 'coin', Math.round(px - 4 * s * .75), Math.round(py - 4 * s * .75), Math.max(2, s - 1), 1);
       if (u >= 1) { U.goldShown = Math.min(G.gold, U.goldShown + q.value); U.goldBump = 1; sfx('coin', CAM.x, CAM.z, .35, vrnd()); U.coins.splice(i, 1); }
     }
+    let msgBot = 0;
     if (U.msg) {
       const m = U.msg; m.t += R.frameDt; const a = sat(Math.min(m.t * 3, (m.dur - m.t) * 2));
-      if (m.t >= m.dur) U.msg = null; else { let sc = s + (m.big ? 2 : 1); while (sc > 2 && PX.measure(m.text) * sc + pad * 4 > Wr - iL - 6 * s) sc--; const w = PX.measure(m.text) * sc + pad * 4, h = PX.LINE * sc + pad * 2; c.globalAlpha = a; const yb = Math.max(Math.round(H * .2), y0 + topH + 4 * s); plate(Math.round(W / 2 - w / 2), yb, w, h, { bd: m.big ? COLR.ember : COLR.bdHi }); PX.text(c, m.text, W / 2, yb + pad, sc, m.big ? '#ffd9a8' : COLR.tx, { align: 'c' }); c.globalAlpha = 1; }
+      if (m.t >= m.dur) U.msg = null; else { let sc = s + (m.big ? 2 : 1); while (sc > 2 && PX.measure(m.text) * sc + pad * 4 > Wr - iL - 6 * s) sc--; const w = PX.measure(m.text) * sc + pad * 4, h = PX.LINE * sc + pad * 2; c.globalAlpha = a; const yb = Math.max(Math.round(H * .2), y0 + topH + 4 * s); plate(Math.round(W / 2 - w / 2), yb, w, h, { bd: m.big ? COLR.ember : COLR.bdHi }); PX.text(c, m.text, W / 2, yb + pad, sc, m.big ? '#ffd9a8' : COLR.tx, { align: 'c' }); c.globalAlpha = 1; msgBot = yb + h; }
+    }
+    if (U.warn) {
+      const w0 = U.warn; w0.t += R.frameDt; const a = sat(Math.min(w0.t * 4, (w0.dur - w0.t) * 2.5));
+      if (G.phase !== 'play' || w0.t >= w0.dur) U.warn = null;
+      else {
+        let sc = s + 1; while (sc > 2 && PX.measure(w0.text) * sc + pad * 4 > Wr - iL - 6 * s) sc--;
+        const bw2 = PX.measure(w0.text) * sc + pad * 4, bh2 = PX.LINE * sc + pad * 2, ec = ENV_HUD[w0.kind] || COLR.amber;
+        const yb = msgBot ? msgBot + 3 * s : Math.max(Math.round(H * .22), y0 + topH + 4 * s);
+        if (yb + bh2 < yUp - 2 * s) {
+          c.globalAlpha = a; plate(Math.round(W / 2 - bw2 / 2), yb, bw2, bh2, { bd: ec });
+          PX.text(c, w0.text, W / 2, yb + pad, sc, Math.sin(G.t * 14) > 0 ? '#fff4d2' : ec, { align: 'c' });
+          c.globalAlpha = 1;
+        }
+      }
     }
     U.menuRect = null;
     if (U.menu && G.phase === 'play') {
@@ -859,7 +893,7 @@ const UI = (() => {
           if (G.manual) t2.push('Your command.');
           else if (tw(commander) > maxW) t2.push('The commander plays', 'until you take over.');
           else t2.push(commander);
-          const er = envRule(); if (er) { tipK = t2.length; if (tw(er.tip) > maxW) { const i = er.tip.indexOf(': '); t2.push(er.tip.slice(0, i + 1), er.tip.slice(i + 2)); } else t2.push(er.tip); }
+          const et = envTip(); if (et) { tipK = t2.length; if (tw(et) > maxW) { const i = et.indexOf(': '); const parts = i >= 0 ? [et.slice(0, i + 1), et.slice(i + 2)] : [et]; for (const pt of parts) for (const ln of wrap(pt, maxW)) t2.push(ln); } else t2.push(et); }
         } else {
           t2 = tw(full) > maxW ? [G.B.bio.name, 'The commander plays', 'until you take over.'] : [full];
           if (G.best > 5) t2.push('Best run: wave ' + G.best);
