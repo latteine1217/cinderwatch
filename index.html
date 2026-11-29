@@ -4363,36 +4363,43 @@ function envHotPads(B) { const n = B.pads.length >= 9 ? 3 : 2; return B.pads.map
 function envBegin() {
   const r = envRule(), B = G.B; G.env = null; if (!r) return;
   const mild = G.stage === 0, cfg = mild ? r.lite : r.full;
-  const E = G.env = { rule: r, cfg, mild, kind: r.kind, every: cfg.every || 0, dur: cfg.dur || 0, t: 0, on: false, force: 0, n: 0, k: 0, riftAt: -1, rifts: 0, waves: cfg.waves ? cfg.waves.filter(w => w <= G.maxK) : null, road: null };
-  // road：1 = 冰面，2 = 常態泥淖，3 = 漲潮擴展泥淖（沿路徑 s 取樣，方便 S5 改成每條路線一份）
-  if (r.kind === 'blizzard') { E.road = new Uint8Array(B.n); for (let i = 0; i < B.n; i++) if (B.dStrAt(B.px[i], B.pz[i]) < 2.6) E.road[i] = 1; }
+  const E = G.env = { rule: r, cfg, mild, kind: r.kind, every: cfg.every || 0, dur: cfg.dur || 0, t: 0, on: false, force: 0, n: 0, k: 0, riftAt: -1, rifts: 0, waves: cfg.waves ? cfg.waves.filter(w => w <= G.maxK) : null, road: null, roads: null };
+  // roads[pi]：每條路線一份，1 = 冰面，2 = 常態泥淖，3 = 漲潮擴展泥淖；E.road 保留為路線 0 別名相容舊測試
+  if (r.kind === 'blizzard') {
+    E.roads = B.paths.map(rt => { const rd = new Uint8Array(rt.n); for (let i = 0; i < rt.n; i++) if (B.dStrAt(rt.px[i], rt.pz[i]) < 2.6) rd[i] = 1; return rd; });
+    E.road = E.roads[0];
+  }
   // 泥淖：平時溪流 < 2.6 ＋ 池塘最近路點 ±8；漲潮擴大至溪流 < 4.0 ＋ 池塘最近路點 ±16
   if (r.kind === 'wet') {
-    E.road = new Uint8Array(B.n);
-    for (let i = 0; i < B.n; i++) { const d = B.dStrAt(B.px[i], B.pz[i]); if (d < 2.6) E.road[i] = 2; else if (d < 4.0) E.road[i] = 3; }
-    for (const q of B.ponds) {
-      let bi = 0, bd = 1e9;
-      for (let i = 0; i < B.n; i++) { const d = Math.hypot(B.px[i] - q.x, B.pz[i] - q.z) - q.r; if (d < bd) { bd = d; bi = i; } }
-      if (bd < 7.5) {
-        for (let i = Math.max(0, bi - 16); i <= Math.min(B.n - 1, bi + 16); i++) if (!E.road[i]) E.road[i] = 3;
-        for (let i = Math.max(0, bi - 8); i <= Math.min(B.n - 1, bi + 8); i++) E.road[i] = 2;
+    E.roads = B.paths.map(rt => {
+      const rd = new Uint8Array(rt.n);
+      for (let i = 0; i < rt.n; i++) { const d = B.dStrAt(rt.px[i], rt.pz[i]); if (d < 2.6) rd[i] = 2; else if (d < 4.0) rd[i] = 3; }
+      for (const q of B.ponds) {
+        let bi = 0, bd = 1e9;
+        for (let i = 0; i < rt.n; i++) { const d = Math.hypot(rt.px[i] - q.x, rt.pz[i] - q.z) - q.r; if (d < bd) { bd = d; bi = i; } }
+        if (bd < 7.5) {
+          for (let i = Math.max(0, bi - 16); i <= Math.min(rt.n - 1, bi + 16); i++) if (!rd[i]) rd[i] = 3;
+          for (let i = Math.max(0, bi - 8); i <= Math.min(rt.n - 1, bi + 8); i++) rd[i] = 2;
+        }
       }
-    }
+      return rd;
+    });
+    E.road = E.roads[0];
   }
   if (r.kind === 'vents') for (const p of envHotPads(B)) p.hot = true;
   if (r.kind === 'sand') for (const p of B.pads) p.oasis = B.ponds.some(q => Math.hypot(p.x - q.x, p.z - q.z) - q.r < 5.5);
 }
-function envRoad(s) { const R = G.env.road; return R[clamp(Math.round(s / PATH_STEP), 0, R.length - 1)]; }
-function envInMud(s) { const E = G.env; if (!E || E.kind !== 'wet' || !E.road) return false; const f = envRoad(s); return f === 2 || (E.on && f === 3); }
+function envRoad(s, pi = 0) { const R = G.env.roads[pi] || G.env.roads[0]; return R[clamp(Math.round(s / PATH_STEP), 0, R.length - 1)]; }
+function envInMud(s, pi = 0) { const E = G.env; if (!E || E.kind !== 'wet' || !E.roads) return false; const f = envRoad(s, pi); return f === 2 || (E.on && f === 3); }
 function envSpd(m) {
-  const E = G.env; if (!E || !E.road) return 1;
-  const f = envRoad(m.s);
+  const E = G.env; if (!E || !E.roads) return 1;
+  const f = envRoad(m.s, m.pi);
   if (f === 1) return E.cfg.ice;
   if (E.kind === 'blizzard' && E.on) return E.cfg.stormSpd || 1;
   if ((f === 2 || (E.on && f === 3)) && !MUD_IMMUNE[m.type]) return E.on ? E.cfg.tideMud : E.cfg.mud;
   return 1;
 }
-function envManHurt(f) { return f.onRoad && envInMud(f.s) ? G.env.cfg.hurt : 1; }
+function envManHurt(f) { return f.onRoad && envInMud(f.s, f.pi) ? G.env.cfg.hurt : 1; }
 function envArchDmg() { return envIs('wet') ? G.env.cfg.arch : 1; }
 function envSpireJump() { return envIs('wet') ? G.env.cfg.jump : 3.0; }
 function envWarm(t) { for (const o of G.towers) if (o !== t && o.alive && o.def.fire && o.state === 'active' && dist2(o.x, o.z, t.x, t.z) < 5.6 * 5.6) return o; return null; }
@@ -4426,9 +4433,9 @@ function envStep(dt) {
     if (G.k !== E.k) { E.k = G.k; E.riftAt = G.spawning && E.waves.includes(G.k) ? (G.queue.length ? G.queue[G.queue.length - 1].t : 6) * .5 : -1; }
     if (E.riftAt >= 0 && G.spawning && G.waveT >= E.riftAt) {
       E.riftAt = -1; E.rifts++;
-      const B = G.B, c = E.cfg, n = c.n[0] + Math.floor(rnd() * (c.n[1] - c.n[0] + 1)), s0 = B.L * (.56 + rnd() * .16), hpMul = (1 + .13 * (G.k - 1)) * (1 + .27 * G.level) * c.hp, kids = [];
-      for (let i = 0; i < n && G.mons.length < 84; i++) kids.push(spawnMonster('skel', { s: s0 + (i - (n - 1) / 2) * .55, lat: rr(-.75, .75), hpMul, pop: 1 }));
-      emit('envRift', { s: s0, kids, t: E.t });
+      const B = G.B, pi = (E.rifts - 1) % B.paths.length, rt = B.paths[pi], c = E.cfg, n = c.n[0] + Math.floor(rnd() * (c.n[1] - c.n[0] + 1)), s0 = rt.L * (.56 + rnd() * .16), hpMul = (1 + .13 * (G.k - 1)) * (1 + .27 * G.level) * c.hp, kids = [];
+      for (let i = 0; i < n && G.mons.length < 84; i++) kids.push(spawnMonster('skel', { pi, s: s0 + (i - (n - 1) / 2) * .55, lat: rr(-.75, .75), hpMul, pop: 1 }));
+      emit('envRift', { s: s0, pi, kids, t: E.t });
     }
   }
 }
@@ -7907,13 +7914,14 @@ function envLook(dt) {
     if (G.phase === 'play' && vrnd() < dt * (.7 + V.vent * 6)) fxSmoke(v.x + vrr(-.2, .2), v.y + .3, v.z + vrr(-.2, .2), vrr(-.15, .15), vrr(.6, 1.4) * (1 + V.vent), vrr(-.15, .15), vrr(1.8, 3.2), .35, 1.1 + V.vent, .14, .12, .12, .3 + .2 * V.vent, { drag: .4, rise: .2 });
     if (V.vent > .5 && vrnd() < dt * 18) fxPart(v.x + vrr(-.15, .15), v.y + .2, v.z + vrr(-.15, .15), vrr(-.6, .6), vrr(2.5, 4.5), vrr(-.6, .6), vrr(.5, 1), vrr(.05, .09), 2.8, 1.1, .2, { grav: 4, drag: .3 });
   }
-  if (E && E.kind === 'wet' && E.road && G.phase === 'play') {
+  if (E && E.kind === 'wet' && E.roads && G.phase === 'play') {
     if (vrnd() < dt * (2.8 + 8 * V.tide)) {
-      const i = Math.floor(vrnd() * E.road.length), f = E.road[i];
+      const pi = B.paths.length > 1 ? Math.floor(vrnd() * B.paths.length) : 0, rt = B.paths[pi], rd = E.roads[pi];
+      const i = rt.drawFrom + Math.floor(vrnd() * (rt.drawTo - rt.drawFrom + 1)), f = rd[i];
       if (f === 2 || (V.tide > .25 && f === 3)) {
-        const l = vrr(-1, 1), x = B.px[i] - B.tz[i] * l, z = B.pz[i] + B.tx[i] * l;
-        fxSmoke(x, B.py[i] + .1, z, 0, vrr(.2, .45), 0, vrr(1, 1.6), .2, .42, .14, .22, .16, .34 + .18 * V.tide, { drag: 1.5 });
-        if (V.tide > .35 && vrnd() < .45) fxPart(x, B.py[i] + .1, z, vrr(-.2, .2), vrr(.5, 1.1), vrr(-.2, .2), vrr(.35, .65), .055, .45, .95, .75, { grav: 3.5, drag: .5 });
+        const l = vrr(-1, 1), x = rt.px[i] - rt.tz[i] * l, z = rt.pz[i] + rt.tx[i] * l;
+        fxSmoke(x, rt.py[i] + .1, z, 0, vrr(.2, .45), 0, vrr(1, 1.6), .2, .42, .14, .22, .16, .34 + .18 * V.tide, { drag: 1.5 });
+        if (V.tide > .35 && vrnd() < .45) fxPart(x, rt.py[i] + .1, z, vrr(-.2, .2), vrr(.5, 1.1), vrr(-.2, .2), vrr(.35, .65), .055, .45, .95, .75, { grav: 3.5, drag: .5 });
       }
     }
     if (V.tide > .2 && B.ponds.length && vrnd() < dt * 5 * V.tide) {
@@ -7972,18 +7980,21 @@ function envDraw() {
   if (E.kind === 'sand' && e > .01) {
     for (const t of G.towers) if (t.alive && t.state === 'active' && !t.def.ai.blocker && !t.pad.oasis) A.push(t.x, t.y + (t.mounts ? t.mounts.top : 2.5) + .45, t.z, 1.35, 1.35, 0, 0, 1.9, 1.35, .5, .6 * e, 2, 0, 0, 0);
   }
-  if (E.kind === 'wet' && E.road) {
+  if (E.kind === 'wet' && E.roads) {
     const td = V.tide;
-    for (let i = 1, j = 0; i < E.road.length; i += 2, j++) {
-      const f = E.road[i]; if (!f || (f === 3 && td <= .02)) continue;
-      const k = f === 2 ? 1 : td, l = (j & 1 ? .42 : -.42) + Math.sin(i * 1.7) * .16;
-      const x = B.px[i] - B.tz[i] * l, z = B.pz[i] + B.tx[i] * l, y = B.py[i] + .05;
-      const szW = (2.6 + .45 * td) * (.68 + .32 * k), szH = (2.15 + .4 * td) * (.68 + .32 * k);
-      const mr = lerp(.11, .045, td), mg = lerp(.10, .072, td), mb = lerp(.055, .048, td);
-      AL.push(x, y, z, szW, -szH, i * .7, 0, mr, mg, mb, (.93 + .05 * td) * k, 0, (i * 3.1) % 50, .42, 1);
-      if ((j & 1) === 0) {
-        const sh = (.16 + .42 * td) * k * (.65 + .35 * Math.sin(G.t * 3.1 + i));
-        A.push(x, y + .03, z, 1.6 + .5 * td, -(1.3 + .4 * td), i * .5, 0, .26, .58, .44, sh, 2, 0, 0, 1);
+    for (let pi = 0; pi < B.paths.length; pi++) {
+      const rt = B.paths[pi], rd = E.roads[pi];
+      for (let i = rt.drawFrom + 1, j = 0; i <= rt.drawTo; i += 2, j++) {
+        const f = rd[i]; if (!f || (f === 3 && td <= .02)) continue;
+        const k = f === 2 ? 1 : td, l = (j & 1 ? .42 : -.42) + Math.sin(i * 1.7) * .16;
+        const x = rt.px[i] - rt.tz[i] * l, z = rt.pz[i] + rt.tx[i] * l, y = rt.py[i] + .05;
+        const szW = (2.6 + .45 * td) * (.68 + .32 * k), szH = (2.15 + .4 * td) * (.68 + .32 * k);
+        const mr = lerp(.11, .045, td), mg = lerp(.10, .072, td), mb = lerp(.055, .048, td);
+        AL.push(x, y, z, szW, -szH, i * .7, 0, mr, mg, mb, (.93 + .05 * td) * k, 0, (i * 3.1) % 50, .42, 1);
+        if ((j & 1) === 0) {
+          const sh = (.16 + .42 * td) * k * (.65 + .35 * Math.sin(G.t * 3.1 + i));
+          A.push(x, y + .03, z, 1.6 + .5 * td, -(1.3 + .4 * td), i * .5, 0, .26, .58, .44, sh, 2, 0, 0, 1);
+        }
       }
     }
     if (td > .01) {
@@ -8010,7 +8021,7 @@ Object.assign(EV_HANDLERS, {
     for (const f of e.burned) { fxEmbers(f.x, f.y + .6, f.z, 8, .25); fxTimed(5, f.x, f.y + .8, f.z, 1.2, 1.2, 2.6, 1, .2, .7, .25); }
   },
   envRift(e) {
-    const B = G.B, p = pathAt(B, e.s, _ep), y = B.heightAt(p.x, p.z);
+    const B = G.B, p = pathAt(B, e.s, _ep, e.pi || 0), y = B.heightAt(p.x, p.z);
     FX.decals.add(B.heightAt, p.x, p.z, 1.7, .03, .02, .03, .9, 30);
     fxTimed(4, p.x, y + .08, p.z, 5, -5, .8, .4, 1.8, .9, .8, { ground: true }); fxDust(p.x, y + .1, p.z, 14, 1.6, { speed: 3.2, c: [.3, .27, .3] });
     lightFlash(p.x, y + 1, p.z, 0x9a70ff, 500, .7, 14); FX.shake = Math.min(1.2, FX.shake + .5);

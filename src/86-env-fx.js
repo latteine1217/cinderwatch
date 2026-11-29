@@ -47,13 +47,14 @@ function envLook(dt) {
     if (G.phase === 'play' && vrnd() < dt * (.7 + V.vent * 6)) fxSmoke(v.x + vrr(-.2, .2), v.y + .3, v.z + vrr(-.2, .2), vrr(-.15, .15), vrr(.6, 1.4) * (1 + V.vent), vrr(-.15, .15), vrr(1.8, 3.2), .35, 1.1 + V.vent, .14, .12, .12, .3 + .2 * V.vent, { drag: .4, rise: .2 });
     if (V.vent > .5 && vrnd() < dt * 18) fxPart(v.x + vrr(-.15, .15), v.y + .2, v.z + vrr(-.15, .15), vrr(-.6, .6), vrr(2.5, 4.5), vrr(-.6, .6), vrr(.5, 1), vrr(.05, .09), 2.8, 1.1, .2, { grav: 4, drag: .3 });
   }
-  if (E && E.kind === 'wet' && E.road && G.phase === 'play') {
+  if (E && E.kind === 'wet' && E.roads && G.phase === 'play') {
     if (vrnd() < dt * (2.8 + 8 * V.tide)) {
-      const i = Math.floor(vrnd() * E.road.length), f = E.road[i];
+      const pi = B.paths.length > 1 ? Math.floor(vrnd() * B.paths.length) : 0, rt = B.paths[pi], rd = E.roads[pi];
+      const i = rt.drawFrom + Math.floor(vrnd() * (rt.drawTo - rt.drawFrom + 1)), f = rd[i];
       if (f === 2 || (V.tide > .25 && f === 3)) {
-        const l = vrr(-1, 1), x = B.px[i] - B.tz[i] * l, z = B.pz[i] + B.tx[i] * l;
-        fxSmoke(x, B.py[i] + .1, z, 0, vrr(.2, .45), 0, vrr(1, 1.6), .2, .42, .14, .22, .16, .34 + .18 * V.tide, { drag: 1.5 });
-        if (V.tide > .35 && vrnd() < .45) fxPart(x, B.py[i] + .1, z, vrr(-.2, .2), vrr(.5, 1.1), vrr(-.2, .2), vrr(.35, .65), .055, .45, .95, .75, { grav: 3.5, drag: .5 });
+        const l = vrr(-1, 1), x = rt.px[i] - rt.tz[i] * l, z = rt.pz[i] + rt.tx[i] * l;
+        fxSmoke(x, rt.py[i] + .1, z, 0, vrr(.2, .45), 0, vrr(1, 1.6), .2, .42, .14, .22, .16, .34 + .18 * V.tide, { drag: 1.5 });
+        if (V.tide > .35 && vrnd() < .45) fxPart(x, rt.py[i] + .1, z, vrr(-.2, .2), vrr(.5, 1.1), vrr(-.2, .2), vrr(.35, .65), .055, .45, .95, .75, { grav: 3.5, drag: .5 });
       }
     }
     if (V.tide > .2 && B.ponds.length && vrnd() < dt * 5 * V.tide) {
@@ -112,18 +113,21 @@ function envDraw() {
   if (E.kind === 'sand' && e > .01) {
     for (const t of G.towers) if (t.alive && t.state === 'active' && !t.def.ai.blocker && !t.pad.oasis) A.push(t.x, t.y + (t.mounts ? t.mounts.top : 2.5) + .45, t.z, 1.35, 1.35, 0, 0, 1.9, 1.35, .5, .6 * e, 2, 0, 0, 0);
   }
-  if (E.kind === 'wet' && E.road) {
+  if (E.kind === 'wet' && E.roads) {
     const td = V.tide;
-    for (let i = 1, j = 0; i < E.road.length; i += 2, j++) {
-      const f = E.road[i]; if (!f || (f === 3 && td <= .02)) continue;
-      const k = f === 2 ? 1 : td, l = (j & 1 ? .42 : -.42) + Math.sin(i * 1.7) * .16;
-      const x = B.px[i] - B.tz[i] * l, z = B.pz[i] + B.tx[i] * l, y = B.py[i] + .05;
-      const szW = (2.6 + .45 * td) * (.68 + .32 * k), szH = (2.15 + .4 * td) * (.68 + .32 * k);
-      const mr = lerp(.11, .045, td), mg = lerp(.10, .072, td), mb = lerp(.055, .048, td);
-      AL.push(x, y, z, szW, -szH, i * .7, 0, mr, mg, mb, (.93 + .05 * td) * k, 0, (i * 3.1) % 50, .42, 1);
-      if ((j & 1) === 0) {
-        const sh = (.16 + .42 * td) * k * (.65 + .35 * Math.sin(G.t * 3.1 + i));
-        A.push(x, y + .03, z, 1.6 + .5 * td, -(1.3 + .4 * td), i * .5, 0, .26, .58, .44, sh, 2, 0, 0, 1);
+    for (let pi = 0; pi < B.paths.length; pi++) {
+      const rt = B.paths[pi], rd = E.roads[pi];
+      for (let i = rt.drawFrom + 1, j = 0; i <= rt.drawTo; i += 2, j++) {
+        const f = rd[i]; if (!f || (f === 3 && td <= .02)) continue;
+        const k = f === 2 ? 1 : td, l = (j & 1 ? .42 : -.42) + Math.sin(i * 1.7) * .16;
+        const x = rt.px[i] - rt.tz[i] * l, z = rt.pz[i] + rt.tx[i] * l, y = rt.py[i] + .05;
+        const szW = (2.6 + .45 * td) * (.68 + .32 * k), szH = (2.15 + .4 * td) * (.68 + .32 * k);
+        const mr = lerp(.11, .045, td), mg = lerp(.10, .072, td), mb = lerp(.055, .048, td);
+        AL.push(x, y, z, szW, -szH, i * .7, 0, mr, mg, mb, (.93 + .05 * td) * k, 0, (i * 3.1) % 50, .42, 1);
+        if ((j & 1) === 0) {
+          const sh = (.16 + .42 * td) * k * (.65 + .35 * Math.sin(G.t * 3.1 + i));
+          A.push(x, y + .03, z, 1.6 + .5 * td, -(1.3 + .4 * td), i * .5, 0, .26, .58, .44, sh, 2, 0, 0, 1);
+        }
       }
     }
     if (td > .01) {
@@ -150,7 +154,7 @@ Object.assign(EV_HANDLERS, {
     for (const f of e.burned) { fxEmbers(f.x, f.y + .6, f.z, 8, .25); fxTimed(5, f.x, f.y + .8, f.z, 1.2, 1.2, 2.6, 1, .2, .7, .25); }
   },
   envRift(e) {
-    const B = G.B, p = pathAt(B, e.s, _ep), y = B.heightAt(p.x, p.z);
+    const B = G.B, p = pathAt(B, e.s, _ep, e.pi || 0), y = B.heightAt(p.x, p.z);
     FX.decals.add(B.heightAt, p.x, p.z, 1.7, .03, .02, .03, .9, 30);
     fxTimed(4, p.x, y + .08, p.z, 5, -5, .8, .4, 1.8, .9, .8, { ground: true }); fxDust(p.x, y + .1, p.z, 14, 1.6, { speed: 3.2, c: [.3, .27, .3] });
     lightFlash(p.x, y + 1, p.z, 0x9a70ff, 500, .7, 14); FX.shake = Math.min(1.2, FX.shake + .5);

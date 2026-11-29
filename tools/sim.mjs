@@ -70,7 +70,7 @@ function bossFingerprint() {
   return JSON.stringify([G.phase, G.lives, G.gold, G.slain, G.mons.filter(m => !m.dead).map(m => m.type).join(','), G.mons.filter(m => m.def.boss).map(m => [m.type, +m.s.toFixed(3), +m.hp.toFixed(2), m.sumN])]);
 }
 return { G, EV, MON, BOSS_EX, TOWER, TOWER_KINDS, AI, STAGE_SPECS, genLayout, buildBoard, step, run, build, buildTower, upgradeTower, sellTower, callWaveEarly, castSpell, setManual, setPhase, startGame, retryStage, spawnMonster, hitMonster, slowMonster, fingerprint, bossFingerprint,
-  envRule, envTip, envIs, envInMud, envArchDmg, envSpireJump, envRate, envRange, envSpd, envManHurt, envWarm, envHotPads, envStatus, envForceStorm, strike, pathAt };
+  envRule, envTip, envIs, envRoad, envInMud, envArchDmg, envSpireJump, envRate, envRange, envSpd, envManHurt, envWarm, envHotPads, envStatus, envForceStorm, strike, pathAt, pathNear, mirrorBoard };
 `;
 
   const code = `(function(THREE, OPTS){\n'use strict';\n${parts.join('\n')}\n${boot}\n})`;
@@ -92,8 +92,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const sim = createSim({ seed, board: fl.board, biome: fl.biome, k: fl.k, level: fl.level,
     mode: fl.mode, world: fl.world, stage: fl.stage, diff: fl.diff, ai: fl.ai !== '0', cleared: fl.cleared, retry: fl.retry, trace: fl.trace });
   if (fl.layout) {
-    const B = sim.G.B, front = B.pads.filter(p => p.s < B.L / 2).length;
-    console.log(JSON.stringify([sim.G.stage, +B.L.toFixed(1), B.pads.length, front, B.pads.length - front]));
+    const B = sim.G.B, front = B.pads.filter(p => p.rel < .5).length, ls = B.paths.map(r => +r.L.toFixed(1));
+    console.log(JSON.stringify([sim.G.stage, ls, B.pads.length, front, B.pads.length - front]));
     process.exit(0);
   }
   sim.run(sec);
