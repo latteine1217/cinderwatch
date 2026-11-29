@@ -43,7 +43,6 @@ function envLook(dt) {
 function envWind() { return ENVV.e * .55; }
 const _ep = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
 // 地面 sprite 是水平面，塔位旁地形常比塔位高；改成沿圓周放小光點、各自貼地形高度。
-// SpriteBatch 的地面模式從上方看是順時針（背面被剔除），所以地面 sprite 一律傳負的 h 翻成正面
 function envRing(x, z, r, n, sz, cr, cg, cb, a) { const B = G.B; for (let i = 0; i < n; i++) { const u = i / n * TAU, px = x + Math.cos(u) * r, pz = z + Math.sin(u) * r; FX.add.push(px, B.heightAt(px, pz) + .1, pz, sz, -sz, 0, 0, cr, cg, cb, a * (.75 + .25 * Math.sin(G.t * 2.4 + i * 1.3)), 2, 0, 0, 1); } }
 // 每幀地面光圈：暖圈（暴風雪中）、過熱位、泥淖斑塊、裂口餘光
 function envDraw() {
@@ -51,7 +50,7 @@ function envDraw() {
   if (E.kind === 'blizzard' && e > .01) {
     for (const t of G.towers) {
       if (!t.alive || t.state !== 'active' || t.def.fire || t.def.ai.blocker) continue; const o = envWarm(t); if (!o) continue;
-      envRing(t.x, t.z, 1.7, 10, 1.8, 2.8, 1.2, .35, 2.2 * e); envRing(o.x, o.z, 4.8, 30, 1.3, 2.6, 1.1, .3, 1.5 * e);
+      envRing(t.x, t.z, 1.7, 10, 1.8, 2.8, 1.2, .35, 2.2 * e); envRing(o.x, o.z, 5.6, 35, 1.3, 2.6, 1.1, .3, 1.5 * e);
     }
   }
   if (E.kind === 'vents') for (const v of V.vents) {
