@@ -845,6 +845,12 @@ function updateBiomeLook(dt) {
 
 const BH = 18, CHUNK = 6, NCH = 6, CELL = 0.5, ROAD_HALF = 1.25, PATH_STEP = 0.3;
 
+function segDist2(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+  let t = l2 > 0 ? ((px - ax) * dx + (pz - az) * dz) / l2 : 0; t = sat(t);
+  const cx = ax + dx * t, cz = az + dz * t, ex = px - cx, ez = pz - cz;
+  return ex * ex + ez * ez;
+}
 function segDist(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
   let t = l2 > 0 ? ((px - ax) * dx + (pz - az) * dz) / l2 : 0; t = sat(t);
@@ -856,6 +862,64 @@ function segInter(a, b, c, d) {
   if (Math.abs(den) < 1e-9) return -1;
   const t = ((c[0] - a[0]) * s1 - (c[1] - a[1]) * s0) / den, u = ((c[0] - a[0]) * r1 - (c[1] - a[1]) * r0) / den;
   return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? t : -1;
+}
+function segInterC(ax, az, bx, bz, cx, cz, dx, dz) {
+  const r0 = bx - ax, r1 = bz - az, s0 = dx - cx, s1 = dz - cz, den = r0 * s1 - r1 * s0;
+  if (den < 1e-9 && den > -1e-9) return -1;
+  const t = ((cx - ax) * s1 - (cz - az) * s0) / den, u = ((cx - ax) * r1 - (cz - az) * r0) / den;
+  return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? t : -1;
+}
+const CR_T = new Float64Array(24);
+for (let k = 0; k < 24; k++) CR_T[k] = k / 24;
+// 平坦暫存緩衝做保守快篩，通過快篩的極少數候選再走原版 catmull/resample 確保結果逐位元不變
+const _CX = new Float64Array(2048), _CZ = new Float64Array(2048), _SEG = new Float64Array(2048);
+const _RX = new Float64Array(2048), _RZ = new Float64Array(2048);
+const _PX = new Float64Array(2048), _PZ = new Float64Array(2048), _MX = new Float64Array(2048), _MZ = new Float64Array(2048);
+function resampleFlat(ix, iz, inN, step, ox, oz, segs) {
+  ox[0] = ix[0]; oz[0] = iz[0]; let on = 1, acc = 0;
+  for (let i = 1; i < inN; i++) {
+    let ax = ix[i - 1], az = iz[i - 1]; const bx = ix[i], bz = iz[i];
+    let seg = segs ? segs[i] : ((bx - ax) * (bx - ax) + (bz - az) * (bz - az)) ** 0.5;
+    while (acc + seg >= step) {
+      const rem = step - acc, t = rem / seg; ax += (bx - ax) * t; az += (bz - az) * t;
+      ox[on] = ax; oz[on++] = az; seg -= rem; acc = 0;
+    }
+    acc += seg;
+  }
+  const lx = ix[inN - 1], lz = iz[inN - 1], ex = lx - ox[on - 1], ez = lz - oz[on - 1];
+  if (ex * ex + ez * ez > step * step * 0.16) { ox[on] = lx; oz[on++] = lz; }
+  return on;
+}
+function smoothFlat(pts, step, iters, ox, oz, minL) {
+  let cn = 0, rawL = 0; const m = pts.length;
+  for (let i = 0; i < m - 1; i++) {
+    const p0 = pts[i > 0 ? i - 1 : 0], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2 < m ? i + 2 : m - 1];
+    const ax = p0[0], bx = p1[0], cx = p2[0], dx = p3[0], az = p0[1], bz = p1[1], cz = p2[1], dz = p3[1];
+    const x1 = (-ax + cx) * 0.5, x2 = (2 * ax - 5 * bx + 4 * cx - dx) * 0.5, x3 = (-ax + 3 * bx - 3 * cx + dx) * 0.5;
+    const z1 = (-az + cz) * 0.5, z2 = (2 * az - 5 * bz + 4 * cz - dz) * 0.5, z3 = (-az + 3 * bz - 3 * cz + dz) * 0.5;
+    for (let k = 0; k < 24; k++) {
+      const t = CR_T[k];
+      const vx = bx + t * (x1 + t * (x2 + t * x3)), vz = bz + t * (z1 + t * (z2 + t * z3));
+      if (cn > 0) { const ex = vx - _CX[cn - 1], ez = vz - _CZ[cn - 1], sg = (ex * ex + ez * ez) ** 0.5; _SEG[cn] = sg; rawL += sg; }
+      _CX[cn] = vx; _CZ[cn++] = vz;
+    }
+  }
+  const ex = pts[m - 1][0] - _CX[cn - 1], ez = pts[m - 1][1] - _CZ[cn - 1], sg = (ex * ex + ez * ez) ** 0.5;
+  _SEG[cn] = sg; rawL += sg;
+  _CX[cn] = pts[m - 1][0]; _CZ[cn++] = pts[m - 1][1];
+  if (rawL < minL) return 0;
+  const rn = resampleFlat(_CX, _CZ, cn, step, _RX, _RZ, _SEG);
+  if ((rn - 1) * step < minL) return 0;
+  for (let k = 0; k < iters; k++) for (let i = 1; i < rn - 1; i++) {
+    _RX[i] = _RX[i] * 0.5 + (_RX[i - 1] + _RX[i + 1]) * 0.25;
+    _RZ[i] = _RZ[i] * 0.5 + (_RZ[i - 1] + _RZ[i + 1]) * 0.25;
+  }
+  return resampleFlat(_RX, _RZ, rn, step, ox, oz, null);
+}
+function curvFastBad(px, pz, i) {
+  const dx1 = px[i] - px[i - 4], dz1 = pz[i] - pz[i - 4], dx2 = px[i + 4] - px[i], dz2 = pz[i + 4] - pz[i];
+  const dot = dx1 * dx2 + dz1 * dz2;
+  return dot <= 0 || dot * dot < 0.65 * (dx1 * dx1 + dz1 * dz1) * (dx2 * dx2 + dz2 * dz2);
 }
 function catmull(pts, step) {
   const raw = [];
@@ -904,33 +968,74 @@ function tryRoad(rng, spec) {
   const endA = [kx, -6.2], endB = [kx, -11.4];
   let cur = way[1], dir = 0;
   const nMid = spec ? (spec.fork ? 6 : rng.int(spec.L[0] < 60 ? 3 : 4, spec.L[1] <= 70 ? 5 : spec.L[1] <= 76 ? 6 : 7)) : rng.int(4, 7);
-  const clearOf = (p, upto) => { for (let i = 0; i < upto; i++) if (segDist(p[0], p[1], way[i][0], way[i][1], way[i + 1][0], way[i + 1][1]) < 6.2) return false; return true; };
+  const clearOf = (px, pz, upto) => {
+    for (let i = 0; i < upto; i++) {
+      const d2 = segDist2(px, pz, way[i][0], way[i][1], way[i + 1][0], way[i + 1][1]);
+      if (d2 < 38.44001 && (d2 < 38.43999 || segDist(px, pz, way[i][0], way[i][1], way[i + 1][0], way[i + 1][1]) < 6.2)) return false;
+    }
+    return true;
+  };
   for (let k = 0; k < nMid; k++) {
     let ok = false;
     for (let t = 0; t < 30 && !ok; t++) {
       const a = dir + rng.range(-2.3, 2.3), len = rng.range(5.5, 11.5);
-      const p = [cur[0] + Math.cos(a) * len, cur[1] + Math.sin(a) * len];
-      if (p[0] < -10.5 || p[0] > 14.2 || p[1] < -6.5 || p[1] > 14.2) continue;
-      if (p[0] + p[1] > 24) continue;
-      if (Math.abs(p[0] - kx) < 6.5 && p[1] < -4) continue;
-      if (!clearOf(p, way.length - 2)) continue;
+      const px = cur[0] + Math.cos(a) * len, pz = cur[1] + Math.sin(a) * len;
+      if (px < -10.5 || px > 14.2 || pz < -6.5 || pz > 14.2) continue;
+      if (px + pz > 24) continue;
+      const dkx = px - kx;
+      if (dkx < 6.5 && dkx > -6.5 && pz < -4) continue;
+      if (!clearOf(px, pz, way.length - 2)) continue;
       let bad = false;
+      const cx0 = cur[0], cz0 = cur[1], dx = px - cx0, dz = pz - cz0;
       for (let i = 0; i < way.length - 2 && !bad; i++) {
-        if (segInter(cur, p, way[i], way[i + 1]) >= 0) bad = true;
-        for (let u = 0.25; u <= 1 && !bad; u += 0.25) if (segDist(cur[0] + (p[0] - cur[0]) * u, cur[1] + (p[1] - cur[1]) * u, way[i][0], way[i][1], way[i + 1][0], way[i + 1][1]) < 5.6) bad = true;
+        const w0 = way[i], w1 = way[i + 1];
+        if (segInterC(cx0, cz0, px, pz, w0[0], w0[1], w1[0], w1[1]) >= 0) { bad = true; break; }
+        for (let u = 0.25; u < 1; u += 0.25) {
+          const ux = cx0 + dx * u, uz = cz0 + dz * u, d2 = segDist2(ux, uz, w0[0], w0[1], w1[0], w1[1]);
+          if (d2 < 31.36001 && (d2 < 31.35999 || segDist(ux, uz, w0[0], w0[1], w1[0], w1[1]) < 5.6)) { bad = true; break; }
+        }
       }
       if (bad) continue;
-      way.push(p); dir = Math.atan2(p[1] - cur[1], p[0] - cur[0]); cur = p; ok = true;
+      const p = [px, pz];
+      way.push(p); dir = Math.atan2(dz, dx); cur = p; ok = true;
     }
     if (!ok) return null;
   }
   way.push(endA, endB);
+  const loL = spec ? spec.L[0] : 58, hiL = spec ? spec.L[1] : 92, gap = Math.round(10 / PATH_STEP);
+  // 保守快篩：絕不誤殺可通過原版驗證的候選，僅提前排除確定失敗者
+  const fn = smoothFlat(way, PATH_STEP, 10, _PX, _PZ, loL - 0.5);
+  if (!fn) return null;
+  _PX[fn - 1] = kx; _PZ[fn - 1] = -11.4;
+  const fL = (fn - 1) * PATH_STEP;
+  if (fL < loL - 0.5 || fL > hiL + 0.5) return null;
+  for (let i = 0; i < fn; i++) {
+    const x = _PX[i], z = _PZ[i], s = i * PATH_STEP, dkx = x - kx;
+    if (x > 15.35 || z > 15.35 || z < -11.65 || x + z > 26.05) return null;
+    if (s > 7.5 && x < -12.25) return null;
+    if (s < fL - 6.0 && dkx < 5.55 && dkx > -5.55 && z < -8.65) return null;
+    if (s > 7.5 && s < fL - 6.5 && z < -9.25) return null;
+    if (i >= 4 && i < fn - 4 && curvFastBad(_PX, _PZ, i)) return null;
+  }
+  for (let i = 0; i < fn - gap; i += 4) {
+    const x = _PX[i], z = _PZ[i];
+    for (let j = i + gap; j < fn; j += 4) {
+      const dx = _PX[j] - x, dz = _PZ[j] - z;
+      if (dx * dx + dz * dz < 35.5) return null;
+    }
+  }
+  for (let i = 0; i < fn - gap; i++) {
+    const x = _PX[i], z = _PZ[i];
+    for (let j = i + gap; j < fn; j += 2) {
+      const dx = _PX[j] - x, dz = _PZ[j] - z;
+      if (dx * dx + dz * dz < 35.5) return null;
+    }
+  }
   let poly = relax(catmull(way, PATH_STEP), 10);
   poly = resample(poly, PATH_STEP);
   poly[poly.length - 1] = [kx, -11.4];
   const n = poly.length, L = (n - 1) * PATH_STEP;
-  if (spec ? (L < spec.L[0] || L > spec.L[1]) : (L < 58 || L > 92)) return null;
-  const gap = Math.round(10 / PATH_STEP);
+  if (L < loL || L > hiL) return null;
   for (let i = 0; i < n; i++) {
     const [x, z] = poly[i], s = i * PATH_STEP;
     if (x > 15.3 || z > 15.3 || z < -11.6 || x + z > 26) return null;
@@ -1058,6 +1163,7 @@ function pointInPoly(x, z, poly) {
 
 function tryForkBranch(rng, road, spec) {
   const { poly, L, kx } = road, n = poly.length, sLo = spec.shortL[0], sHi = spec.shortL[1];
+  for (let i = 0; i < n; i++) { _PX[i] = poly[i][0]; _PZ[i] = poly[i][1]; }
   const iSpLo = Math.ceil(n * 0.15), iSpHi = Math.floor(n * 0.30);
   const iMgLo = Math.ceil(n * 0.70), iMgHi = Math.floor(n * 0.85);
   const jBuf = Math.round(3.0 / PATH_STEP);
@@ -1070,38 +1176,99 @@ function tryForkBranch(rng, road, spec) {
   }
   if (!pairs.length) return null;
   let best = null;
+  const ctrl = [null, [0, 0], [0, 0], null];
   for (let k = 0; k < Math.min(48, pairs.length); k++) {
     const idx = k + Math.floor(rng() * (pairs.length - k));
     const tmp = pairs[k]; pairs[k] = pairs[idx]; pairs[idx] = tmp;
     const [iSplit, iMerge, D, shared] = pairs[k];
-    const A = poly[iSplit], B = poly[iMerge];
-    const ux = (B[0] - A[0]) / D, uz = (B[1] - A[1]) / D, nx = -uz, nz = ux;
+    const A = poly[iSplit], B = poly[iMerge], Ax = A[0], Az = A[1], Bx = B[0], Bz = B[1];
+    const ux = (Bx - Ax) / D, uz = (Bz - Az) / D, nx = -uz, nz = ux;
     let sSum = 0;
-    for (let i = iSplit; i <= iMerge; i++) sSum += (poly[i][0] - A[0]) * nx + (poly[i][1] - A[1]) * nz;
+    for (let i = iSplit; i <= iMerge; i++) sSum += (_PX[i] - Ax) * nx + (_PZ[i] - Az) * nz;
     const opp = sSum >= 0 ? -1 : 1;
     const midLo = Math.max(D + 0.2, sLo - shared), midHi = sHi - shared;
     const hEst = Math.sqrt(Math.max(0, Math.pow((midLo + midHi) * 0.5, 2) - D * D)) / 2.2;
+    const iSpP = Math.min(n - 1, iSplit + 6), iSpM = Math.max(0, iSplit - 6);
+    const iMgM = Math.max(0, iMerge - 6), iMgP = Math.min(n - 1, iMerge + 6);
+    const aR0Out = Math.atan2(_PZ[iSpP] - Az, _PX[iSpP] - Ax);
+    const aR0In = Math.atan2(Az - _PZ[iSpM], Ax - _PX[iSpM]);
+    const aM0In = Math.atan2(Bz - _PZ[iMgM], Bx - _PX[iMgM]);
+    const aM0Out = Math.atan2(_PZ[iMgP] - Bz, _PX[iMgP] - Bx);
+    const cR0O = Math.cos(aR0Out), sR0O = Math.sin(aR0Out), cR0I = Math.cos(aR0In), sR0I = Math.sin(aR0In);
+    const cM0I = Math.cos(aM0In), sM0I = Math.sin(aM0In), cM0O = Math.cos(aM0Out), sM0O = Math.sin(aM0Out);
+    const abx = Bx - Ax, abz = Bz - Az, ox = nx * opp, oz = nz * opp;
+    const minMidL = sLo - shared - 0.5;
+    ctrl[0] = A; ctrl[3] = B;
     // 優先往長支另一側（opp）彎出，若該側空間緊再試平緩弧，確保不壓界且匯合順暢
     const hs = [[hEst, hEst], [hEst * 0.65, hEst * 0.65], [hEst * 1.25, hEst * 1.25], [hEst * 0.35, hEst * 1.15], [hEst * 1.15, hEst * 0.35], [2.4, 2.4], [1.0, 1.0], [-1.0, -1.0], [-2.2, -2.2]];
     for (const [h1, h2] of hs) {
-      const p1 = [A[0] + (B[0] - A[0]) * 0.32 + nx * opp * h1, A[1] + (B[1] - A[1]) * 0.32 + nz * opp * h1];
-      const p2 = [A[0] + (B[0] - A[0]) * 0.68 + nx * opp * h2, A[1] + (B[1] - A[1]) * 0.68 + nz * opp * h2];
+      ctrl[1][0] = Ax + abx * 0.32 + ox * h1; ctrl[1][1] = Az + abz * 0.32 + oz * h1;
+      ctrl[2][0] = Ax + abx * 0.68 + ox * h2; ctrl[2][1] = Az + abz * 0.68 + oz * h2;
+      const fmn = smoothFlat(ctrl, PATH_STEP, 6, _MX, _MZ, minMidL);
+      if (!fmn) continue;
+      _MX[0] = Ax; _MZ[0] = Az; _MX[fmn - 1] = Bx; _MZ[fmn - 1] = Bz;
+      const fL1 = (iSplit + fmn - 1 + (n - 1 - iMerge)) * PATH_STEP;
+      if (fL1 < sLo - 0.5 || fL1 > sHi + 0.5) continue;
+      const iOut = fmn > 6 ? 6 : fmn - 1, odx = _MX[iOut] - Ax, odz = _MZ[iOut] - Az, ol2 = odx * odx + odz * odz;
+      const dRO = odx * cR0O + odz * sR0O, dRI = odx * cR0I + odz * sR0I;
+      if ((dRO > 0 && dRO * dRO > 0.701 * ol2) || (dRI < 0 && dRI * dRI > 0.615 * ol2)) continue;
+      const iIn = fmn > 7 ? fmn - 7 : 0, idx2 = Bx - _MX[iIn], idz2 = Bz - _MZ[iIn], il2 = idx2 * idx2 + idz2 * idz2;
+      const dMI = idx2 * cM0I + idz2 * sM0I, dMO = idx2 * cM0O + idz2 * sM0O;
+      if ((dMI > 0 && dMI * dMI > 0.701 * il2) || (dMO < 0 && dMO * dMO > 0.615 * il2)) continue;
+      let bad = false;
+      for (let i = 0; i < fmn; i++) {
+        const x = _MX[i], z = _MZ[i], dkx = x - kx;
+        if (x > 15.35 || z > 15.35 || z < -11.65 || x + z > 26.05 || x < -12.25 || (dkx < 5.55 && dkx > -5.55 && z < -8.65) || z < -9.25) { bad = true; break; }
+        if (i >= 4 && i < fmn - 4 && curvFastBad(_MX, _MZ, i)) { bad = true; break; }
+      }
+      if (bad) continue;
+      for (let i = jBuf; i <= fmn - 1 - jBuf && !bad; i += 4) {
+        const x = _MX[i], z = _MZ[i], dS = i * PATH_STEP, dM = (fmn - 1 - i) * PATH_STEP;
+        const dxA = x - Ax, dzA = z - Az, dxB = x - Bx, dzB = z - Bz;
+        const farBoth = dxA * dxA + dzA * dzA >= 36.5 && dxB * dxB + dzB * dzB >= 36.5;
+        for (let j = 0; j < n; j += 4) {
+          const dx = _PX[j] - x, dz = _PZ[j] - z, d2 = dx * dx + dz * dz;
+          if (d2 < 35.5) {
+            const djS = (j >= iSplit ? j - iSplit : iSplit - j) * PATH_STEP, djM = (j >= iMerge ? j - iMerge : iMerge - j) * PATH_STEP;
+            if (farBoth || (dS + djS >= 10.5 && dM + djM >= 10.5)) { bad = true; break; }
+            else if (djS >= 3.5 && djM >= 3.5 && d2 < 11.2) { bad = true; break; }
+          }
+        }
+      }
+      if (bad) continue;
+      let maxW2 = 0;
+      for (let i = jBuf; i <= fmn - 1 - jBuf && !bad; i++) {
+        const x = _MX[i], z = _MZ[i];
+        const dS = i * PATH_STEP, dM = (fmn - 1 - i) * PATH_STEP;
+        const dxA = x - Ax, dzA = z - Az, dxB = x - Bx, dzB = z - Bz;
+        const farBoth = dxA * dxA + dzA * dzA >= 36.5 && dxB * dxB + dzB * dzB >= 36.5;
+        let best0 = 1e18;
+        for (let j = 0; j < n; j++) {
+          const dx = _PX[j] - x, dz = _PZ[j] - z, d2 = dx * dx + dz * dz;
+          if (d2 < best0) best0 = d2;
+          if (d2 < 35.5) {
+            const djS = (j >= iSplit ? j - iSplit : iSplit - j) * PATH_STEP, djM = (j >= iMerge ? j - iMerge : iMerge - j) * PATH_STEP;
+            if (farBoth || (dS + djS >= 10.5 && dM + djM >= 10.5)) { bad = true; break; }
+            else if (djS >= 3.5 && djM >= 3.5 && d2 < 11.2) { bad = true; break; }
+          }
+        }
+        if (best0 > maxW2) maxW2 = best0;
+      }
+      if (bad || maxW2 < 48.0) continue;
+      const p1 = [Ax + abx * 0.32 + ox * h1, Az + abz * 0.32 + oz * h1];
+      const p2 = [Ax + abx * 0.68 + ox * h2, Az + abz * 0.68 + oz * h2];
       let mid = relax(catmull([A, p1, p2, B], PATH_STEP), 6);
       mid = resample(mid, PATH_STEP);
       mid[0] = A.slice(); mid[mid.length - 1] = B.slice();
       const mn = mid.length, L1 = (iSplit + mn - 1 + (n - 1 - iMerge)) * PATH_STEP;
       if (L1 < sLo || L1 > sHi) continue;
-      const aR0Out = Math.atan2(poly[Math.min(n - 1, iSplit + 6)][1] - A[1], poly[Math.min(n - 1, iSplit + 6)][0] - A[0]);
-      const aR1Out = Math.atan2(mid[Math.min(mn - 1, 6)][1] - A[1], mid[Math.min(mn - 1, 6)][0] - A[0]);
-      const aR0In = Math.atan2(A[1] - poly[Math.max(0, iSplit - 6)][1], A[0] - poly[Math.max(0, iSplit - 6)][0]);
+      const aR1Out = Math.atan2(mid[Math.min(mn - 1, 6)][1] - Az, mid[Math.min(mn - 1, 6)][0] - Ax);
       const turnS = Math.abs(angDiff(aR0In, aR1Out));
       if (Math.abs(angDiff(aR0Out, aR1Out)) < 0.6 || turnS > 2.45) continue;
-      const aM0In = Math.atan2(B[1] - poly[Math.max(0, iMerge - 6)][1], B[0] - poly[Math.max(0, iMerge - 6)][0]);
-      const aM1In = Math.atan2(B[1] - mid[Math.max(0, mn - 7)][1], B[0] - mid[Math.max(0, mn - 7)][0]);
-      const aM0Out = Math.atan2(poly[Math.min(n - 1, iMerge + 6)][1] - B[1], poly[Math.min(n - 1, iMerge + 6)][0] - B[0]);
+      const aM1In = Math.atan2(Bz - mid[Math.max(0, mn - 7)][1], Bx - mid[Math.max(0, mn - 7)][0]);
       const turnM = Math.abs(angDiff(aM1In, aM0Out));
       if (Math.abs(angDiff(aM0In, aM1In)) < 0.6 || turnM > 2.45) continue;
-      let bad = false, maxW = 0;
+      let maxW = 0;
       for (let i = 0; i < mn && !bad; i++) {
         const [x, z] = mid[i];
         if (x > 15.3 || z > 15.3 || z < -11.6 || x + z > 26 || x < -12.2 || (Math.abs(x - kx) < 5.6 && z < -8.6) || z < -9.2) { bad = true; break; }
@@ -1111,7 +1278,7 @@ function tryForkBranch(rng, road, spec) {
           if (Math.abs(angDiff(a, b)) > 0.62) { bad = true; break; }
         }
         const dS = i * PATH_STEP, dM = (mn - 1 - i) * PATH_STEP;
-        const farBoth = Math.hypot(x - A[0], z - A[1]) >= 6.0 && Math.hypot(x - B[0], z - B[1]) >= 6.0;
+        const farBoth = Math.hypot(x - Ax, z - Az) >= 6.0 && Math.hypot(x - Bx, z - Bz) >= 6.0;
         if (i >= jBuf && i <= mn - 1 - jBuf) {
           let best0 = 1e9;
           for (let j = 0; j < n; j++) {
