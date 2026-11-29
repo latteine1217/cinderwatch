@@ -714,14 +714,16 @@ const UI = (() => {
       const wide = !AU.ready && xl + wl + g3 + rightW + 5 * s + iR <= W;
       U.soundRect = sq('sound', xl, wide ? wl : zb, soundTap, AU.ready ? (AU.muted ? 'Sound is off (M)' : 'Sound is on (M)') : 'Sound', (x, y) => { if (wide) { PX.icon(c, icn, x + pad, y + Math.round((zb - ih2 * s) / 2), s, .85); text(lbl, x + pad + iw2 * s + 3 * s, y + Math.round((zb - LH) / 2) + s, COLR.tx); } else PX.icon(c, icn, x + Math.round((zb - iw2 * k) / 2), y + Math.round((zb - ih2 * k) / 2), k, AU.ready ? 1 : .8); }, !AU.ready);
       xl += (wide ? wl : zb) + g3; }
-    const CW = 34, CH = 57, xR0 = Wr - 5 * s - rightW, kMin = tch ? Math.max(2, Math.ceil(40 * dpr / CW)) : 2, cw0 = k => 2 * CW * k + 2 * k;
+    const CW = 34, CH = 57, xR0 = Wr - 5 * s - rightW, kMin = tch ? Math.max(2, Math.ceil(40 * dpr / CW)) : 2, uOf = k => Math.max(2, k - 1), cw0 = k => 2 * CW * uOf(k) + 2 * uOf(k);
     let cTop = 0, cL = 0, cR = 0;
     if (G.phase === 'play') {
-      // 技能卡優先放在底列左右按鈕之間；放不下就整排移到底列上方置中。卡高上限：觸控 20%（直向空間有限），桌機 29%（1280×720 至少 k=3）
+      // 技能卡優先放在底列左右按鈕之間；放不下就整排移到底列上方置中。k 仍依舊卡高上限挑（觸控 20%、桌機 29%），實際卡框與卡圖縮一級 u=k-1，文字另用更小的 t，卡高約為舊版 60–75%
       const hc = tch ? .2 : .29, k0 = tch ? s : Math.max(s, Math.floor(H * hc / CH)), roomR = xR0 - xl - 2 * g3, roomF = Wr - iL - 10 * s; let k = k0, row = true;
       while (k > kMin && (CH * k > H * hc || cw0(k) > roomR)) k--;
       if (cw0(k) > roomR) { row = false; k = k0; while (k > kMin && (CH * k > H * hc || cw0(k) > roomF)) k--; }
-      const u = k, w = CW * u, h = CH * u, tot = cw0(u), cx = row ? clamp(W / 2, xl + g3 + tot / 2, xR0 - g3 - tot / 2) : (iL + Wr) / 2, yb = row ? Hb - 5 * s : yB - g3 - 2 * u;
+      const u = uOf(k), w = CW * u, LN = PX.LINE, nm = SPELL_KINDS.map(q => { const wd = SPELLS[q].name.split(' '); return [wd[0], wd.slice(1).join(' ')].filter(l => l); }), nl = Math.max(...nm.map(l => l.length));
+      let t = Math.max(u - 1, tch ? Math.ceil(s * .6) : s); const tw0 = Math.max(...nm.flat().map(l => PX.measure(l))); while (t > 1 && tw0 * t > w - 4 * u) t--;
+      const ty = 28 * u, h = ty + nl * LN * t + PX.CAP * t + 3 * u, tot = cw0(k), cx = row ? clamp(W / 2, xl + g3 + tot / 2, xR0 - g3 - tot / 2) : (iL + Wr) / 2, yb = row ? Hb - 5 * s : yB - g3 - 2 * u;
       cL = Math.round(cx - tot / 2); cR = cL + tot; cTop = yb - h - 2 * u;
       const box = (bx, by, bw, bh, bd, bg) => { c.fillStyle = bd; c.fillRect(bx + u, by, bw - 2 * u, bh); c.fillRect(bx, by + u, bw, bh - 2 * u); c.fillStyle = bg; c.fillRect(bx + 2 * u, by + u, bw - 4 * u, bh - 2 * u); c.fillRect(bx + u, by + 2 * u, bw - 2 * u, bh - 4 * u); };
       SPELL_KINDS.forEach((kd, i) => {
@@ -737,13 +739,13 @@ const UI = (() => {
         if (hot) { c.fillStyle = 'rgba(255,226,160,0.35)'; c.fillRect(x0 + 2 * u, y + u, w - 4 * u, u); }
         c.fillStyle = COLR.dark; c.fillRect(x0 + 3 * u, y + 3 * u, w - 6 * u, 24 * u); c.fillStyle = A.bg; c.fillRect(x0 + 4 * u, y + 4 * u, w - 8 * u, 22 * u); c.fillStyle = A.bg2; c.fillRect(x0 + 4 * u, y + 18 * u, w - 8 * u, 8 * u);
         const [aw, ah] = PX.iconSize(A.art); PX.icon(c, A.art, x0 + Math.floor((CW - aw) / 2) * u, y + (4 + Math.floor((22 - ah) / 2)) * u, u, ok ? 1 : .45);
-        if (!tch) { box(x0 + u, y + u, 9 * u, 11 * u, bd, COLR.dark); PX.text(c, S.key, x0 + Math.round(5.5 * u), y + 3 * u, u, ok ? COLR.amber : COLR.dim, { align: 'c' }); }
-        const wd = S.name.split(' '); [wd[0], wd.slice(1).join(' ')].forEach((l, j) => PX.text(c, l, mid, y + (29 + j * 9) * u, u, ok ? COLR.tx : COLR.dim, { align: 'c' }));
-        const lbl = '' + cost, coin = PX.measure(lbl) + 10 <= CW - 6, pw = PX.measure(lbl) + (coin ? 10 : 0), px0 = x0 + Math.floor((CW - pw) / 2) * u;
-        if (coin) PX.icon(c, 'coin', px0, y + 47 * u, u, rich ? 1 : .5); PX.text(c, lbl, px0 + (coin ? 10 * u : 0), y + 47 * u, u, rich ? COLR.amber : COLR.red);
+        if (!tch) { box(x0 + u, y + u, 9 * t + 2 * u, 11 * t, bd, COLR.dark); PX.text(c, S.key, x0 + u + Math.round(4.5 * t) + u, y + u + 2 * t, t, ok ? COLR.amber : COLR.dim, { align: 'c' }); }
+        nm[i].forEach((l, j) => PX.text(c, l, mid, y + ty + j * LN * t, t, ok ? COLR.tx : COLR.dim, { align: 'c' }));
+        const lbl = '' + cost, coin = (PX.measure(lbl) + 10) * t <= w - 6 * u, pw = (PX.measure(lbl) + (coin ? 10 : 0)) * t, px0 = Math.round(mid - pw / 2), py = y + ty + nl * LN * t;
+        if (coin) PX.icon(c, 'coin', px0, py, t, rich ? 1 : .5); PX.text(c, lbl, px0 + (coin ? 10 * t : 0), py, t, rich ? COLR.amber : COLR.red);
         if (cd > 0) {
-          const oh = Math.round(sat(cd / S.cd) * (CH - 4)) * u; c.fillStyle = 'rgba(5,6,10,0.74)'; c.fillRect(x0 + 2 * u, y + 2 * u, w - 4 * u, oh); c.fillStyle = A.glow; c.fillRect(x0 + 2 * u, y + oh + u, w - 4 * u, u);
-          PX.text(c, '' + Math.ceil(cd), mid, y + 8 * u, 2 * u, COLR.tx, { align: 'c', outline: COLR.dark });
+          const oh = Math.round(sat(cd / S.cd) * (h - 4 * u)); c.fillStyle = 'rgba(5,6,10,0.74)'; c.fillRect(x0 + 2 * u, y + 2 * u, w - 4 * u, oh); c.fillStyle = A.glow; c.fillRect(x0 + 2 * u, y + oh + u, w - 4 * u, u);
+          PX.text(c, '' + Math.ceil(cd), mid, y + 15 * u - 7 * t, 2 * t, COLR.tx, { align: 'c', outline: COLR.dark });
         }
         if (fx > 0) {
           c.globalAlpha = fx * .7; c.fillStyle = A.fl; c.fillRect(x0 + 2 * u, y + 2 * u, w - 4 * u, h - 4 * u);
