@@ -224,8 +224,12 @@ function genLayout(seed, spec) {
   }
   if (!best) return null;
   const { road, stream, pads } = best;
+  const cave = { x: -14.6, z: road.zc, side: '-x' };
+  const cross = Object.assign({ pi: 0 }, stream.cross);
   return {
-    seed, pts: road.poly, L: road.L, cave: { x: -14.6, z: road.zc }, gate: { x: road.kx, z: -11.4 }, kx: road.kx,
-    stream: stream.pts, cross: stream.cross, streamFront: stream.front, pads, mirrored: false,
+    seed, pts: road.poly, L: road.L, cave, gate: { x: road.kx, z: -11.4 }, kx: road.kx,
+    paths: [{ id: 0, caveIdx: 0, pts: road.poly, L: road.L, drawFrom: 0, drawTo: road.poly.length - 1 }],
+    caves: [cave], crosses: [cross],
+    stream: stream.pts, cross, streamFront: stream.front, pads, mirrored: false,
   };
 }
