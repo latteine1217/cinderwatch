@@ -40,9 +40,17 @@ void main(){
   });
 }
 
-function buildBoard(seed, index, bio = biomeFor(index), spec) {
-  let lay = null, ls = seed;
-  while (!lay) { lay = genLayout(ls, spec); ls += 101; }
+// 分段建置戰場：回傳 generator 逐步產出真實進度（0..1）並於結束回傳 B；同步 buildBoard 則一次跑完。
+function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
+  let lay = null, ls = seed, att = 0;
+  const isFork = !!(spec && spec.fork);
+  while (!lay) {
+    const it = genLayoutSteps(ls, spec);
+    let r = it.next();
+    while (!r.done) { att += r.value || 128; yield .155 * (1 - Math.exp(-att / (isFork ? 3000 : 800))); r = it.next(); }
+    lay = r.value; ls += 101;
+  }
+  yield .16;
   const RL = bio.relief; applyBiomePalette(bio);
   const rng = makeRng(seed * 9176 + 11); soupRng = makeRng(seed * 131 + 5);
   const sd = (seed * 53) % 997;
@@ -89,17 +97,21 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
     for (let i = 0; i < r.n; i++) r.py[i] += need * smooth(3.6, .7, Math.abs(i - cr.ci0) * PATH_STEP);
   }
   const keepY = paths[0].py[paths[0].n - 1];
+  yield .17;
 
   const DN = 145, DS = .25, dRoad = new Float32Array(DN * DN), iRoad = new Uint16Array(DN * DN), dStr = new Float32Array(DN * DN), iStr = new Uint16Array(DN * DN);
-  for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) {
-    const x = -BH + i * DS, z = -BH + j * DS; let b = 1e9, bi = 0;
-    for (let pi = 0; pi < paths.length; pi++) {
-      const r = paths[pi], rpx = r.px, rpz = r.pz, rn = r.n;
-      for (let k = 0; k < rn; k++) { const dx = rpx[k] - x, dz = rpz[k] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = (pi << 12) | k; } }
+  for (let j = 0; j < DN; j++) {
+    for (let i = 0; i < DN; i++) {
+      const x = -BH + i * DS, z = -BH + j * DS; let b = 1e9, bi = 0;
+      for (let pi = 0; pi < paths.length; pi++) {
+        const r = paths[pi], rpx = r.px, rpz = r.pz, rn = r.n;
+        for (let k = 0; k < rn; k++) { const dx = rpx[k] - x, dz = rpz[k] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = (pi << 12) | k; } }
+      }
+      dRoad[j * DN + i] = Math.sqrt(b); iRoad[j * DN + i] = bi; b = 1e9; bi = 0;
+      for (let k = 0; k < sn; k++) { const dx = SP[k][0] - x, dz = SP[k][1] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = k; } }
+      dStr[j * DN + i] = Math.sqrt(b); iStr[j * DN + i] = bi;
     }
-    dRoad[j * DN + i] = Math.sqrt(b); iRoad[j * DN + i] = bi; b = 1e9; bi = 0;
-    for (let k = 0; k < sn; k++) { const dx = SP[k][0] - x, dz = SP[k][1] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = k; } }
-    dStr[j * DN + i] = Math.sqrt(b); iStr[j * DN + i] = bi;
+    if ((j & 7) === 7) yield .17 + .11 * (j + 1) / DN;
   }
   const dfAt = (arr, x, z) => {
     const fx = clamp((x + BH) / DS, 0, DN - 1.001), fz = clamp((z + BH) / DS, 0, DN - 1.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, o = j * DN + i;
@@ -157,11 +169,14 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
 
   const NV = Math.round(2 * BH / CELL) + 1, CPC = Math.round(CHUNK / CELL);
   const VX = new Float32Array(NV * NV), VZ = new Float32Array(NV * NV), VY = new Float32Array(NV * NV), VC = new Float32Array(NV * NV), HG = new Float32Array(NV * NV);
-  for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) {
-    let x = -BH + i * CELL, z = -BH + j * CELL; const o = j * NV + i;
-    HG[o] = hAt(x, z);
-    if (i % CPC !== 0) x += (h2(i, j, sd) - .5) * .26; if (j % CPC !== 0) z += (h2(i, j, sd + 1) - .5) * .26;
-    VX[o] = x; VZ[o] = z; VY[o] = hAt(x, z); VC[o] = _cl;
+  for (let j = 0; j < NV; j++) {
+    for (let i = 0; i < NV; i++) {
+      let x = -BH + i * CELL, z = -BH + j * CELL; const o = j * NV + i;
+      HG[o] = hAt(x, z);
+      if (i % CPC !== 0) x += (h2(i, j, sd) - .5) * .26; if (j % CPC !== 0) z += (h2(i, j, sd + 1) - .5) * .26;
+      VX[o] = x; VZ[o] = z; VY[o] = hAt(x, z); VC[o] = _cl;
+    }
+    if ((j & 1) === 1) yield .28 + .28 * (j + 1) / NV;
   }
   const heightAt = (x, z) => {
     const fx = clamp((x + BH) / CELL, 0, NV - 1.001), fz = clamp((z + BH) / CELL, 0, NV - 1.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, o = j * NV + i;
@@ -181,16 +196,19 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
     return [mixC(mulC(c, .84 + .3 * n2), [.42, .09, .02], glow * .1), L_DIRT, .97, glow * .007];
   };
   const vtx = o => [VX[o], VY[o], VZ[o]];
-  for (let j = 0; j < NV - 1; j++) for (let i = 0; i < NV - 1; i++) {
-    const S = chunks[Math.floor(j / CPC) * NCH + Math.floor(i / CPC)].soup;
-    const oa = j * NV + i, a = vtx(oa), b = vtx(oa + 1), c = vtx(oa + NV + 1), d = vtx(oa + NV);
-    const cl = Math.max(VC[oa], VC[oa + 1], VC[oa + NV], VC[oa + NV + 1]);
-    const tris = ((i + j) & 1) ? [[a, d, c], [a, c, b]] : [[a, d, b], [b, d, c]];
-    for (const t of tris) {
-      _sa.set(t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]); _sb.set(t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]); _sn.crossVectors(_sa, _sb).normalize();
-      const m = tcol((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][2] + t[1][2] + t[2][2]) / 3, _sn.y, cl);
-      S.tri(t[0], t[1], t[2], m[0], m[1], m[2], m[3] ? { emis: m[3] } : undefined);
+  for (let j = 0; j < NV - 1; j++) {
+    for (let i = 0; i < NV - 1; i++) {
+      const S = chunks[Math.floor(j / CPC) * NCH + Math.floor(i / CPC)].soup;
+      const oa = j * NV + i, a = vtx(oa), b = vtx(oa + 1), c = vtx(oa + NV + 1), d = vtx(oa + NV);
+      const cl = Math.max(VC[oa], VC[oa + 1], VC[oa + NV], VC[oa + NV + 1]);
+      const tris = ((i + j) & 1) ? [[a, d, c], [a, c, b]] : [[a, d, b], [b, d, c]];
+      for (const t of tris) {
+        _sa.set(t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]); _sb.set(t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]); _sn.crossVectors(_sa, _sb).normalize();
+        const m = tcol((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][2] + t[1][2] + t[2][2]) / 3, _sn.y, cl);
+        S.tri(t[0], t[1], t[2], m[0], m[1], m[2], m[3] ? { emis: m[3] } : undefined);
+      }
     }
+    if ((j % 6) === 5) yield .56 + .07 * (j + 1) / (NV - 1);
   }
   const facing = (S, a, b, c, d, ox, oz, col, layer, rough, o) => {
     _sa.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); _sb.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]); _sn.crossVectors(_sa, _sb);
@@ -222,8 +240,8 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
       yA = loA; yB = loB; inA = nA; inB = nB; lvl = nl;
     }
   };
-  for (const ch of chunks) {
-    const S = ch.soup, i0 = ch.i * CPC, j0 = ch.j * CPC;
+  for (let ci = 0; ci < chunks.length; ci++) {
+    const ch = chunks[ci], S = ch.soup, i0 = ch.i * CPC, j0 = ch.j * CPC;
     for (let k = 0; k < CPC; k++) {
       let o1 = j0 * NV + i0 + k, o2 = o1 + 1;
       wallColumn(S, VX[o1], VZ[o1], VY[o1], VX[o2], VZ[o2], VY[o2], 0, -1, ch.j === 0, VX[o1], VX[o2]);
@@ -236,6 +254,7 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
     }
     const inx = (ch.i === 0 ? 2.1 : 0) - (ch.i === NCH - 1 ? 2.1 : 0), inz = (ch.j === 0 ? 2.1 : 0) - (ch.j === NCH - 1 ? 2.1 : 0), edge = inx || inz;
     S.rock(edge ? 2.3 : 3.3, ch.cx + inx, edge ? -6.4 : -4.8, ch.cz + inz, mulC(COL.stoneD, .7), { sq: edge ? .9 : .62, d: 1, jit: .1 });
+    if ((ci % 3) === 2) yield .63 + .06 * (ci + 1) / chunks.length;
   }
 
   const OFF = [-1.62, -1.25, -.85, -.45, 0, .45, .85, 1.25, 1.62];
@@ -391,10 +410,13 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
   B.mreg = [['a', 'pads'], ['a', 'fires'], ['a', 'glows'], ['a', 'ponds'], ['a', 'env'], ['a', 'caves'], ['a', 'bridges'], ['a', 'crosses'], ['a', 'junctions'],
     ['o', 'beacon'], ['o', 'gate'], ['o', 'fallAt', ['ox', 'oz']],
     ['paths', 'paths'], ['t', 'SP'], ['f', 'heightAt'], ['f', 'dRoadAt'], ['f', 'dStrAt'], ['f', 'topAt']];
-  buildBridge(B); buildPads(B); buildKeep(B); buildCave(B); scatterProps(B);
-  finalizeBoard(B);
+  yield .71;
+  buildBridge(B); buildPads(B); yield .72; buildKeep(B); yield .73; buildCave(B); yield .74;
+  yield* scatterPropsSteps(B);
+  yield* finalizeBoardSteps(B);
   return B;
 }
+function buildBoard(seed, index, bio = biomeFor(index), spec) { const it = buildBoardSteps(seed, index, bio, spec); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
 
 function pathAt(B, s, out, pi = 0) {
   const r = B.paths[pi] || B.paths[0];
@@ -414,7 +436,7 @@ function pathNear(B, x, z, s0, win = 14, pi = 0) {
   return { s, lat, i: bi, pi: pi < B.paths.length ? pi : 0 };
 }
 
-function finalizeBoard(B) {
+function* finalizeBoardSteps(B) {
   const mir = B.mirrored;
   B.pieces = [];
   B.group = new THREE.Group();
@@ -423,6 +445,7 @@ function finalizeBoard(B) {
     for (const ch of B.chunks) mark(ch.soup); for (const st of B.structs) mark(st.soup);
     for (let z = 0; z < TN; z++) for (let x = 0; x < TN; x++) { let m = -99; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, zz = z + dz; if (xx >= 0 && zz >= 0 && xx < TN && zz < TN && raw[zz * TN + xx] > m) m = raw[zz * TN + xx]; } top[z * TN + x] = m; }
     B.topAt = (x, z) => top[clamp(Math.floor((z + BH) * 2), 0, TN - 1) * TN + clamp(Math.floor((x + BH) * 2), 0, TN - 1)]; }
+  yield .87;
   const mkPiece = (soup, cx, cy, cz, kind, water, extras) => {
     if (mir) { soup.mirrorXZ(); if (water) water.mirrorXZ(); const t = cx; cx = cz; cz = t; }
     const P = soup.P; for (let i = 0; i < P.length; i += 3) { P[i] -= cx; P[i + 1] -= cy; P[i + 2] -= cz; }
@@ -451,8 +474,9 @@ function finalizeBoard(B) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P.subarray(0, o), 3)); g.computeBoundingSphere(); B.casterTris = o / 9; B.casterAll = n / 9;
     B.caster = new THREE.Mesh(g, MAT.caster); B.caster.castShadow = true; B.caster.frustumCulled = false; B.group.add(B.caster); }
-  for (const ch of B.chunks) mkPiece(ch.soup, ch.cx, 0, ch.cz, 'chunk', ch.water, ch.extras);
-  for (const st of B.structs) mkPiece(st.soup, st.cx, st.cy, st.cz, st.kind, null, st.extras);
+  yield .89;
+  for (let ci = 0; ci < B.chunks.length; ci++) { const ch = B.chunks[ci]; mkPiece(ch.soup, ch.cx, 0, ch.cz, 'chunk', ch.water, ch.extras); if ((ci & 1) === 1) yield .89 + .08 * (ci + 1) / B.chunks.length; }
+  for (let si = 0; si < B.structs.length; si++) { const st = B.structs[si]; mkPiece(st.soup, st.cx, st.cy, st.cz, st.kind, null, st.extras); if ((si & 1) === 1) yield .97 + .02 * (si + 1) / Math.max(1, B.structs.length); }
   mirrorBoard(B);
   if (B.fallAt) {
     const f = B.fallAt, ex = -f.oz, ez = f.ox, w = f.w * 1.05, pc = B.pieces.reduce((a, b) => b.kind === 'chunk' && dist2(b.cx, b.cz, f.x, f.z) < dist2(a.cx, a.cz, f.x, f.z) ? b : a, B.pieces[0]);
@@ -495,6 +519,7 @@ function finalizeBoard(B) {
   B.soupsDone = true; setBoardCasting(B, false);
   B.chunks.forEach(c => { c.soup = c.water = null; }); B.structs.forEach(s => { s.soup = null; });
 }
+function finalizeBoard(B) { const it = finalizeBoardSteps(B); while (!it.next().done); }
 
 // 戰場資料一律以標準座標建立；凡是帶 x/z 的欄位都要登記在 B.mreg，奇數戰場才會在這裡交換。掃描到未登記的 {x,z} 欄位會直接 throw（fail fast）。
 function mirrorBoard(B) {

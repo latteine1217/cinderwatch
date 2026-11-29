@@ -3,6 +3,8 @@ const TOWER_V = new Map(), STUCK = [];
 const _tv = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tm = new THREE.Matrix4(), _tz = new THREE.Vector3(0, 0, 1), _ts = new THREE.Vector3(1, 1, 1), _ptorch = [];
 // 開戰前標題卡期間沿多條路線跑光點預覽（純表現，不碰模擬狀態）
 const PATH_PREV = { t: 99, dur: 7.0 }, _pp = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
+// 換關分段建置過場表現狀態（超過 150ms 才淡入，避免快圖一閃而過）
+const GEN_VIS = { active: false, t: 0, p: 0, shown: false, fade: 0 };
 
 function scaffoldGeo(w, h) {
   const S = new Soup(), c = mulC(COL.woodL, .9), c2 = COL.wood;
@@ -560,7 +562,11 @@ const EV_HANDLERS = {
       for (const p of B.pieces) { p.t = 0; p.dusted = false; p.vy = 0; }
       FX.groundAt = () => -500; clearFX(); setBoardCasting(B, true);
       sfx('crumble', 0, 0, 1.3); FX.shake = 1.2;
+    } else if (e.phase === 'gen') {
+      GEN_VIS.active = true; GEN_VIS.t = 0; GEN_VIS.p = 0; GEN_VIS.shown = false; GEN_VIS.fade = 0;
+      R.genCap = false; R.genBlur = 0;
     } else if (e.phase === 'rise') {
+      GEN_VIS.active = false; GEN_VIS.p = 1;
       if (e.prevB) { for (const t of e.prevTowers) disposeTowerVis(t); clearDebris(); disposeBoard(e.prevB); }
       for (let i = 0; i < LT.emitters.length; i++) LT.emitters[i] = null;
       const B = e.B;
@@ -646,6 +652,15 @@ function drainEvents() {
   EV.length = 0;
 }
 
+function presentGen(rdt) {
+  GEN_VIS.t += rdt;
+  if (G._gen) GEN_VIS.p = G._gen.p;
+  if (GEN_VIS.t >= .15) GEN_VIS.shown = true;
+  if (GEN_VIS.shown) GEN_VIS.fade = Math.min(1, GEN_VIS.fade + rdt / .16);
+  R.genBlur = GEN_VIS.fade;
+  UI.update(rdt);
+  if (AU.ready) AU.update(rdt);
+}
 function presentStep(dt, rdt) {
   SH.uTime.value = G.t;
   const B = G.B;
@@ -684,6 +699,7 @@ function presentStep(dt, rdt) {
 
 // 每幀在所有模擬 sub-step 完成後執行一次，填入 PartBatch、每幀光暈與血條，再更新火把光源並送出 GPU 緩衝。
 function presentDraw(dt) {
+  if (!GEN_VIS.active && GEN_VIS.fade > 0) { GEN_VIS.fade = Math.max(0, GEN_VIS.fade - (R.frameDt || 0) / .28); R.genBlur = GEN_VIS.fade; }
   const B = G.B, live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
   beginParts(); G.hbars.length = 0;
   if (live) {

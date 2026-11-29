@@ -3,7 +3,7 @@ Object.assign(G, {
   mode: 'endless', world: 0, stage: 0, diff: 'normal', cleared: Array(BIOMES.length).fill(false), worldsDone: 0,
   press: 1, bountyMul: 1, dmgMul: 1, waveKills: 0, waveLeaks: 0, leaks: 0, leakTypes: {}, slowmo: 0, bossDown: false, spellCd: { volley: 0, frost: 0 },
   queue: [], waveT: 0, nextIn: 0, spawning: false, bossWave: false, bossAlive: false, k: 0, maxK: 5, phaseT: 0, banner: null, started: false, timeScale: 1, trickle: 0, clearT: 0, paused: false, speed: 1, best: 0, seen: {}, manual: false,
-  aiAssisted: false, clearStars: 0, clearAssisted: false, toTitle: false,
+  aiAssisted: false, clearStars: 0, clearAssisted: false, toTitle: false, asyncGen: false, _gen: null,
 });
 
 function setManual(on) { G.manual = !!on; }
@@ -230,8 +230,8 @@ function aiThink(dt) {
   AI.think = N < 3 ? .12 : .8;
 }
 
-function setPhase(p) {
-  G.phase = p; G.phaseT = 0;
+function setPhase(p, arg) {
+  G._gen = null; G.phase = p; G.phaseT = 0;
   if (p === 'clear') {
     G.advance = true; G.clearAssisted = G.aiAssisted;
     G.clearStars = G.mode === 'campaign' ? Math.max(0, (G.leaks === 0 ? 3 : G.lives >= 12 ? 2 : 1) - (G.aiAssisted ? 1 : 0)) : 0;
@@ -239,7 +239,22 @@ function setPhase(p) {
   }
   if (p === 'defeat') { emit('phase', { phase: 'defeat', B: G.B }); }
   if (p === 'crumble') startCrumble();
-  if (p === 'rise') startRise();
+  if (p === 'rise') startRise(arg);
+}
+function startGen() {
+  G.phase = 'gen'; G.phaseT = 0;
+  G._gen = { it: buildNextBoardSteps(), p: 0 };
+  emit('phase', { phase: 'gen', B: G.B });
+}
+function stepGen(budgetMs) {
+  const g = G._gen; if (!g) return true;
+  const t0 = performance.now();
+  for (;;) {
+    const r = g.it.next();
+    if (r.done) { setPhase('rise', r.value); return true; }
+    if (typeof r.value === 'number' && r.value > g.p) g.p = r.value;
+    if (performance.now() - t0 >= budgetMs) return false;
+  }
 }
 function startCrumble() {
   const B = G.B, mons = G.mons.filter(m => !m.dead), men = G.men.filter(f => !f.dead), towers = G.towers.slice();
@@ -252,10 +267,10 @@ function startCrumble() {
   for (const p of B.pieces) p.delay = .25 + q() * .9 + sat((36 - (p.cx + p.cz)) / 72) * 1.3 + (p.kind !== 'chunk' ? .2 : 0);
   emit('phase', { phase: 'crumble', B, mons, men, towers });
 }
-function startRise() {
+function startRise(nextB) {
   const prevB = G.B, prevTowers = G.towers.slice();
   G.towers.length = 0;
-  const B = G.B = buildNextBoard();
+  const B = G.B = nextB || buildNextBoard();
   B.lit = false; B.igniteAt = 0; const q = makeRng(B.seed * 619 + 31);
   for (const p of B.pieces) p.delay = sat((p.cx + p.cz + 36) / 72) * 1.7 + q() * .25 + (p.kind === 'chunk' ? 0 : 2.0 + q() * .3);
   emit('phase', { phase: 'rise', B, prevB, prevTowers });
@@ -291,7 +306,7 @@ function updatePhase(dt) {
         if (G.mode === 'campaign') advanceCampaign(); else G.level++;
         G.advance = false;
       }
-      setPhase('rise');
+      if (G.asyncGen) startGen(); else setPhase('rise');
     }
   } else if (G.phase === 'rise') {
     if (!B.igniteAt) { let done = true; for (const p of B.pieces) if (t - p.delay < (p.kind === 'chunk' ? 1.15 : .8)) { done = false; break; } if (done) B.igniteAt = t + .25; }
@@ -328,9 +343,12 @@ function configureMode(o) {
   G.level = 5 * G.worldsDone + G.stage;
   setManual(o.ai === false);
 }
+function buildNextBoardSteps() {
+  if (G.mode === 'campaign') return buildBoardSteps(101 + 37 * (G.world * 5 + G.stage), G.stage, BIOMES[G.world], STAGE_SPECS[G.stage]);
+  return buildBoardSteps(G.boardSeed++, G.boardIndex++);
+}
 function buildNextBoard() {
-  if (G.mode === 'campaign') return buildBoard(101 + 37 * (G.world * 5 + G.stage), G.stage, BIOMES[G.world], STAGE_SPECS[G.stage]);
-  return buildBoard(G.boardSeed++, G.boardIndex++);
+  const it = buildNextBoardSteps(); let r = it.next(); while (!r.done) r = it.next(); return r.value;
 }
 function startGame(o = {}) {
   configureMode(o);
@@ -359,6 +377,7 @@ function simInit(o = {}) {
   return B;
 }
 function simStep(rdt) {
+  if (G.phase === 'gen') return 0;
   G.slowmo = Math.max(0, G.slowmo - rdt);
   const dt = rdt * (G.slowmo > 0 ? lerp(1, .32, sat(G.slowmo / .35)) : 1);
   G.t += dt;
