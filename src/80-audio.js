@@ -404,6 +404,12 @@ const AU = (function () {
     sw(wf.frequency, t, 360, 920 + 300 * p, 0.55); ad(w.gain, t, 0.24, 0.12, 0.48);
   };
 
+  S.envGust = (d, t, p) => {
+    const w = gn(d), bf = flt(w, 'bandpass', 300 + 500 * p, 0.9); noi(t, 2.4, bf, bufPink);
+    sw(bf.frequency, t, 220 + 300 * p, 900 + 1500 * p, 0.9); w.gain.setValueAtTime(0.0001, t); w.gain.linearRampToValueAtTime(0.5, t + 0.35); w.gain.exponentialRampToValueAtTime(0.0001, t + 2.3);
+    const l = gn(d), lf = flt(l, 'lowpass', 260); noi(t, 1.8, lf, bufBrown); ad(l.gain, t, 0.45 * (1.2 - p), 0.15, 1.5);
+  };
+
   const DEF = {
     bow: [S.bow, 0.05, 0.18, 1, 0.3, 0.55],
     arrowHit: [S.arrowHit, 0.045, 0.12, 0, 0.15, 0.5],
@@ -437,6 +443,7 @@ const AU = (function () {
     ignite: [S.ignite, 0.15, 0.35, 2, 1.2, 0.7],
     splash: [S.splash, 0.09, 0.3, 0, 0.5, 0.5],
     envWarn: [S.envWarn, 0.8, 0.4, 2, 0.85, 0.75],
+    envGust: [S.envGust, 1.0, 0.45, 3, 2.4, 0.8],
   };
   const CAP = [16, 22, 28, 34];
 
