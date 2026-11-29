@@ -4,7 +4,7 @@ const R = {
   dw: 2, dh: 2, iw: 2, ih: 2, maxIH: 620, maxPix: 690000, cssW: 2, cssH: 2, safe: [0, 0, 0, 0], opt: !HASH.noopt,
   viewH: 27, fitW: 45, fitTall: 33, shiftY: 0, px: 0.04,
   sub: new THREE.Vector2(), ditherOfs: new THREE.Vector2(),
-  focusZ: 60, fade: 0, exposure: 1.0,
+  focusZ: 60, fade: 0, exposure: 1.0, genBlur: 0, genCap: false, hasFinal: false,
   rt: {}, mats: {}, fsScene: null, fsCam: null, fsMesh: null,
   NL: 12, lightPos: [], lightCol: [],
 };
@@ -168,17 +168,18 @@ void main(){
 
   M.up = fsMat(`
 precision highp float; varying vec2 vUv;
-uniform sampler2D tColor; uniform vec2 uTex; uniform vec2 uOut; uniform vec2 uSub; uniform float uGrain; uniform float uSeed;
+uniform sampler2D tColor; uniform sampler2D tBlur; uniform vec2 uTex; uniform vec2 uOut; uniform vec2 uSub; uniform float uGrain; uniform float uSeed; uniform float uBlur;
 ${GLSL_BAYER}
 void main(){
   vec2 texel = vUv * uTex + uSub, scale = max(uOut / uTex, vec2(1.0));
   vec2 tf = floor(texel), f = texel - tf, region = 0.5 - 0.5 / scale, cen = f - 0.5;
   vec2 off = (cen - clamp(cen, -region, region)) * scale + 0.5;
   vec3 c = texture2D(tColor, (tf + off) / uTex).rgb;
+  if (uBlur > 0.001) c = mix(c, texture2D(tBlur, vUv).rgb * 0.68, uBlur);
   float g = hash12(gl_FragCoord.xy + uSeed) - 0.5;
   c += g * uGrain * (0.35 + 0.65 * (1.0 - dot(c, vec3(0.333))));
   gl_FragColor = vec4(c, 1.0);
-}`, { tColor: { value: null }, uTex: { value: new THREE.Vector2() }, uOut: { value: new THREE.Vector2() }, uSub: { value: R.sub }, uGrain: { value: 0.035 }, uSeed: { value: 0 } });
+}`, { tColor: { value: null }, tBlur: { value: null }, uTex: { value: new THREE.Vector2() }, uOut: { value: new THREE.Vector2() }, uSub: { value: R.sub }, uGrain: { value: 0.035 }, uSeed: { value: 0 }, uBlur: { value: 0 } });
 }
 
 function resizeRenderer() {
@@ -207,17 +208,33 @@ function resizeRenderer() {
   R.rt.bA = mk(bw, bh, HF, LI, false); R.rt.bA2 = mk(bw, bh, HF, LI, false);
   R.rt.bB = mk(cw, ch, HF, LI, false); R.rt.bB2 = mk(cw, ch, HF, LI, false);
   R.rt.final = mk(iw, ih, THREE.UnsignedByteType, LI, false);
+  R.genCap = false; R.hasFinal = false;
   const hud = document.getElementById('hud'); hud.width = dw; hud.height = dh;
 }
 
 function fsPass(mat, target) {
   R.fsMesh.material = mat; R.renderer.setRenderTarget(target); R.renderer.render(R.fsScene, R.fsCam);
 }
+function blurGenBg() {
+  const M = R.mats, T = R.rt, u = M.blur.uniforms;
+  u.tColor.value = T.final.texture; u.uDir.value.set(1.2 / T.bA.width, 0); fsPass(M.blur, T.bA);
+  u.tColor.value = T.bA.texture; u.uDir.value.set(0, 1.2 / T.bA.height); fsPass(M.blur, T.bA2);
+  u.tColor.value = T.bA2.texture; u.uDir.value.set(1.5 / T.bB.width, 0); fsPass(M.blur, T.bB);
+  u.tColor.value = T.bB.texture; u.uDir.value.set(0, 1.5 / T.bB.height); fsPass(M.blur, T.bB2);
+  u.tColor.value = T.bB2.texture; u.uDir.value.set(2.2 / T.bB.width, 0); fsPass(M.blur, T.bB);
+  u.tColor.value = T.bB.texture; u.uDir.value.set(0, 2.2 / T.bB.height); fsPass(M.blur, T.bB2);
+}
 
 const _ivp = new THREE.Matrix4();
 function renderFrame() {
   const r = R.renderer, M = R.mats, T = R.rt, cam = R.cam;
   r.info.reset();
+  if (G.phase === 'gen' && R.hasFinal) {
+    if (!R.genCap) { blurGenBg(); R.genCap = true; }
+    const u = M.up.uniforms; u.tColor.value = T.final.texture; u.tBlur.value = T.bB2.texture; u.uBlur.value = R.genBlur;
+    u.uTex.value.set(R.iw, R.ih); u.uOut.value.set(R.dw, R.dh); u.uSeed.value = (SH.uTime.value * 60 % 1000) * 7.13;
+    fsPass(M.up, null); return;
+  }
   scheduleShadows(G.phase === 'crumble' || G.phase === 'rise');
   updateWeatherCount();
   r.setRenderTarget(T.scene); r.render(R.scene, cam);
@@ -247,6 +264,8 @@ function renderFrame() {
   u = M.comp.uniforms; u.tColor.value = T.dof.texture; u.tBloomA.value = T.bA.texture; u.tBloomB.value = T.bB.texture;
   u.uGrade.value.x = R.exposure; u.uGrade.value.w = R.fade; u.uRes.value.set(R.iw, R.ih);
   fsPass(M.comp, T.final);
-  u = M.up.uniforms; u.tColor.value = T.final.texture; u.uTex.value.set(R.iw, R.ih); u.uOut.value.set(R.dw, R.dh); u.uSeed.value = (SH.uTime.value * 60 % 1000) * 7.13;
+  R.hasFinal = true;
+  if (R.genBlur > .001) blurGenBg();
+  u = M.up.uniforms; u.tColor.value = T.final.texture; u.tBlur.value = T.bB2.texture; u.uBlur.value = R.genBlur; u.uTex.value.set(R.iw, R.ih); u.uOut.value.set(R.dw, R.dh); u.uSeed.value = (SH.uTime.value * 60 % 1000) * 7.13;
   fsPass(M.up, null);
 }

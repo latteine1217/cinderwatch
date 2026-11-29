@@ -580,20 +580,29 @@ function chooseForkPads(rng, road, fork, stream, spec) {
   return pads;
 }
 
-function genForkLayout(seed, spec) {
+function* genForkLayoutSteps(seed, spec) {
   const rng = makeRng(seed * 7919 + 13);
   let best = null, found = 0, attempts = 0;
   const midL = (spec.L[0] + spec.L[1]) * 0.5, midS = (spec.shortL[0] + spec.shortL[1]) * 0.5;
   for (let attempt = 0; attempt < 7500; attempt++) {
     attempts = attempt + 1;
-    const road = tryRoad(rng, spec); if (!road) continue;
-    const fork = tryForkBranch(rng, road, spec); if (!fork) continue;
-    const stream = tryStreamFork(rng, road, fork); if (!stream) continue;
-    const pads = chooseForkPads(rng, road, fork, stream, spec); if (!pads) continue;
-    const score = fork.sc - Math.abs(road.L - midL) * 0.3 - Math.abs(fork.L1 - midS) * 0.35 + pads.filter(p => p.inner).length * 2 + stream.crosses.length * 1.5 + rng() * 4;
-    if (!best || score > best.score) best = { road, fork, stream, pads, score };
-    if (++found >= 2) break;
-    if (attempt > 300 && best) break;
+    const road = tryRoad(rng, spec);
+    if (road) {
+      const fork = tryForkBranch(rng, road, spec);
+      if (fork) {
+        const stream = tryStreamFork(rng, road, fork);
+        if (stream) {
+          const pads = chooseForkPads(rng, road, fork, stream, spec);
+          if (pads) {
+            const score = fork.sc - Math.abs(road.L - midL) * 0.3 - Math.abs(fork.L1 - midS) * 0.35 + pads.filter(p => p.inner).length * 2 + stream.crosses.length * 1.5 + rng() * 4;
+            if (!best || score > best.score) best = { road, fork, stream, pads, score };
+            if (++found >= 2) break;
+            if (attempt > 300 && best) break;
+          }
+        }
+      }
+    }
+    if ((attempt & 127) === 127) yield 128;
   }
   if (!best) return null;
   const { road, fork, stream, pads } = best;
@@ -611,26 +620,34 @@ function genForkLayout(seed, spec) {
     stream: stream.pts, cross, streamFront: stream.front, pads, mirrored: false,
   };
 }
+function genForkLayout(seed, spec) { const it = genForkLayoutSteps(seed, spec); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
 
-function genLayout(seed, spec) {
-  if (spec && spec.fork) return genForkLayout(seed, spec);
+function* genLayoutSteps(seed, spec) {
+  if (spec && spec.fork) return yield* genForkLayoutSteps(seed, spec);
   const rng = makeRng(seed * 7919 + 13);
   let best = null, found = 0;
   const midL = spec ? (spec.L[0] + spec.L[1]) * 0.5 : 0;
   for (let attempt = 0; attempt < 2500; attempt++) {
-    const road = tryRoad(rng, spec); if (!road) continue;
-    const stream = tryStream(rng, road); if (!stream) continue;
-    const pads = choosePads(rng, road, stream, spec); if (!pads) continue;
-    let minx = 99, maxx = -99, minz = 99, maxz = -99;
-    for (const p of road.poly) { minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); minz = Math.min(minz, p[1]); maxz = Math.max(maxz, p[1]); }
-    let turn = 0; const pp = road.poly;
-    for (let i = 6; i < pp.length - 6; i += 3) turn += Math.abs(angDiff(Math.atan2(pp[i][1] - pp[i - 3][1], pp[i][0] - pp[i - 3][0]), Math.atan2(pp[i + 3][1] - pp[i][1], pp[i + 3][0] - pp[i][0])));
-    const score = spec
-      ? -Math.abs(road.L - midL) * 0.45 + turn * 3.2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5
-      : Math.min(road.L, 84) * 0.55 + turn * 3.2 + pads.length * 2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5;
-    if (!best || score > best.score) best = { road, stream, pads, score, turn };
-    if (spec && ++found >= 12) break;
-    if (attempt > 700 && best) break;
+    const road = tryRoad(rng, spec);
+    if (road) {
+      const stream = tryStream(rng, road);
+      if (stream) {
+        const pads = choosePads(rng, road, stream, spec);
+        if (pads) {
+          let minx = 99, maxx = -99, minz = 99, maxz = -99;
+          for (const p of road.poly) { minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); minz = Math.min(minz, p[1]); maxz = Math.max(maxz, p[1]); }
+          let turn = 0; const pp = road.poly;
+          for (let i = 6; i < pp.length - 6; i += 3) turn += Math.abs(angDiff(Math.atan2(pp[i][1] - pp[i - 3][1], pp[i][0] - pp[i - 3][0]), Math.atan2(pp[i + 3][1] - pp[i][1], pp[i + 3][0] - pp[i][0])));
+          const score = spec
+            ? -Math.abs(road.L - midL) * 0.45 + turn * 3.2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5
+            : Math.min(road.L, 84) * 0.55 + turn * 3.2 + pads.length * 2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5;
+          if (!best || score > best.score) best = { road, stream, pads, score, turn };
+          if (spec && ++found >= 12) break;
+          if (attempt > 700 && best) break;
+        }
+      }
+    }
+    if ((attempt & 127) === 127) yield 128;
   }
   if (!best) return null;
   const { road, stream, pads } = best;
@@ -643,3 +660,4 @@ function genLayout(seed, spec) {
     stream: stream.pts, cross, streamFront: stream.front, pads, mirrored: false,
   };
 }
+function genLayout(seed, spec) { const it = genLayoutSteps(seed, spec); let r = it.next(); while (!r.done) r = it.next(); return r.value; }

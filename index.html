@@ -493,7 +493,7 @@ const R = {
   dw: 2, dh: 2, iw: 2, ih: 2, maxIH: 620, maxPix: 690000, cssW: 2, cssH: 2, safe: [0, 0, 0, 0], opt: !HASH.noopt,
   viewH: 27, fitW: 45, fitTall: 33, shiftY: 0, px: 0.04,
   sub: new THREE.Vector2(), ditherOfs: new THREE.Vector2(),
-  focusZ: 60, fade: 0, exposure: 1.0,
+  focusZ: 60, fade: 0, exposure: 1.0, genBlur: 0, genCap: false, hasFinal: false,
   rt: {}, mats: {}, fsScene: null, fsCam: null, fsMesh: null,
   NL: 12, lightPos: [], lightCol: [],
 };
@@ -657,17 +657,18 @@ void main(){
 
   M.up = fsMat(`
 precision highp float; varying vec2 vUv;
-uniform sampler2D tColor; uniform vec2 uTex; uniform vec2 uOut; uniform vec2 uSub; uniform float uGrain; uniform float uSeed;
+uniform sampler2D tColor; uniform sampler2D tBlur; uniform vec2 uTex; uniform vec2 uOut; uniform vec2 uSub; uniform float uGrain; uniform float uSeed; uniform float uBlur;
 ${GLSL_BAYER}
 void main(){
   vec2 texel = vUv * uTex + uSub, scale = max(uOut / uTex, vec2(1.0));
   vec2 tf = floor(texel), f = texel - tf, region = 0.5 - 0.5 / scale, cen = f - 0.5;
   vec2 off = (cen - clamp(cen, -region, region)) * scale + 0.5;
   vec3 c = texture2D(tColor, (tf + off) / uTex).rgb;
+  if (uBlur > 0.001) c = mix(c, texture2D(tBlur, vUv).rgb * 0.68, uBlur);
   float g = hash12(gl_FragCoord.xy + uSeed) - 0.5;
   c += g * uGrain * (0.35 + 0.65 * (1.0 - dot(c, vec3(0.333))));
   gl_FragColor = vec4(c, 1.0);
-}`, { tColor: { value: null }, uTex: { value: new THREE.Vector2() }, uOut: { value: new THREE.Vector2() }, uSub: { value: R.sub }, uGrain: { value: 0.035 }, uSeed: { value: 0 } });
+}`, { tColor: { value: null }, tBlur: { value: null }, uTex: { value: new THREE.Vector2() }, uOut: { value: new THREE.Vector2() }, uSub: { value: R.sub }, uGrain: { value: 0.035 }, uSeed: { value: 0 }, uBlur: { value: 0 } });
 }
 
 function resizeRenderer() {
@@ -696,17 +697,33 @@ function resizeRenderer() {
   R.rt.bA = mk(bw, bh, HF, LI, false); R.rt.bA2 = mk(bw, bh, HF, LI, false);
   R.rt.bB = mk(cw, ch, HF, LI, false); R.rt.bB2 = mk(cw, ch, HF, LI, false);
   R.rt.final = mk(iw, ih, THREE.UnsignedByteType, LI, false);
+  R.genCap = false; R.hasFinal = false;
   const hud = document.getElementById('hud'); hud.width = dw; hud.height = dh;
 }
 
 function fsPass(mat, target) {
   R.fsMesh.material = mat; R.renderer.setRenderTarget(target); R.renderer.render(R.fsScene, R.fsCam);
 }
+function blurGenBg() {
+  const M = R.mats, T = R.rt, u = M.blur.uniforms;
+  u.tColor.value = T.final.texture; u.uDir.value.set(1.2 / T.bA.width, 0); fsPass(M.blur, T.bA);
+  u.tColor.value = T.bA.texture; u.uDir.value.set(0, 1.2 / T.bA.height); fsPass(M.blur, T.bA2);
+  u.tColor.value = T.bA2.texture; u.uDir.value.set(1.5 / T.bB.width, 0); fsPass(M.blur, T.bB);
+  u.tColor.value = T.bB.texture; u.uDir.value.set(0, 1.5 / T.bB.height); fsPass(M.blur, T.bB2);
+  u.tColor.value = T.bB2.texture; u.uDir.value.set(2.2 / T.bB.width, 0); fsPass(M.blur, T.bB);
+  u.tColor.value = T.bB.texture; u.uDir.value.set(0, 2.2 / T.bB.height); fsPass(M.blur, T.bB2);
+}
 
 const _ivp = new THREE.Matrix4();
 function renderFrame() {
   const r = R.renderer, M = R.mats, T = R.rt, cam = R.cam;
   r.info.reset();
+  if (G.phase === 'gen' && R.hasFinal) {
+    if (!R.genCap) { blurGenBg(); R.genCap = true; }
+    const u = M.up.uniforms; u.tColor.value = T.final.texture; u.tBlur.value = T.bB2.texture; u.uBlur.value = R.genBlur;
+    u.uTex.value.set(R.iw, R.ih); u.uOut.value.set(R.dw, R.dh); u.uSeed.value = (SH.uTime.value * 60 % 1000) * 7.13;
+    fsPass(M.up, null); return;
+  }
   scheduleShadows(G.phase === 'crumble' || G.phase === 'rise');
   updateWeatherCount();
   r.setRenderTarget(T.scene); r.render(R.scene, cam);
@@ -736,7 +753,9 @@ function renderFrame() {
   u = M.comp.uniforms; u.tColor.value = T.dof.texture; u.tBloomA.value = T.bA.texture; u.tBloomB.value = T.bB.texture;
   u.uGrade.value.x = R.exposure; u.uGrade.value.w = R.fade; u.uRes.value.set(R.iw, R.ih);
   fsPass(M.comp, T.final);
-  u = M.up.uniforms; u.tColor.value = T.final.texture; u.uTex.value.set(R.iw, R.ih); u.uOut.value.set(R.dw, R.dh); u.uSeed.value = (SH.uTime.value * 60 % 1000) * 7.13;
+  R.hasFinal = true;
+  if (R.genBlur > .001) blurGenBg();
+  u = M.up.uniforms; u.tColor.value = T.final.texture; u.tBlur.value = T.bB2.texture; u.uBlur.value = R.genBlur; u.uTex.value.set(R.iw, R.ih); u.uOut.value.set(R.dw, R.dh); u.uSeed.value = (SH.uTime.value * 60 % 1000) * 7.13;
   fsPass(M.up, null);
 }
 
@@ -1425,20 +1444,29 @@ function chooseForkPads(rng, road, fork, stream, spec) {
   return pads;
 }
 
-function genForkLayout(seed, spec) {
+function* genForkLayoutSteps(seed, spec) {
   const rng = makeRng(seed * 7919 + 13);
   let best = null, found = 0, attempts = 0;
   const midL = (spec.L[0] + spec.L[1]) * 0.5, midS = (spec.shortL[0] + spec.shortL[1]) * 0.5;
   for (let attempt = 0; attempt < 7500; attempt++) {
     attempts = attempt + 1;
-    const road = tryRoad(rng, spec); if (!road) continue;
-    const fork = tryForkBranch(rng, road, spec); if (!fork) continue;
-    const stream = tryStreamFork(rng, road, fork); if (!stream) continue;
-    const pads = chooseForkPads(rng, road, fork, stream, spec); if (!pads) continue;
-    const score = fork.sc - Math.abs(road.L - midL) * 0.3 - Math.abs(fork.L1 - midS) * 0.35 + pads.filter(p => p.inner).length * 2 + stream.crosses.length * 1.5 + rng() * 4;
-    if (!best || score > best.score) best = { road, fork, stream, pads, score };
-    if (++found >= 2) break;
-    if (attempt > 300 && best) break;
+    const road = tryRoad(rng, spec);
+    if (road) {
+      const fork = tryForkBranch(rng, road, spec);
+      if (fork) {
+        const stream = tryStreamFork(rng, road, fork);
+        if (stream) {
+          const pads = chooseForkPads(rng, road, fork, stream, spec);
+          if (pads) {
+            const score = fork.sc - Math.abs(road.L - midL) * 0.3 - Math.abs(fork.L1 - midS) * 0.35 + pads.filter(p => p.inner).length * 2 + stream.crosses.length * 1.5 + rng() * 4;
+            if (!best || score > best.score) best = { road, fork, stream, pads, score };
+            if (++found >= 2) break;
+            if (attempt > 300 && best) break;
+          }
+        }
+      }
+    }
+    if ((attempt & 127) === 127) yield 128;
   }
   if (!best) return null;
   const { road, fork, stream, pads } = best;
@@ -1456,26 +1484,34 @@ function genForkLayout(seed, spec) {
     stream: stream.pts, cross, streamFront: stream.front, pads, mirrored: false,
   };
 }
+function genForkLayout(seed, spec) { const it = genForkLayoutSteps(seed, spec); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
 
-function genLayout(seed, spec) {
-  if (spec && spec.fork) return genForkLayout(seed, spec);
+function* genLayoutSteps(seed, spec) {
+  if (spec && spec.fork) return yield* genForkLayoutSteps(seed, spec);
   const rng = makeRng(seed * 7919 + 13);
   let best = null, found = 0;
   const midL = spec ? (spec.L[0] + spec.L[1]) * 0.5 : 0;
   for (let attempt = 0; attempt < 2500; attempt++) {
-    const road = tryRoad(rng, spec); if (!road) continue;
-    const stream = tryStream(rng, road); if (!stream) continue;
-    const pads = choosePads(rng, road, stream, spec); if (!pads) continue;
-    let minx = 99, maxx = -99, minz = 99, maxz = -99;
-    for (const p of road.poly) { minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); minz = Math.min(minz, p[1]); maxz = Math.max(maxz, p[1]); }
-    let turn = 0; const pp = road.poly;
-    for (let i = 6; i < pp.length - 6; i += 3) turn += Math.abs(angDiff(Math.atan2(pp[i][1] - pp[i - 3][1], pp[i][0] - pp[i - 3][0]), Math.atan2(pp[i + 3][1] - pp[i][1], pp[i + 3][0] - pp[i][0])));
-    const score = spec
-      ? -Math.abs(road.L - midL) * 0.45 + turn * 3.2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5
-      : Math.min(road.L, 84) * 0.55 + turn * 3.2 + pads.length * 2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5;
-    if (!best || score > best.score) best = { road, stream, pads, score, turn };
-    if (spec && ++found >= 12) break;
-    if (attempt > 700 && best) break;
+    const road = tryRoad(rng, spec);
+    if (road) {
+      const stream = tryStream(rng, road);
+      if (stream) {
+        const pads = choosePads(rng, road, stream, spec);
+        if (pads) {
+          let minx = 99, maxx = -99, minz = 99, maxz = -99;
+          for (const p of road.poly) { minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); minz = Math.min(minz, p[1]); maxz = Math.max(maxz, p[1]); }
+          let turn = 0; const pp = road.poly;
+          for (let i = 6; i < pp.length - 6; i += 3) turn += Math.abs(angDiff(Math.atan2(pp[i][1] - pp[i - 3][1], pp[i][0] - pp[i - 3][0]), Math.atan2(pp[i + 3][1] - pp[i][1], pp[i + 3][0] - pp[i][0])));
+          const score = spec
+            ? -Math.abs(road.L - midL) * 0.45 + turn * 3.2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5
+            : Math.min(road.L, 84) * 0.55 + turn * 3.2 + pads.length * 2 + (maxx - Math.max(minx, -12)) * 0.3 + (maxz - minz) * 0.3 + rng() * 5;
+          if (!best || score > best.score) best = { road, stream, pads, score, turn };
+          if (spec && ++found >= 12) break;
+          if (attempt > 700 && best) break;
+        }
+      }
+    }
+    if ((attempt & 127) === 127) yield 128;
   }
   if (!best) return null;
   const { road, stream, pads } = best;
@@ -1488,6 +1524,7 @@ function genLayout(seed, spec) {
     stream: stream.pts, cross, streamFront: stream.front, pads, mirrored: false,
   };
 }
+function genLayout(seed, spec) { const it = genLayoutSteps(seed, spec); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
 
 
 const MAT = {};
@@ -1531,9 +1568,17 @@ void main(){
   });
 }
 
-function buildBoard(seed, index, bio = biomeFor(index), spec) {
-  let lay = null, ls = seed;
-  while (!lay) { lay = genLayout(ls, spec); ls += 101; }
+// 分段建置戰場：回傳 generator 逐步產出真實進度（0..1）並於結束回傳 B；同步 buildBoard 則一次跑完。
+function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
+  let lay = null, ls = seed, att = 0;
+  const isFork = !!(spec && spec.fork);
+  while (!lay) {
+    const it = genLayoutSteps(ls, spec);
+    let r = it.next();
+    while (!r.done) { att += r.value || 128; yield .155 * (1 - Math.exp(-att / (isFork ? 3000 : 800))); r = it.next(); }
+    lay = r.value; ls += 101;
+  }
+  yield .16;
   const RL = bio.relief; applyBiomePalette(bio);
   const rng = makeRng(seed * 9176 + 11); soupRng = makeRng(seed * 131 + 5);
   const sd = (seed * 53) % 997;
@@ -1580,17 +1625,21 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
     for (let i = 0; i < r.n; i++) r.py[i] += need * smooth(3.6, .7, Math.abs(i - cr.ci0) * PATH_STEP);
   }
   const keepY = paths[0].py[paths[0].n - 1];
+  yield .17;
 
   const DN = 145, DS = .25, dRoad = new Float32Array(DN * DN), iRoad = new Uint16Array(DN * DN), dStr = new Float32Array(DN * DN), iStr = new Uint16Array(DN * DN);
-  for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) {
-    const x = -BH + i * DS, z = -BH + j * DS; let b = 1e9, bi = 0;
-    for (let pi = 0; pi < paths.length; pi++) {
-      const r = paths[pi], rpx = r.px, rpz = r.pz, rn = r.n;
-      for (let k = 0; k < rn; k++) { const dx = rpx[k] - x, dz = rpz[k] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = (pi << 12) | k; } }
+  for (let j = 0; j < DN; j++) {
+    for (let i = 0; i < DN; i++) {
+      const x = -BH + i * DS, z = -BH + j * DS; let b = 1e9, bi = 0;
+      for (let pi = 0; pi < paths.length; pi++) {
+        const r = paths[pi], rpx = r.px, rpz = r.pz, rn = r.n;
+        for (let k = 0; k < rn; k++) { const dx = rpx[k] - x, dz = rpz[k] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = (pi << 12) | k; } }
+      }
+      dRoad[j * DN + i] = Math.sqrt(b); iRoad[j * DN + i] = bi; b = 1e9; bi = 0;
+      for (let k = 0; k < sn; k++) { const dx = SP[k][0] - x, dz = SP[k][1] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = k; } }
+      dStr[j * DN + i] = Math.sqrt(b); iStr[j * DN + i] = bi;
     }
-    dRoad[j * DN + i] = Math.sqrt(b); iRoad[j * DN + i] = bi; b = 1e9; bi = 0;
-    for (let k = 0; k < sn; k++) { const dx = SP[k][0] - x, dz = SP[k][1] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = k; } }
-    dStr[j * DN + i] = Math.sqrt(b); iStr[j * DN + i] = bi;
+    if ((j & 7) === 7) yield .17 + .11 * (j + 1) / DN;
   }
   const dfAt = (arr, x, z) => {
     const fx = clamp((x + BH) / DS, 0, DN - 1.001), fz = clamp((z + BH) / DS, 0, DN - 1.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, o = j * DN + i;
@@ -1648,11 +1697,14 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
 
   const NV = Math.round(2 * BH / CELL) + 1, CPC = Math.round(CHUNK / CELL);
   const VX = new Float32Array(NV * NV), VZ = new Float32Array(NV * NV), VY = new Float32Array(NV * NV), VC = new Float32Array(NV * NV), HG = new Float32Array(NV * NV);
-  for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) {
-    let x = -BH + i * CELL, z = -BH + j * CELL; const o = j * NV + i;
-    HG[o] = hAt(x, z);
-    if (i % CPC !== 0) x += (h2(i, j, sd) - .5) * .26; if (j % CPC !== 0) z += (h2(i, j, sd + 1) - .5) * .26;
-    VX[o] = x; VZ[o] = z; VY[o] = hAt(x, z); VC[o] = _cl;
+  for (let j = 0; j < NV; j++) {
+    for (let i = 0; i < NV; i++) {
+      let x = -BH + i * CELL, z = -BH + j * CELL; const o = j * NV + i;
+      HG[o] = hAt(x, z);
+      if (i % CPC !== 0) x += (h2(i, j, sd) - .5) * .26; if (j % CPC !== 0) z += (h2(i, j, sd + 1) - .5) * .26;
+      VX[o] = x; VZ[o] = z; VY[o] = hAt(x, z); VC[o] = _cl;
+    }
+    if ((j & 1) === 1) yield .28 + .28 * (j + 1) / NV;
   }
   const heightAt = (x, z) => {
     const fx = clamp((x + BH) / CELL, 0, NV - 1.001), fz = clamp((z + BH) / CELL, 0, NV - 1.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, o = j * NV + i;
@@ -1672,16 +1724,19 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
     return [mixC(mulC(c, .84 + .3 * n2), [.42, .09, .02], glow * .1), L_DIRT, .97, glow * .007];
   };
   const vtx = o => [VX[o], VY[o], VZ[o]];
-  for (let j = 0; j < NV - 1; j++) for (let i = 0; i < NV - 1; i++) {
-    const S = chunks[Math.floor(j / CPC) * NCH + Math.floor(i / CPC)].soup;
-    const oa = j * NV + i, a = vtx(oa), b = vtx(oa + 1), c = vtx(oa + NV + 1), d = vtx(oa + NV);
-    const cl = Math.max(VC[oa], VC[oa + 1], VC[oa + NV], VC[oa + NV + 1]);
-    const tris = ((i + j) & 1) ? [[a, d, c], [a, c, b]] : [[a, d, b], [b, d, c]];
-    for (const t of tris) {
-      _sa.set(t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]); _sb.set(t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]); _sn.crossVectors(_sa, _sb).normalize();
-      const m = tcol((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][2] + t[1][2] + t[2][2]) / 3, _sn.y, cl);
-      S.tri(t[0], t[1], t[2], m[0], m[1], m[2], m[3] ? { emis: m[3] } : undefined);
+  for (let j = 0; j < NV - 1; j++) {
+    for (let i = 0; i < NV - 1; i++) {
+      const S = chunks[Math.floor(j / CPC) * NCH + Math.floor(i / CPC)].soup;
+      const oa = j * NV + i, a = vtx(oa), b = vtx(oa + 1), c = vtx(oa + NV + 1), d = vtx(oa + NV);
+      const cl = Math.max(VC[oa], VC[oa + 1], VC[oa + NV], VC[oa + NV + 1]);
+      const tris = ((i + j) & 1) ? [[a, d, c], [a, c, b]] : [[a, d, b], [b, d, c]];
+      for (const t of tris) {
+        _sa.set(t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]); _sb.set(t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]); _sn.crossVectors(_sa, _sb).normalize();
+        const m = tcol((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][2] + t[1][2] + t[2][2]) / 3, _sn.y, cl);
+        S.tri(t[0], t[1], t[2], m[0], m[1], m[2], m[3] ? { emis: m[3] } : undefined);
+      }
     }
+    if ((j % 6) === 5) yield .56 + .07 * (j + 1) / (NV - 1);
   }
   const facing = (S, a, b, c, d, ox, oz, col, layer, rough, o) => {
     _sa.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); _sb.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]); _sn.crossVectors(_sa, _sb);
@@ -1713,8 +1768,8 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
       yA = loA; yB = loB; inA = nA; inB = nB; lvl = nl;
     }
   };
-  for (const ch of chunks) {
-    const S = ch.soup, i0 = ch.i * CPC, j0 = ch.j * CPC;
+  for (let ci = 0; ci < chunks.length; ci++) {
+    const ch = chunks[ci], S = ch.soup, i0 = ch.i * CPC, j0 = ch.j * CPC;
     for (let k = 0; k < CPC; k++) {
       let o1 = j0 * NV + i0 + k, o2 = o1 + 1;
       wallColumn(S, VX[o1], VZ[o1], VY[o1], VX[o2], VZ[o2], VY[o2], 0, -1, ch.j === 0, VX[o1], VX[o2]);
@@ -1727,6 +1782,7 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
     }
     const inx = (ch.i === 0 ? 2.1 : 0) - (ch.i === NCH - 1 ? 2.1 : 0), inz = (ch.j === 0 ? 2.1 : 0) - (ch.j === NCH - 1 ? 2.1 : 0), edge = inx || inz;
     S.rock(edge ? 2.3 : 3.3, ch.cx + inx, edge ? -6.4 : -4.8, ch.cz + inz, mulC(COL.stoneD, .7), { sq: edge ? .9 : .62, d: 1, jit: .1 });
+    if ((ci % 3) === 2) yield .63 + .06 * (ci + 1) / chunks.length;
   }
 
   const OFF = [-1.62, -1.25, -.85, -.45, 0, .45, .85, 1.25, 1.62];
@@ -1882,10 +1938,13 @@ function buildBoard(seed, index, bio = biomeFor(index), spec) {
   B.mreg = [['a', 'pads'], ['a', 'fires'], ['a', 'glows'], ['a', 'ponds'], ['a', 'env'], ['a', 'caves'], ['a', 'bridges'], ['a', 'crosses'], ['a', 'junctions'],
     ['o', 'beacon'], ['o', 'gate'], ['o', 'fallAt', ['ox', 'oz']],
     ['paths', 'paths'], ['t', 'SP'], ['f', 'heightAt'], ['f', 'dRoadAt'], ['f', 'dStrAt'], ['f', 'topAt']];
-  buildBridge(B); buildPads(B); buildKeep(B); buildCave(B); scatterProps(B);
-  finalizeBoard(B);
+  yield .71;
+  buildBridge(B); buildPads(B); yield .72; buildKeep(B); yield .73; buildCave(B); yield .74;
+  yield* scatterPropsSteps(B);
+  yield* finalizeBoardSteps(B);
   return B;
 }
+function buildBoard(seed, index, bio = biomeFor(index), spec) { const it = buildBoardSteps(seed, index, bio, spec); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
 
 function pathAt(B, s, out, pi = 0) {
   const r = B.paths[pi] || B.paths[0];
@@ -1905,7 +1964,7 @@ function pathNear(B, x, z, s0, win = 14, pi = 0) {
   return { s, lat, i: bi, pi: pi < B.paths.length ? pi : 0 };
 }
 
-function finalizeBoard(B) {
+function* finalizeBoardSteps(B) {
   const mir = B.mirrored;
   B.pieces = [];
   B.group = new THREE.Group();
@@ -1914,6 +1973,7 @@ function finalizeBoard(B) {
     for (const ch of B.chunks) mark(ch.soup); for (const st of B.structs) mark(st.soup);
     for (let z = 0; z < TN; z++) for (let x = 0; x < TN; x++) { let m = -99; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, zz = z + dz; if (xx >= 0 && zz >= 0 && xx < TN && zz < TN && raw[zz * TN + xx] > m) m = raw[zz * TN + xx]; } top[z * TN + x] = m; }
     B.topAt = (x, z) => top[clamp(Math.floor((z + BH) * 2), 0, TN - 1) * TN + clamp(Math.floor((x + BH) * 2), 0, TN - 1)]; }
+  yield .87;
   const mkPiece = (soup, cx, cy, cz, kind, water, extras) => {
     if (mir) { soup.mirrorXZ(); if (water) water.mirrorXZ(); const t = cx; cx = cz; cz = t; }
     const P = soup.P; for (let i = 0; i < P.length; i += 3) { P[i] -= cx; P[i + 1] -= cy; P[i + 2] -= cz; }
@@ -1942,8 +2002,9 @@ function finalizeBoard(B) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P.subarray(0, o), 3)); g.computeBoundingSphere(); B.casterTris = o / 9; B.casterAll = n / 9;
     B.caster = new THREE.Mesh(g, MAT.caster); B.caster.castShadow = true; B.caster.frustumCulled = false; B.group.add(B.caster); }
-  for (const ch of B.chunks) mkPiece(ch.soup, ch.cx, 0, ch.cz, 'chunk', ch.water, ch.extras);
-  for (const st of B.structs) mkPiece(st.soup, st.cx, st.cy, st.cz, st.kind, null, st.extras);
+  yield .89;
+  for (let ci = 0; ci < B.chunks.length; ci++) { const ch = B.chunks[ci]; mkPiece(ch.soup, ch.cx, 0, ch.cz, 'chunk', ch.water, ch.extras); if ((ci & 1) === 1) yield .89 + .08 * (ci + 1) / B.chunks.length; }
+  for (let si = 0; si < B.structs.length; si++) { const st = B.structs[si]; mkPiece(st.soup, st.cx, st.cy, st.cz, st.kind, null, st.extras); if ((si & 1) === 1) yield .97 + .02 * (si + 1) / Math.max(1, B.structs.length); }
   mirrorBoard(B);
   if (B.fallAt) {
     const f = B.fallAt, ex = -f.oz, ez = f.ox, w = f.w * 1.05, pc = B.pieces.reduce((a, b) => b.kind === 'chunk' && dist2(b.cx, b.cz, f.x, f.z) < dist2(a.cx, a.cz, f.x, f.z) ? b : a, B.pieces[0]);
@@ -1986,6 +2047,7 @@ function finalizeBoard(B) {
   B.soupsDone = true; setBoardCasting(B, false);
   B.chunks.forEach(c => { c.soup = c.water = null; }); B.structs.forEach(s => { s.soup = null; });
 }
+function finalizeBoard(B) { const it = finalizeBoardSteps(B); while (!it.next().done); }
 
 // 戰場資料一律以標準座標建立；凡是帶 x/z 的欄位都要登記在 B.mreg，奇數戰場才會在這裡交換。掃描到未登記的 {x,z} 欄位會直接 throw（fail fast）。
 function mirrorBoard(B) {
@@ -2338,7 +2400,7 @@ function buildCave(B) {
   }
 }
 
-function scatterProps(B) {
+function* scatterPropsSteps(B) {
   const rng = B.rng, placed = [], H = B.heightAt;
   const free = (x, z, r, roadMin = .6) => {
     if (Math.abs(x) > BH - .7 - r || Math.abs(z) > BH - .7 - r) return false;
@@ -2392,6 +2454,7 @@ function scatterProps(B) {
       const T = new Soup(); PROP.tree(T, rng, 3.6); B.put(T, g[0] + 2.3 * cs - 2.0 * sn, g[1] - 2.3 * sn - 2.0 * cs, {});
       placed.push([g[0], g[1], 3.2]);
     } }
+  yield .75;
   for (let k = 0; k < 2; k++) { const pi = k % B.paths.length, p = beside(10, B.paths[pi].L - 8, 1.25, 1.1, pi); if (p) drop(T => PROP.cart(T, rng, k === 1), 1.1, { at: p, ry: -p[2] + rng.range(-.3, .3), r: k === 1 ? [0, -p[2] + .4, .22] : undefined }); }
   for (let k = 0; k < 4; k++) { const pi = k % B.paths.length, p = beside(8, B.paths[pi].L - 6, .75, .3, pi); if (p) { const len = rng.range(2.6, 4.2); drop(T => PROP.palisade(T, rng, len), 1.0, { at: p, ry: -p[2] }); } }
   for (let k = 0; k < 4; k++) { const pi = k % B.paths.length, p = beside(8, B.paths[pi].L - 6, 1.0, .4, pi); if (p) { const len = rng.range(2.5, 4.5); drop(T => PROP.fence(T, rng, len), 1.2, { at: p, ry: -p[2] + rng.range(-.15, .15) }); } }
@@ -2412,21 +2475,25 @@ function scatterProps(B) {
   }
   for (let k = 0; k < 5; k++) drop(T => PROP.bones(T, rng, rng.int(3, 5)), .45, { ao: null });
   for (let k = 0; k < 3; k++) drop(T => PROP.cairn(T, rng), .5, {});
+  yield .765;
   BIOME_DRESS[bio.key]({ B, rng, drop, find, beside, free, at, H, placed, slope });
-  const trees = [];
-  for (const [kind, cnt, h0, h1] of bio.trees) for (let k = 0; k < cnt; k++) { const h = rng.range(h0, h1), p = drop(T => PROP[kind](T, rng, h), kind === 'tree' || kind === 'charred' ? .55 : .8, { far: 1.0, water: kind === 'palm' && k < 6 ? 5.5 : 0 }); if (p && kind === 'tree') trees.push([p, h]); }
+  yield .78;
+  const trees = []; let ti = 0;
+  for (const [kind, cnt, h0, h1] of bio.trees) for (let k = 0; k < cnt; k++) { const h = rng.range(h0, h1), p = drop(T => PROP[kind](T, rng, h), kind === 'tree' || kind === 'charred' ? .55 : .8, { far: 1.0, water: kind === 'palm' && k < 6 ? 5.5 : 0 }); if (p && kind === 'tree') trees.push([p, h]); if ((ti++ & 1) === 1) yield .78 + .03 * sat(ti / 20); }
   for (let k = 0; k < bio.webs && k < trees.length; k++) {
     const [p, h] = trees[k], y = H(p[0], p[1]), a = rng() * TAU, T = new Soup();
     PROP.web(T, [0, h * .42, 0], [Math.cos(a) * .9, h * .55, Math.sin(a) * .9], [Math.cos(a) * .7, h * .18, Math.sin(a) * .7]);
     B.put(T, p[0], p[1], { y, ao: null });
   }
   for (let k = 0; k < bio.stumps; k++) drop(T => PROP.stump(T, rng), .4, {});
-  for (let k = 0; k < bio.rocks; k++) { const r = rng() < .2 ? rng.range(.6, 1.25) : rng.range(.16, .5); drop(T => T.rock(r, 0, r * .28, 0, mixC(COL.stoneD, COL.stone, rng())), r * .8, { steep: true, roadMin: .25, ao: [0, r * .6, .6] }); }
+  yield .815;
+  for (let k = 0; k < bio.rocks; k++) { const r = rng() < .2 ? rng.range(.6, 1.25) : rng.range(.16, .5); drop(T => T.rock(r, 0, r * .28, 0, mixC(COL.stoneD, COL.stone, rng())), r * .8, { steep: true, roadMin: .25, ao: [0, r * .6, .6] }); if ((k & 15) === 15) yield .815 + .018 * (k + 1) / Math.max(1, bio.rocks); }
   for (let k = 0; k < bio.tufts; k++) {
     const x = rng.range(-BH + .8, BH - .8), z = rng.range(-BH + .8, BH - .8);
-    if (B.dRoadAt(x, z) < ROAD_HALF + .35 || waterD(x, z) < 1.1 || slope(x, z) > .5) continue;
-    if (Math.abs(x - B.kx) < 5.4 && z < -11.6) continue;
-    const T = new Soup(); PROP.tuft(T, rng); B.put(T, x, z, { ao: null, s: rng.range(.8, 1.5) });
+    if (B.dRoadAt(x, z) >= ROAD_HALF + .35 && waterD(x, z) >= 1.1 && slope(x, z) <= .5 && !(Math.abs(x - B.kx) < 5.4 && z < -11.6)) {
+      const T = new Soup(); PROP.tuft(T, rng); B.put(T, x, z, { ao: null, s: rng.range(.8, 1.5) });
+    }
+    if ((k & 63) === 63) yield .833 + .014 * (k + 1) / Math.max(1, bio.tufts);
   }
   for (let k = 0; k < 60; k++) {
     const rt = B.paths[k % B.paths.length], lo = Math.max(rt.drawFrom, 16), hi = Math.min(rt.drawTo, rt.n - 12);
@@ -2435,7 +2502,9 @@ function scatterProps(B) {
     if (B.dStrAt(x, z) < 2.4) continue;
     const r = rng.range(.08, .17), T = new Soup(); T.rock(r, 0, r * .3, 0, mixC(COL.roadD, COL.stone, rng())); B.put(T, x, z, { ao: null });
   }
+  yield .85;
 }
+function scatterProps(B) { const it = scatterPropsSteps(B); while (!it.next().done); }
 
 
 function ribbon(S, a, b, c, d, col, sw) {
@@ -4937,7 +5006,7 @@ Object.assign(G, {
   mode: 'endless', world: 0, stage: 0, diff: 'normal', cleared: Array(BIOMES.length).fill(false), worldsDone: 0,
   press: 1, bountyMul: 1, dmgMul: 1, waveKills: 0, waveLeaks: 0, leaks: 0, leakTypes: {}, slowmo: 0, bossDown: false, spellCd: { volley: 0, frost: 0 },
   queue: [], waveT: 0, nextIn: 0, spawning: false, bossWave: false, bossAlive: false, k: 0, maxK: 5, phaseT: 0, banner: null, started: false, timeScale: 1, trickle: 0, clearT: 0, paused: false, speed: 1, best: 0, seen: {}, manual: false,
-  aiAssisted: false, clearStars: 0, clearAssisted: false, toTitle: false,
+  aiAssisted: false, clearStars: 0, clearAssisted: false, toTitle: false, asyncGen: false, _gen: null,
 });
 
 function setManual(on) { G.manual = !!on; }
@@ -5164,8 +5233,8 @@ function aiThink(dt) {
   AI.think = N < 3 ? .12 : .8;
 }
 
-function setPhase(p) {
-  G.phase = p; G.phaseT = 0;
+function setPhase(p, arg) {
+  G._gen = null; G.phase = p; G.phaseT = 0;
   if (p === 'clear') {
     G.advance = true; G.clearAssisted = G.aiAssisted;
     G.clearStars = G.mode === 'campaign' ? Math.max(0, (G.leaks === 0 ? 3 : G.lives >= 12 ? 2 : 1) - (G.aiAssisted ? 1 : 0)) : 0;
@@ -5173,7 +5242,22 @@ function setPhase(p) {
   }
   if (p === 'defeat') { emit('phase', { phase: 'defeat', B: G.B }); }
   if (p === 'crumble') startCrumble();
-  if (p === 'rise') startRise();
+  if (p === 'rise') startRise(arg);
+}
+function startGen() {
+  G.phase = 'gen'; G.phaseT = 0;
+  G._gen = { it: buildNextBoardSteps(), p: 0 };
+  emit('phase', { phase: 'gen', B: G.B });
+}
+function stepGen(budgetMs) {
+  const g = G._gen; if (!g) return true;
+  const t0 = performance.now();
+  for (;;) {
+    const r = g.it.next();
+    if (r.done) { setPhase('rise', r.value); return true; }
+    if (typeof r.value === 'number' && r.value > g.p) g.p = r.value;
+    if (performance.now() - t0 >= budgetMs) return false;
+  }
 }
 function startCrumble() {
   const B = G.B, mons = G.mons.filter(m => !m.dead), men = G.men.filter(f => !f.dead), towers = G.towers.slice();
@@ -5186,10 +5270,10 @@ function startCrumble() {
   for (const p of B.pieces) p.delay = .25 + q() * .9 + sat((36 - (p.cx + p.cz)) / 72) * 1.3 + (p.kind !== 'chunk' ? .2 : 0);
   emit('phase', { phase: 'crumble', B, mons, men, towers });
 }
-function startRise() {
+function startRise(nextB) {
   const prevB = G.B, prevTowers = G.towers.slice();
   G.towers.length = 0;
-  const B = G.B = buildNextBoard();
+  const B = G.B = nextB || buildNextBoard();
   B.lit = false; B.igniteAt = 0; const q = makeRng(B.seed * 619 + 31);
   for (const p of B.pieces) p.delay = sat((p.cx + p.cz + 36) / 72) * 1.7 + q() * .25 + (p.kind === 'chunk' ? 0 : 2.0 + q() * .3);
   emit('phase', { phase: 'rise', B, prevB, prevTowers });
@@ -5225,7 +5309,7 @@ function updatePhase(dt) {
         if (G.mode === 'campaign') advanceCampaign(); else G.level++;
         G.advance = false;
       }
-      setPhase('rise');
+      if (G.asyncGen) startGen(); else setPhase('rise');
     }
   } else if (G.phase === 'rise') {
     if (!B.igniteAt) { let done = true; for (const p of B.pieces) if (t - p.delay < (p.kind === 'chunk' ? 1.15 : .8)) { done = false; break; } if (done) B.igniteAt = t + .25; }
@@ -5262,9 +5346,12 @@ function configureMode(o) {
   G.level = 5 * G.worldsDone + G.stage;
   setManual(o.ai === false);
 }
+function buildNextBoardSteps() {
+  if (G.mode === 'campaign') return buildBoardSteps(101 + 37 * (G.world * 5 + G.stage), G.stage, BIOMES[G.world], STAGE_SPECS[G.stage]);
+  return buildBoardSteps(G.boardSeed++, G.boardIndex++);
+}
 function buildNextBoard() {
-  if (G.mode === 'campaign') return buildBoard(101 + 37 * (G.world * 5 + G.stage), G.stage, BIOMES[G.world], STAGE_SPECS[G.stage]);
-  return buildBoard(G.boardSeed++, G.boardIndex++);
+  const it = buildNextBoardSteps(); let r = it.next(); while (!r.done) r = it.next(); return r.value;
 }
 function startGame(o = {}) {
   configureMode(o);
@@ -5293,6 +5380,7 @@ function simInit(o = {}) {
   return B;
 }
 function simStep(rdt) {
+  if (G.phase === 'gen') return 0;
   G.slowmo = Math.max(0, G.slowmo - rdt);
   const dt = rdt * (G.slowmo > 0 ? lerp(1, .32, sat(G.slowmo / .35)) : 1);
   G.t += dt;
@@ -6209,6 +6297,7 @@ const UI = (() => {
     window.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('keydown', e => {
       if (G.phase === 'title' || U.tOut >= 0) { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) titleKey(e); return; }
+      if (G.phase === 'gen') { if (!e.repeat && (e.key === 'm' || e.key === 'M')) setMute(!AU.muted); return; }
       if (U.battleMenu) {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         e.preventDefault();
@@ -6622,6 +6711,7 @@ const UI = (() => {
       const cm = Math.max(iw('helm') + 3 + PX.measure('AI commander'), PX.measure(U.touch ? 'Tap a pad to play' : 'Click a pad to take over')) + 12, minS = Math.max(2, Math.ceil(1.3 * dpr));
       while (sc > minS && (st + cm + 13) * sc + R.safe[0] + R.safe[2] > R.dw) sc--;
       U.s = sc; }
+    if (G.phase === 'gen') { U.padMesh.visible = false; U.rangeMesh.visible = false; R.canvas.style.cursor = 'default'; return; }
     U.panning = !!(U.gest && U.gest.mode === 'pan');
     if (AU.ready && !U.ptrs.size) U.sndArmed = true;
     if (U.keys.size) { let kx = 0, ky = 0; for (const k of U.keys) { kx += PAN[k][0]; ky += PAN[k][1]; } if (kx || ky) { CAM.za = null; camPan(kx * R.dh * .9 * dt, ky * R.dh * .9 * dt); } }
@@ -6666,6 +6756,28 @@ const UI = (() => {
     });
     if (hot && hot.id !== U.hotBtn?.id) sfx('uiHover', CAM.x, CAM.z, .5);
     U.hotBtn = hot;
+  }
+  function drawGenOverlay() {
+    const a = GEN_VIS.fade; if (a <= .005) return;
+    const c = U.ctx, s = U.s, W = R.dw, H = R.dh, LH = PX.LINE * s, pad = 6 * s;
+    const [iL, iT, iR, iB] = R.safe, cx = Math.round((iL + W - iR) / 2), cy = Math.round((iT + H - iB) / 2);
+    const maxW = W - iL - iR - 10 * s, title = 'Generating terrain';
+    const barW = Math.min(maxW - pad * 2, Math.max(tw(title) + 8 * s, 96 * s)), barH = 5 * s;
+    const w = Math.min(maxW, Math.max(tw(title), barW) + pad * 2), h = pad * 2 + LH + 4 * s + barH;
+    const x = Math.round(cx - w / 2), y = Math.round(cy - h / 2), bx = Math.round(cx - barW / 2), by = y + pad + LH + 4 * s;
+    const fw = Math.round((barW - 2 * s) * sat(GEN_VIS.p));
+    c.save();
+    c.fillStyle = `rgba(6,8,14,${(.46 * a).toFixed(3)})`; c.fillRect(0, 0, W, H);
+    c.globalAlpha = a;
+    plate(x, y, w, h, { bd: COLR.bdHi, bg: 'rgba(11,13,20,0.95)', hi: 'rgba(232,176,74,0.16)' });
+    text(title, cx, y + pad, '#ffd9a8', { align: 'c' });
+    c.fillStyle = COLR.bd; c.fillRect(bx, by, barW, barH);
+    c.fillStyle = '#1b1815'; c.fillRect(bx + s, by + s, barW - 2 * s, barH - 2 * s);
+    if (fw > 0) {
+      c.fillStyle = COLR.amber; c.fillRect(bx + s, by + s, fw, barH - 2 * s);
+      c.fillStyle = '#ffd9a8'; c.fillRect(bx + s, by + s, fw, s);
+    }
+    c.restore();
   }
   function draw() {
     const c = U.ctx, s = U.s, W = R.dw, H = R.dh, pad = 5 * s, LH = PX.LINE * s;
@@ -6966,6 +7078,8 @@ const UI = (() => {
         c.globalAlpha = a; plate(Math.round(W / 2 - w / 2), yy, w, h); PX.text(c, t1, W / 2, yy + pad, sc, '#ffd9a8', { align: 'c' }); t2.forEach((l, k) => text(l, W / 2, yy + pad + PX.LINE * sc + s + k * LH, k >= tipK ? COLR.amber : k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, { align: 'c' })); c.globalAlpha = 1;
       }
     }
+    if (G.phase === 'gen') { U.btns.length = 0; U.hud.length = 0; U.hudHot = false; }
+    if (GEN_VIS.fade > .005) drawGenOverlay();
     if (HASH.fps) { text(R.fpsText || '', 6 * s + iL, Hb - 30 * s, COLR.ok, { outline: COLR.dark }); }
   }
   U.init = initUI; U.update = update; U.draw = draw;
@@ -7610,6 +7724,8 @@ const TOWER_V = new Map(), STUCK = [];
 const _tv = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tm = new THREE.Matrix4(), _tz = new THREE.Vector3(0, 0, 1), _ts = new THREE.Vector3(1, 1, 1), _ptorch = [];
 // 開戰前標題卡期間沿多條路線跑光點預覽（純表現，不碰模擬狀態）
 const PATH_PREV = { t: 99, dur: 7.0 }, _pp = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
+// 換關分段建置過場表現狀態（超過 150ms 才淡入，避免快圖一閃而過）
+const GEN_VIS = { active: false, t: 0, p: 0, shown: false, fade: 0 };
 
 function scaffoldGeo(w, h) {
   const S = new Soup(), c = mulC(COL.woodL, .9), c2 = COL.wood;
@@ -8167,7 +8283,11 @@ const EV_HANDLERS = {
       for (const p of B.pieces) { p.t = 0; p.dusted = false; p.vy = 0; }
       FX.groundAt = () => -500; clearFX(); setBoardCasting(B, true);
       sfx('crumble', 0, 0, 1.3); FX.shake = 1.2;
+    } else if (e.phase === 'gen') {
+      GEN_VIS.active = true; GEN_VIS.t = 0; GEN_VIS.p = 0; GEN_VIS.shown = false; GEN_VIS.fade = 0;
+      R.genCap = false; R.genBlur = 0;
     } else if (e.phase === 'rise') {
+      GEN_VIS.active = false; GEN_VIS.p = 1;
       if (e.prevB) { for (const t of e.prevTowers) disposeTowerVis(t); clearDebris(); disposeBoard(e.prevB); }
       for (let i = 0; i < LT.emitters.length; i++) LT.emitters[i] = null;
       const B = e.B;
@@ -8253,6 +8373,15 @@ function drainEvents() {
   EV.length = 0;
 }
 
+function presentGen(rdt) {
+  GEN_VIS.t += rdt;
+  if (G._gen) GEN_VIS.p = G._gen.p;
+  if (GEN_VIS.t >= .15) GEN_VIS.shown = true;
+  if (GEN_VIS.shown) GEN_VIS.fade = Math.min(1, GEN_VIS.fade + rdt / .16);
+  R.genBlur = GEN_VIS.fade;
+  UI.update(rdt);
+  if (AU.ready) AU.update(rdt);
+}
 function presentStep(dt, rdt) {
   SH.uTime.value = G.t;
   const B = G.B;
@@ -8291,6 +8420,7 @@ function presentStep(dt, rdt) {
 
 // 每幀在所有模擬 sub-step 完成後執行一次，填入 PartBatch、每幀光暈與血條，再更新火把光源並送出 GPU 緩衝。
 function presentDraw(dt) {
+  if (!GEN_VIS.active && GEN_VIS.fade > 0) { GEN_VIS.fade = Math.max(0, GEN_VIS.fade - (R.frameDt || 0) / .28); R.genBlur = GEN_VIS.fade; }
   const B = G.B, live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
   beginParts(); G.hbars.length = 0;
   if (live) {
@@ -8609,7 +8739,7 @@ function updateCamera(dt) {
     for (const t of G.towers) if (t.recent > 5) { const w = Math.min(4, t.recent / 20); wx += t.x * w; wz += t.z * w; ws += w; }
   }
   let tx = wx / ws, tz = wz / ws; const l = Math.hypot(tx, tz), lim = lerp(10.5, 6.5, smooth(.62, 1.15, CAM.aspect)); if (l > lim) { tx *= lim / l; tz *= lim / l; }
-  const away = G.phase === 'clear' || G.phase === 'crumble' || G.phase === 'rise';
+  const away = G.phase === 'clear' || G.phase === 'crumble' || G.phase === 'gen' || G.phase === 'rise';
   if (away) { tx = 0; tz = 0; }
   CAM.fx = damp(CAM.fx, tx, .9, dt); CAM.fz = damp(CAM.fz, tz, .9, dt);
   CAM.sx = damp(CAM.sx, CAM.fx, .8, dt); CAM.sz = damp(CAM.sz, CAM.fz, .8, dt);
@@ -8628,12 +8758,12 @@ function updateCamera(dt) {
 function camGrab() { if (!CAM.man) { CAM.man = true; CAM.mx = CAM.x; CAM.mz = CAM.z; CAM.mzoom = CAM.zoom; } }
 function camZoomMin() { return Math.min(1, CAM.base * CAM.aspect / 56, CAM.base / 46); }
 function camPan(dx, dy) {
-  if (G.phase === 'crumble' || G.phase === 'rise' || G.phase === 'clear' || G.phase === 'title') return;
+  if (G.phase === 'crumble' || G.phase === 'gen' || G.phase === 'rise' || G.phase === 'clear' || G.phase === 'title') return;
   camGrab(); const upp = CAM.base * CAM.aspect / CAM.mzoom / R.dw, se = Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw), du = dx * upp, dv = -dy * upp;
   CAM.mx = clamp(CAM.mx - cy * du + sy * dv / se, -17, 17); CAM.mz = clamp(CAM.mz + sy * du + cy * dv / se, -17, 17);
 }
 function camZoomAt(f, px, py) {
-  if (G.phase === 'crumble' || G.phase === 'rise' || G.phase === 'clear' || G.phase === 'title') return;
+  if (G.phase === 'crumble' || G.phase === 'gen' || G.phase === 'rise' || G.phase === 'clear' || G.phase === 'title') return;
   camGrab(); const z0 = CAM.mzoom, z1 = clamp(z0 * f, camZoomMin(), 3), k = 1 - z0 / z1, upp = CAM.base * CAM.aspect / z0 / R.dw;
   const a = (px - R.dw / 2) * upp * k, b = -(py - R.dh / 2) * upp * k / Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
   CAM.mx = clamp(CAM.mx + cy * a - sy * b, -17, 17); CAM.mz = clamp(CAM.mz - sy * a - cy * b, -17, 17); CAM.mzoom = z1;
@@ -8650,6 +8780,7 @@ function sfx(name, x, z, gain = 1, p = 0) {
 }
 
 function step(rdt) {
+  if (G.phase === 'gen') { while (G.phase === 'gen') stepGen(1e9); drainEvents(); }
   const dt = simStep(rdt);
   presentStep(dt, rdt);
   presentDraw(dt);
@@ -8660,8 +8791,18 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (now - _last < 10.5) return;
   const raw = (now - _last) / 1000, rdt = Math.min(.05, Math.max(.001, raw)); _last = now; R.frameDt = rdt;
+  if (G.phase === 'gen') {
+    const done = stepGen(10);
+    if (done) { GEN_VIS.p = 1; GEN_VIS.active = false; drainEvents(); presentDraw(0); applyCamera(); renderFrame(); UI.draw(); }
+    else { presentGen(rdt); renderFrame(); UI.draw(); }
+    _acc = 0; _frames = 0; return;
+  }
   if (G.paused) { if (EV.length) { drainEvents(); updateFX(0, G.t); updateLights(0, G.t, CAM.x, CAM.z); presentDraw(0); } updateCamera(rdt); UI.update(rdt); }
-  else { let dtSum = 0; for (let i = 0; i < G.speed && !G.paused; i++) { const dt = simStep(rdt); presentStep(dt, rdt); dtSum += dt; } presentDraw(dtSum); }
+  else {
+    let dtSum = 0; G.asyncGen = true;
+    for (let i = 0; i < G.speed && !G.paused; i++) { const dt = simStep(rdt); presentStep(dt, rdt); dtSum += dt; if (G.phase === 'gen') break; }
+    G.asyncGen = false; presentDraw(dtSum);
+  }
   if (G.phase !== 'title') R.fade = Math.min(1, R.fade + rdt * 1.6);
   applyCamera(); renderFrame(); UI.draw();
   if (!HASH.fps) return;
@@ -8695,7 +8836,7 @@ function boot() {
   document.addEventListener('visibilitychange', () => { AU.setPaused(document.hidden); UI.dropTouches(); if (!document.hidden) { _last = performance.now(); UI.keepAwake(); } });
   window.addEventListener('blur', () => UI.dropTouches());
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => setTimeout(resizeRenderer, 60));
-  window.__cw = { G, R, CAM, UI, LT, FX, AI, PX, MON, EV, TITLE, SAVE, titleSkip, step, simStep, startGame, retryStage, setPhase: p => { setPhase(p); drainEvents(); }, spawnMonster, hitMonster, MAT, tick(dt, render) { R.frameDt = dt; step(dt); R.fade = 1; applyCamera(); if (render) renderFrame(); UI.draw(); }, bench(n = 40) { const gl = R.renderer.getContext(), px = new Uint8Array(4); applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const t0 = performance.now(); for (let i = 0; i < n; i++) { applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - t0) / n).toFixed(2); }, build(i, kind, lvl) { const pad = G.B.pads[i]; if (pad.tower) return; G.gold += 999; const t = buildTower(pad, kind, false); for (let k = 0; k < 90; k++) step(1 / 30); for (let l = 0; l < (lvl || 0); l++) { G.gold += 999; upgradeTower(t); for (let k = 0; k < 90; k++) step(1 / 30); } return t.kind + t.lvl; } };
+  window.__cw = { G, R, CAM, UI, LT, FX, AI, PX, MON, EV, TITLE, GEN_VIS, SAVE, titleSkip, step, simStep, startGame, retryStage, setPhase: p => { setPhase(p); drainEvents(); }, spawnMonster, hitMonster, MAT, tick(dt, render) { R.frameDt = dt; step(dt); R.fade = 1; applyCamera(); if (render) renderFrame(); UI.draw(); }, bench(n = 40) { const gl = R.renderer.getContext(), px = new Uint8Array(4); applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const t0 = performance.now(); for (let i = 0; i < n; i++) { applyCamera(); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - t0) / n).toFixed(2); }, build(i, kind, lvl) { const pad = G.B.pads[i]; if (pad.tower) return; G.gold += 999; const t = buildTower(pad, kind, false); for (let k = 0; k < 90; k++) step(1 / 30); for (let l = 0; l < (lvl || 0); l++) { G.gold += 999; upgradeTower(t); for (let k = 0; k < 90; k++) step(1 / 30); } return t.kind + t.lvl; } };
   if (HASH.ff) { const n = Math.round(+HASH.ff * 30); for (let i = 0; i < n; i++) step(1 / 30); CAM.sx = CAM.fx; CAM.sz = CAM.fz; R.fade = 1; }
   if (HASH.phase) { setPhase(HASH.phase); drainEvents(); }
   if (HASH.cam) { const c = HASH.cam.split(',').map(Number); window.__cw.lock = c; }

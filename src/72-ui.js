@@ -151,6 +151,7 @@ const UI = (() => {
     window.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('keydown', e => {
       if (G.phase === 'title' || U.tOut >= 0) { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) titleKey(e); return; }
+      if (G.phase === 'gen') { if (!e.repeat && (e.key === 'm' || e.key === 'M')) setMute(!AU.muted); return; }
       if (U.battleMenu) {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         e.preventDefault();
@@ -564,6 +565,7 @@ const UI = (() => {
       const cm = Math.max(iw('helm') + 3 + PX.measure('AI commander'), PX.measure(U.touch ? 'Tap a pad to play' : 'Click a pad to take over')) + 12, minS = Math.max(2, Math.ceil(1.3 * dpr));
       while (sc > minS && (st + cm + 13) * sc + R.safe[0] + R.safe[2] > R.dw) sc--;
       U.s = sc; }
+    if (G.phase === 'gen') { U.padMesh.visible = false; U.rangeMesh.visible = false; R.canvas.style.cursor = 'default'; return; }
     U.panning = !!(U.gest && U.gest.mode === 'pan');
     if (AU.ready && !U.ptrs.size) U.sndArmed = true;
     if (U.keys.size) { let kx = 0, ky = 0; for (const k of U.keys) { kx += PAN[k][0]; ky += PAN[k][1]; } if (kx || ky) { CAM.za = null; camPan(kx * R.dh * .9 * dt, ky * R.dh * .9 * dt); } }
@@ -608,6 +610,28 @@ const UI = (() => {
     });
     if (hot && hot.id !== U.hotBtn?.id) sfx('uiHover', CAM.x, CAM.z, .5);
     U.hotBtn = hot;
+  }
+  function drawGenOverlay() {
+    const a = GEN_VIS.fade; if (a <= .005) return;
+    const c = U.ctx, s = U.s, W = R.dw, H = R.dh, LH = PX.LINE * s, pad = 6 * s;
+    const [iL, iT, iR, iB] = R.safe, cx = Math.round((iL + W - iR) / 2), cy = Math.round((iT + H - iB) / 2);
+    const maxW = W - iL - iR - 10 * s, title = 'Generating terrain';
+    const barW = Math.min(maxW - pad * 2, Math.max(tw(title) + 8 * s, 96 * s)), barH = 5 * s;
+    const w = Math.min(maxW, Math.max(tw(title), barW) + pad * 2), h = pad * 2 + LH + 4 * s + barH;
+    const x = Math.round(cx - w / 2), y = Math.round(cy - h / 2), bx = Math.round(cx - barW / 2), by = y + pad + LH + 4 * s;
+    const fw = Math.round((barW - 2 * s) * sat(GEN_VIS.p));
+    c.save();
+    c.fillStyle = `rgba(6,8,14,${(.46 * a).toFixed(3)})`; c.fillRect(0, 0, W, H);
+    c.globalAlpha = a;
+    plate(x, y, w, h, { bd: COLR.bdHi, bg: 'rgba(11,13,20,0.95)', hi: 'rgba(232,176,74,0.16)' });
+    text(title, cx, y + pad, '#ffd9a8', { align: 'c' });
+    c.fillStyle = COLR.bd; c.fillRect(bx, by, barW, barH);
+    c.fillStyle = '#1b1815'; c.fillRect(bx + s, by + s, barW - 2 * s, barH - 2 * s);
+    if (fw > 0) {
+      c.fillStyle = COLR.amber; c.fillRect(bx + s, by + s, fw, barH - 2 * s);
+      c.fillStyle = '#ffd9a8'; c.fillRect(bx + s, by + s, fw, s);
+    }
+    c.restore();
   }
   function draw() {
     const c = U.ctx, s = U.s, W = R.dw, H = R.dh, pad = 5 * s, LH = PX.LINE * s;
@@ -908,6 +932,8 @@ const UI = (() => {
         c.globalAlpha = a; plate(Math.round(W / 2 - w / 2), yy, w, h); PX.text(c, t1, W / 2, yy + pad, sc, '#ffd9a8', { align: 'c' }); t2.forEach((l, k) => text(l, W / 2, yy + pad + PX.LINE * sc + s + k * LH, k >= tipK ? COLR.amber : k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, { align: 'c' })); c.globalAlpha = 1;
       }
     }
+    if (G.phase === 'gen') { U.btns.length = 0; U.hud.length = 0; U.hudHot = false; }
+    if (GEN_VIS.fade > .005) drawGenOverlay();
     if (HASH.fps) { text(R.fpsText || '', 6 * s + iL, Hb - 30 * s, COLR.ok, { outline: COLR.dark }); }
   }
   U.init = initUI; U.update = update; U.draw = draw;
