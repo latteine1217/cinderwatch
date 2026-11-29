@@ -62,7 +62,7 @@ const UI = (() => {
     get manual() { return G.manual; }, set manual(v) { setManual(v); },
     touch: false, ptrs: new Map(), gest: null, lastTap: { t: -9, x: 0, y: 0 }, waveRect: null, followRect: null, menuRect: null, wake: null, panning: false,
     hud: [], tips: [], tip: null, keys: new Set(), sndArmed: false, vvT: 0, vvN: 0,
-    tm: { page: 'main', focus: 0, sr: 0, sc: 0 }, tOut: -1, fromTitle: false, wantStages: false, defFocus: 0, spCd: {}, spFx: {}, spLift: {},
+    tm: { page: 'main', focus: 0, sr: 0, sc: 0 }, tOut: -1, fromTitle: false, wantStages: false, battleMenu: null, defFocus: 0, spCd: {}, spFx: {}, spLift: {},
   };
   const COLR = { bg: 'rgba(9,11,17,0.86)', bg2: 'rgba(24,27,38,0.94)', bd: '#5d4c35', bdHi: '#e8b04a', tx: '#efe4cd', dim: '#a79e8a', amber: '#e8b04a', ember: '#ff8a3c', cold: '#8fc7ff', red: '#e5553c', dark: '#0b0d14', ok: '#9fd08a' };
   const ENV_HUD = { blizzard: COLR.cold, sand: '#f0c27a', vents: COLR.ember, rift: '#c4a6ff', wet: COLR.ok };
@@ -106,7 +106,8 @@ const UI = (() => {
       audioGesture();
       if (G.phase === 'title' && TITLE.t < TITLE.T) { titleSkip(); U.gest = null; U.press = null; e.preventDefault(); return; }
       CAM.za = null;
-      if (U.ptrs.size === 1) { const b = btnAt(x, y); U.gest = { mode: 'tap', hud: !!b || hudAt(x, y), btn: b }; U.press = b ? b.id : null; }
+      if (U.ptrs.size === 1) { const b = btnAt(x, y); U.gest = { mode: 'tap', hud: !!U.battleMenu || !!b || hudAt(x, y), btn: b }; U.press = b ? b.id : null; }
+      else if (U.battleMenu) { U.gest = null; U.press = null; }
       else if (U.ptrs.size === 2) { const [a, b] = [...U.ptrs.values()]; U.gest = { mode: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; U.press = null; }
       e.preventDefault();
     }, { passive: false });
@@ -132,12 +133,12 @@ const UI = (() => {
     window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     window.addEventListener('pointerleave', () => { if (!U.ptrs.size) U.inside = false; });
     document.addEventListener('mouseleave', () => { if (!U.ptrs.size) U.inside = false; });
-    window.addEventListener('wheel', e => { const [x, y] = pos(e), d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; camZoomTo(camZoomNow() * Math.exp(-clamp(d, -160, 160) * (e.ctrlKey ? .012 : .0024)), x, y, 16); e.preventDefault(); }, { passive: false });
+    window.addEventListener('wheel', e => { e.preventDefault(); if (U.battleMenu) return; const [x, y] = pos(e), d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; camZoomTo(camZoomNow() * Math.exp(-clamp(d, -160, 160) * (e.ctrlKey ? .012 : .0024)), x, y, 16); }, { passive: false });
     const stop = e => { if (e.cancelable) e.preventDefault(); };
     for (const ev of ['touchmove', 'touchcancel', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, stop, { passive: false });
     document.addEventListener('touchstart', e => {
       stop(e); const n = e.touches.length;
-      if (n < U.ptrs.size) { const keys = [...U.ptrs.keys()]; for (let i = 0; i < keys.length - n; i++) U.ptrs.delete(keys[i]); if (U.ptrs.size <= 1) { const p = [...U.ptrs.values()][0]; U.gest = p ? { mode: 'tap', hud: !!btnAt(p.x, p.y) || hudAt(p.x, p.y) } : null; } }
+      if (n < U.ptrs.size) { const keys = [...U.ptrs.keys()]; for (let i = 0; i < keys.length - n; i++) U.ptrs.delete(keys[i]); if (U.ptrs.size <= 1) { const p = [...U.ptrs.values()][0]; U.gest = p ? { mode: 'tap', hud: !!U.battleMenu || !!btnAt(p.x, p.y) || hudAt(p.x, p.y) } : null; } }
     }, { passive: false });
     document.addEventListener('touchend', e => { audioGesture(); stop(e); if (!e.touches.length && U.ptrs.size) setTimeout(() => { if (U.ptrs.size) U.dropTouches(); }, 80); }, { passive: false });
     if (window.visualViewport) for (const ev of ['resize', 'scroll']) window.visualViewport.addEventListener(ev, fixPageZoom);
@@ -148,6 +149,17 @@ const UI = (() => {
     window.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('keydown', e => {
       if (G.phase === 'title' || U.tOut >= 0) { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) titleKey(e); return; }
+      if (U.battleMenu) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        audioGesture(); U.keepAwake(); U.touch = false; U.gp.active = false; U.moved = .2;
+        const k = e.key;
+        if (k === 'Escape') closeBattleMenu();
+        else if (k === 'ArrowUp' || k === 'ArrowDown') battleMenuNav(k === 'ArrowUp' ? -1 : 1);
+        else if (k === 'Enter') battleMenuNav(0);
+        return;
+      }
       if (G.mode === 'campaign' && G.phase === 'defeat' && G.manual) {
         if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
           audioGesture(); U.keepAwake(); U.touch = false;
@@ -164,7 +176,7 @@ const UI = (() => {
       const k = e.key;
       if (k >= '1' && k <= '9' && +k <= TOWER_KINDS.length) { pickKind(TOWER_KINDS[+k - 1]); e.preventDefault(); }
       else if (k === ' ' || k === 'Enter') { callWave(); e.preventDefault(); }
-      else if (k === 'Escape') { U.closeMenu(); }
+      else if (k === 'Escape') { if (U.menu || U.armed) U.closeMenu(); else openBattleMenu(); e.preventDefault(); }
       else if (SPELL_KINDS.some(q => SPELLS[q].key === k.toUpperCase())) { doSpell(SPELL_KINDS.find(q => SPELLS[q].key === k.toUpperCase())); }
       else if (k === 'u' || k === 'U') { const t = (U.menu && U.menu.tower) || (U.hover && U.hover.tower); if (t) { touchInput(); doUpgrade(t); } }
       else if (k === 'x' || k === 'X' || k === 'Delete' || k === 'Backspace') { const t = U.menu && U.menu.tower; if (t) { touchInput(); if (U.menu.sellArm) doSell(t); else { U.menu.sellArm = true; sfx('uiHover', t.x, t.z, .8); } } }
@@ -237,7 +249,7 @@ const UI = (() => {
   function onTap(x, y, held) {
     const now = performance.now();
     const b = held && inRect(held, x, y, U.touch ? 44 : 8) ? held : btnAt(x, y); if (b) { if (!b.hud) touchInput(); b.fn(); return; }
-    if (G.phase === 'title') return;
+    if (U.battleMenu || G.phase === 'title') return;
     if (inRect(U.menuRect, x, y, 0)) return;
     const h = pickPad(x, y);
     if (h) {
@@ -258,8 +270,9 @@ const UI = (() => {
   function pollGamepad(dt) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : []; let gp = null; for (const p of pads) if (p && p.connected) { gp = p; break; }
     const defP = G.mode === 'campaign' && G.phase === 'defeat' && G.manual;
-    if (!gp || !G.B || (G.phase !== 'play' && G.phase !== 'title' && !defP)) return;
+    if (!gp || !G.B) return;
     const st = U.gp, b = i => !!(gp.buttons[i] && gp.buttons[i].pressed), was = i => !!st.prev[i], hit = i => b(i) && !was(i);
+    if (G.phase !== 'play' && G.phase !== 'title' && !defP) { for (let i = 0; i < 16; i++) st.prev[i] = b(i); return; }
     let ax = (Math.abs(gp.axes[0]) > .5 ? Math.sign(gp.axes[0]) : 0) + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), ay = (Math.abs(gp.axes[1]) > .5 ? Math.sign(gp.axes[1]) : 0) + (b(13) ? 1 : 0) - (b(12) ? 1 : 0);
     st.t -= dt;
     if (G.phase === 'title') {
@@ -282,6 +295,17 @@ const UI = (() => {
       else if (h1) doReturnStages();
       return;
     }
+    if (U.battleMenu || hit(9)) {
+      const start = hit(9), ok = hit(0), back = hit(1);
+      for (let i = 0; i < 16; i++) st.prev[i] = b(i);
+      if (start || ok || back || ay) { audioGesture(); U.touch = false; st.active = true; }
+      if (!U.battleMenu) openBattleMenu();
+      else if (start || back) closeBattleMenu();
+      else if (ok) battleMenuNav(0);
+      else if (ay && st.t <= 0) { st.t = .22; battleMenuNav(Math.sign(ay)); }
+      if (!ay) st.t = 0;
+      return;
+    }
     if ((ax || ay) && st.t <= 0) {
       st.t = .22; st.active = true; touchInput(); audioGesture();
       if (U.menu) { const n = U.btns.length || 1, cw = U.menu.cols, f = U.menu.focus, nr = cw ? Math.floor(f / cw) + ay : 0; U.menu.focus = cw && ay && !ax ? (nr >= 0 && nr * cw < n ? Math.min(n - 1, f + ay * cw) : f) : ((f + (ax || ay)) % n + n) % n; sfx('uiHover', CAM.x, CAM.z, .6); }
@@ -295,15 +319,46 @@ const UI = (() => {
     if (hit(0)) { touchInput(); audioGesture(); st.active = true; if (st.sel < 0) st.sel = 0; if (U.menu) { const bt = U.btns[U.menu.focus]; if (bt) bt.fn(); } else { const pad = G.B.pads[st.sel]; U.menu = { pad, tower: pad.tower, t: 0, focus: 0, sel: null, sellArm: false }; sfx('uiHover', pad.x, pad.z, .9); } }
     if (hit(1)) { U.closeMenu(); touchInput(); }
     if (hit(2)) { const pad = st.sel >= 0 ? G.B.pads[st.sel] : null; if (pad && pad.tower) { touchInput(); doUpgrade(pad.tower); } }
-    if (hit(3) || hit(9)) callWave();
+    if (hit(3)) callWave();
     for (let i = 0; i < 16; i++) st.prev[i] = b(i);
   }
 
   const cyc = (arr, v, d) => arr[(arr.indexOf(v) + d + arr.length) % arr.length], cap = w => w[0].toUpperCase() + w.slice(1);
+  function openBattleMenu() {
+    if (G.phase !== 'play' || U.battleMenu) return;
+    U.battleMenu = { paused: G.paused, focus: 0 }; G.paused = true;
+    U.closeMenu(); U.dropTouches(); U.keys.clear(); U.btns.length = U.hud.length = 0; U.menuRect = null;
+    sfx('uiClick', CAM.x, CAM.z, .7);
+  }
+  function closeBattleMenu() {
+    G.paused = U.battleMenu.paused; U.battleMenu = null;
+    U.dropTouches(); U.btns.length = U.hud.length = 0; U.menuRect = null;
+    sfx('uiClick', CAM.x, CAM.z, .7);
+  }
+  function battleMenuItems() {
+    const items = [{ id: 'menuResume', label: 'Resume', fn: closeBattleMenu }];
+    if (G.mode === 'campaign') items.push(
+      { id: 'menuRestart', label: 'Restart stage', fn: () => { closeBattleMenu(); G.paused = false; retryStage(true); } },
+      { id: 'menuStages', label: 'Stages', fn: () => { closeBattleMenu(); returnTitle(true); } },
+    );
+    items.push(
+      { id: 'menuTitle', label: 'Title', fn: () => { closeBattleMenu(); returnTitle(false); } },
+      { id: 'menuSound', label: AU.muted ? 'Sound off' : 'Sound on', fn: () => setMute(!AU.muted) },
+    );
+    return items;
+  }
+  function battleMenuNav(d) {
+    const items = battleMenuItems(), m = U.battleMenu;
+    if (d) { m.focus = (m.focus + d + items.length) % items.length; sfx('uiHover', CAM.x, CAM.z, .6); }
+    else items[m.focus].fn();
+  }
   function doRetry() { if (retryStage()) { U.defFocus = 0; sfx('uiClick', CAM.x, CAM.z, .9); buzz(14); } }
   function doReturnStages() {
     if (G.mode !== 'campaign' || G.phase !== 'defeat') return;
-    U.wantStages = true; U.defFocus = 0; sfx('uiClick', CAM.x, CAM.z, .9); buzz(14);
+    returnTitle(true);
+  }
+  function returnTitle(stages) {
+    U.wantStages = stages; U.defFocus = 0; sfx('uiClick', CAM.x, CAM.z, .9); buzz(14);
     startGame({ mode: 'title' });
   }
   function stageFocus() {
@@ -514,11 +569,11 @@ const UI = (() => {
     if (window.visualViewport && Math.abs(window.visualViewport.scale - 1) > .02) fixPageZoom();
     pollGamepad(dt);
     if (U.menu) { U.menu.t += dt; if ((U.menu.tower && !U.menu.tower.alive) || G.phase !== 'play') U.menu = null; else if (U.menu.pad.tower !== U.menu.tower) U.menu.tower = U.menu.pad.tower; }
-    if (G.phase !== 'play') { U.armed = null; U.hover = null; }
+    if (G.phase !== 'play' || U.battleMenu) { U.armed = null; U.hover = null; }
     else U.hover = (U.inside && !U.touch && !U.hotBtn && !U.panning) ? pickPad(U.mx, U.my) : null;
     if (U.goldShown > G.gold) U.goldShown = G.gold;
     if (!U.coins.length && U.goldShown < G.gold) U.goldShown = Math.min(G.gold, U.goldShown + Math.max(1, (G.gold - U.goldShown) * 6 * dt));
-    const tgt = U.menu ? U.menu : (U.gp.active && U.gp.sel >= 0 && G.phase === 'play' ? { pad: G.B.pads[U.gp.sel], tower: G.B.pads[U.gp.sel].tower } : U.hover);
+    const tgt = U.battleMenu ? null : U.menu || (U.gp.active && U.gp.sel >= 0 && G.phase === 'play' ? { pad: G.B.pads[U.gp.sel], tower: G.B.pads[U.gp.sel].tower } : U.hover);
     if (tgt && G.B && G.phase === 'play') {
       const pad = tgt.pad, pulse = .5 + .5 * Math.sin(G.t * 5);
       setRing(U.padMesh, pad.x, pad.z, 1.5, .1); U.padMesh.material.opacity = .45 + .25 * pulse;
@@ -528,10 +583,35 @@ const UI = (() => {
     R.canvas.style.cursor = U.panning ? 'grabbing' : (U.hotBtn || U.hover || U.hudHot) ? 'pointer' : 'default';
   }
 
+  function drawBattleMenu() {
+    const c = U.ctx, s = U.s, W = R.dw, H = R.dh, m = U.battleMenu, items = battleMenuItems();
+    const [iL, iT, iR, iB] = R.safe, mp = 6 * s, gap = 3 * s, lh = PX.LINE * s, head = lh + 4 * s;
+    const w = Math.min(W - iL - iR - 8 * s, 108 * s), avail = H - iT - iB - 8 * s;
+    const bh = Math.min(U.touch ? Math.max(24 * s, Math.round(44 * R.dpr)) : 18 * s, Math.floor((avail - 2 * mp - head - gap * (items.length - 1)) / items.length));
+    const h = mp * 2 + head + items.length * bh + (items.length - 1) * gap, x = Math.round((W + iL - iR - w) / 2), y = Math.round((H + iT - iB - h) / 2);
+    U.hud.length = 0; U.hudHot = false;
+    c.fillStyle = 'rgba(5,6,10,0.58)'; c.fillRect(0, 0, W, H);
+    plate(x, y, w, h, { bd: COLR.ember });
+    text('Paused', x + w / 2, y + mp, COLR.amber, { align: 'c' });
+    let hot = null;
+    items.forEach((it, i) => {
+      const bx = x + mp, by = y + mp + head + i * (bh + gap), bw = w - 2 * mp;
+      const r = { id: it.id, x: bx, y: by, w: bw, h: bh, fn: it.fn, hud: true };
+      const ov = U.inside && !U.touch && !U.gp.active && inRect(r, U.mx, U.my), down = U.press === it.id;
+      if (ov) { hot = r; if (U.moved < .2) m.focus = i; }
+      const lit = down || ov || (!U.touch && m.focus === i);
+      plate(bx, by, bw, bh, { bd: lit ? COLR.bdHi : COLR.bd, bg: lit ? COLR.bg2 : 'rgba(16,18,27,0.96)' });
+      text(it.label, bx + bw / 2, by + Math.round((bh - lh) / 2) + s, COLR.tx, { align: 'c' });
+      U.btns.push(r);
+    });
+    if (hot && hot.id !== U.hotBtn?.id) sfx('uiHover', CAM.x, CAM.z, .5);
+    U.hotBtn = hot;
+  }
   function draw() {
     const c = U.ctx, s = U.s, W = R.dw, H = R.dh, pad = 5 * s, LH = PX.LINE * s;
     c.clearRect(0, 0, W, H); U.btns.length = 0; let hot = null;
     if (G.phase === 'title' || U.tOut >= 0) { drawTitle(); return; }
+    if (U.battleMenu) { drawBattleMenu(); return; }
     const pix = Math.max(1, Math.round(R.dh / R.ih));
     for (const b of G.hbars) {
       const p = proj(b.x, b.y, b.z), w = (b.boss ? 34 : b.man ? 8 : 9) * pix, h = (b.boss ? 2 : 1) * pix, x = Math.round(p.x - w / 2), y = Math.round(p.y);
@@ -602,6 +682,11 @@ const UI = (() => {
     let xl = 5 * s + iL;
     sq('pause', xl, zb, togglePause, G.paused ? 'Resume (P)' : 'Pause (P)', bars, G.paused); xl += zb + g3;
     sq('speed', xl, zb, cycleSpeed, 'Speed (Tab)', label(G.speed + 'x', G.speed > 1 ? COLR.amber : COLR.tx), G.speed > 1); xl += zb + g3;
+    const battleMenuBtn = G.phase === 'play' ? sq('battleMenu', xl, zb, openBattleMenu, 'Menu (Esc)', (x, y) => {
+      const u = Math.max(1, Math.round(zb / 18)); c.fillStyle = COLR.tx;
+      for (let i = -1; i <= 1; i++) c.fillRect(Math.round(x + zb / 2 - 5 * u), Math.round(y + zb / 2 + (i * 4 - 1) * u), 10 * u, 2 * u);
+    }, false) : null;
+    if (battleMenuBtn) xl += zb + g3;
     { const on = AU.ready && !AU.muted, icn = on ? 'sound' : 'mute', k = Math.max(s, Math.floor(zb / 14)), [iw2, ih2] = PX.iconSize(icn), lbl = tch ? 'Tap for sound' : 'Click for sound', wl = iw2 * s + 3 * s + tw(lbl) + pad * 2;
       const wide = !AU.ready && xl + wl + g3 + rightW + 5 * s + iR <= W;
       U.soundRect = sq('sound', xl, wide ? wl : zb, soundTap, AU.ready ? (AU.muted ? 'Sound is off (M)' : 'Sound is on (M)') : 'Sound', (x, y) => { if (wide) { PX.icon(c, icn, x + pad, y + Math.round((zb - ih2 * s) / 2), s, .85); text(lbl, x + pad + iw2 * s + 3 * s, y + Math.round((zb - LH) / 2) + s, COLR.tx); } else PX.icon(c, icn, x + Math.round((zb - iw2 * k) / 2), y + Math.round((zb - ih2 * k) / 2), k, AU.ready ? 1 : .8); }, !AU.ready);
@@ -691,7 +776,13 @@ const UI = (() => {
         plate(bx, by + (down ? s : 0), bw2, bh2, { bg: lit ? COLR.bg2 : 'rgba(16,18,27,0.96)', bd: lit ? COLR.bdHi : (enabled ? COLR.bd : '#3a342c'), hi: lit ? 'rgba(232,176,74,0.18)' : null });
         return { lit, dy: down ? s : 0 };
       };
-      const place = (wP, hP) => { const qx = clamp(Math.round(p.x - wP / 2), 4 * s + iL, Wr - wP - 4 * s), Hm = cTop && qx < cR && qx + wP > cL ? cTop : Hb, below = p.y - hP - 7 * s < y0 + topH + 2 * s && p.y + 26 * s + hP < Hm - 4 * s; return [qx, below ? Math.round(p.y + 26 * s) : clamp(Math.round(p.y - hP - 7 * s), Math.min(y0 + topH + 4 * s, Hm - hP - 4 * s), Hm - hP - 4 * s)]; };
+      const place = (wP, hP) => {
+        const qx = clamp(Math.round(p.x - wP / 2), 4 * s + iL, Wr - wP - 4 * s);
+        let Hm = cTop && qx < cR && qx + wP > cL ? cTop : Hb;
+        if (battleMenuBtn && qx < battleMenuBtn.x + zb && qx + wP > battleMenuBtn.x) Hm = Math.min(Hm, yB);
+        const below = p.y - hP - 7 * s < y0 + topH + 2 * s && p.y + 26 * s + hP < Hm - 4 * s;
+        return [qx, below ? Math.round(p.y + 26 * s) : clamp(Math.round(p.y - hP - 7 * s), Math.min(y0 + topH + 4 * s, Hm - hP - 4 * s), Hm - hP - 4 * s)];
+      };
       c.globalAlpha = a; m.cols = 0;
       if (!m.tower) {
         // 一行放不下時換行，各行平均分配（N=7、一行上限 6 → 4+3）；一行放得下時與原版面逐像素相同

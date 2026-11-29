@@ -246,9 +246,9 @@ function beginBattle(first) {
   G.phase = 'play'; G.phaseT = 0;
   emit('phase', { phase: 'battleStart', first, gold: G.gold, B });
 }
-function retryStage() {
-  if (G.mode !== 'campaign' || G.phase !== 'defeat') return false;
-  G.press = clampPress(Math.max(.8, G.press * .85));
+function retryStage(restart = false) {
+  if (G.mode !== 'campaign' || G.phase !== (restart ? 'play' : 'defeat')) return false;
+  G.press = clampPress(restart ? 1 : Math.max(.8, G.press * .85));
   emit('stageRetry', { world: G.world, stage: G.stage });
   setPhase('crumble');
   return true;

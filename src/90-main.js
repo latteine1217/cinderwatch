@@ -83,7 +83,7 @@ function frame(now) {
   if (now - _last < 10.5) return;
   const raw = (now - _last) / 1000, rdt = Math.min(.05, Math.max(.001, raw)); _last = now; R.frameDt = rdt;
   if (G.paused) { if (EV.length) { drainEvents(); updateFX(0, G.t); updateLights(0, G.t, CAM.x, CAM.z); presentDraw(0); } updateCamera(rdt); UI.update(rdt); }
-  else { let dtSum = 0; for (let i = 0; i < G.speed; i++) { const dt = simStep(rdt); presentStep(dt, rdt); dtSum += dt; } presentDraw(dtSum); }
+  else { let dtSum = 0; for (let i = 0; i < G.speed && !G.paused; i++) { const dt = simStep(rdt); presentStep(dt, rdt); dtSum += dt; } presentDraw(dtSum); }
   if (G.phase !== 'title') R.fade = Math.min(1, R.fade + rdt * 1.6);
   applyCamera(); renderFrame(); UI.draw();
   if (document.hidden || raw > .25) { _acc = 0; _frames = 0; return; }
