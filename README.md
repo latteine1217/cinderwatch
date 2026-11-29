@@ -59,8 +59,8 @@ On the title screen, click or tap Start or Options (in campaign mode Start opens
 | Drag the ground, arrow keys or `W` `A` `S` `D` | Move the view |
 | Double-click the ground | Zoom in there; again to zoom back out |
 | `F`, `0`, or the Follow the fight button | Hand the view back to the camera |
-| `Esc` | Close the menu |
-| Gamepad | Stick or D-pad selects a pad and moves through the menu (up and down change rows when it wraps), A opens and confirms, B closes, X upgrades, Y calls the next wave |
+| `Esc` | Close the build menu; otherwise open the battle menu (Resume, Restart stage, Stages, Title, Sound), which pauses the game and leaves the AI commander in charge |
+| Gamepad | Stick or D-pad selects a pad and moves through the menu (up and down change rows when it wraps), A opens and confirms, B closes, X upgrades, Y calls the next wave, Start opens the battle menu |
 
 Browsers keep audio off until a gesture, so the first click, tap or key press turns the sound on.
 
@@ -80,7 +80,7 @@ The game plays in portrait and in landscape, and follows the screen when it turn
 | Pinch, or the + and - buttons | Zoom, out to the whole battlefield |
 | Double-tap the ground | Zoom in there; again to zoom back out |
 | Follow the fight | Hand the view back to the camera |
-| The buttons along the bottom | Pause, game speed, sound, zoom and, where the browser allows it, full screen |
+| The buttons along the bottom | Pause, game speed, the battle menu, sound, zoom and, where the browser allows it, full screen |
 
 The layout keeps clear of notches and home indicators, buttons are sized for fingers, the screen is asked to stay awake while the game is open, and sound stops when the page is in the background. Added to the home screen, it opens full screen.
 
