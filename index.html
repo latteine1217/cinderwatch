@@ -4551,6 +4551,9 @@ function spawnMonster(type, o = {}) {
     hitH: def.hitH, scale: def.scale, fly: !!def.fly, torch: false, flame: null, tint: (bt && bt[type]) || def.tint || null, men: 0, struck: false, step: 0, alive: true, lI: 0, lx: 0, ly: 0, lz: 0, lseed: rnd() * 9, vx: 0, vz: 0, pop: o.pop || 0,
     haste: 0, hitAt: -9, beat: 0, eth: false, gT: rnd() * 4, cast: 0, sumN: 0, sumT: 0, stT: 0, rage: false,
     sh: 0, maxSh: 0, hexT: 0, burT: 0, burrowed: false, hazT: 0, downT: 0, revN: 0, chgT: 0, chg: 0, chgHit: false, zHaste: 0, ex: null, xt: null,
+    // 之後才寫入的欄位（trait、updateUnits、表現層 rigGear/火把）先宣告成與「不存在」等價的假值，所有怪物共用同一個 hidden class，避免熱路徑反覆 deopt
+    lane: 0, home: 0, laneT: 0, endT: 0, alt: 0, side: 0, glowL: false, lCol: 0, stompN: 0, _stN: 0, _smN: 0, swpT: 0, _tx: 0, _tz: 0, _x0: 0, _z0: 0, _ls: 0,
+    weapon: null, shield: null, helm: false, plate: false, claw: false, crown: false, drum: false, hood: false, keg: false, robe: false, staff: false, standard: false, wraps: false, shamble: false, heavy: false, wScale: 0,
   };
   const si = (m.lseed * 1e6) | 0; m.ph = h2(si, 1, 7) * 6; m.scale = def.scale * (.95 + h2(si, 2, 7) * .1); m.beat = h2(si, 3, 7) * 6;
   if (o.extra) { const xt = Object.keys(TRAITS).filter(k => o.extra[k]); m.ex = o.extra; if (xt.length) m.xt = xt; }
@@ -4627,7 +4630,7 @@ function spawnFootman(tower) {
   const f = {
     isMan: true, tower, slot, pi: tower.pad.pi || 0, x: door.x, y: door.y, z: door.z, yaw: tower.yaw, ph: 0, mv: 0, atk: -1, flinch: 0, flash: 0, hp: d.hp[lvl], maxHp: d.hp[lvl], dmg: d.dmg[lvl],
     rad: .26, mass: 7, s: tower.pad.s, lat: 0, onRoad: false, state: 'march', target: null, cd: rr(.2, .6), torch: slot === 0, gone: false, dead: false, vf: 0, scale: .9 + lvl * .05,
-    struck: false, alive: true, lI: slot === 0 ? 32 : 0, lx: 0, ly: 0, lz: 0, lseed: 0, flame: null, leave: false, lvlUp: false, weapon: null, shield: null, age: 0, foes: 0,
+    struck: false, alive: true, lI: slot === 0 ? 32 : 0, lx: 0, ly: 0, lz: 0, lseed: 0, flame: null, leave: false, lvlUp: false, weapon: null, shield: null, age: 0, foes: 0, wScale: 0, _ls: 0,
   };
   emit('manSpawn', { f, door });
   tower.men.push(f); G.men.push(f); return f;
