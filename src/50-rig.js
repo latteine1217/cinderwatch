@@ -8,7 +8,7 @@ class PartBatch {
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
     this.flash = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); this.flash.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aFlash', this.flash);
-    m.frustumCulled = false; m.castShadow = o.shadow !== false; m.receiveShadow = true; m.count = 0;
+    m.castShadow = o.shadow !== false; m.receiveShadow = true; m.count = 0;
     this.rad = o.rad || .1;
     R.scene.add(m); PartBatch.all.push(this);
   }
@@ -24,6 +24,8 @@ class PartBatch {
     const m = this.mesh; m.count = this.n; m.visible = this.n > 0;
     if (this.n) {
       for (const a of [m.instanceMatrix, m.instanceColor, this.flash]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
+      // 包住本幀所有 instance 的球，讓主相機與各陰影 pass（cube 6 面、spot）剔除看不到的 batch
+      m.computeBoundingSphere();
     }
   }
 }
