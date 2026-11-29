@@ -6544,14 +6544,17 @@ const UI = (() => {
     else sub = 'A new pass awaits';
     const clrStars = campaign && G.phase === 'clear', clrTag = clrStars && G.clearAssisted ? '· AI -1' : '', aiBadge = campaign && G.aiAssisted && (G.phase === 'play' || G.phase === 'defeat');
     const defeatPanel = campaign && G.phase === 'defeat' && G.manual, envSt = G.phase === 'play' && envStatus(), envY = aiBadge ? LH + 2 * s : 0;
-    const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub) + (clrStars ? 26 * s + (clrTag ? 7 * s + tw(clrTag) : 0) : 0), tw('Next wave in 0'), tw('Tap to call · +00')) + pad * 2 + 4 * s, hW = LH * 2 + pad * 2 + s;
+    const forkRoad = G.phase === 'play' && G.B && G.B.paths.length > 1 && G.B.caves.length === 1;
+    const nextPi = forkRoad ? (G.queue.length ? (G.queue[0].pi || 0) : 0) : -1;
+    const roadTag = nextPi >= 0 ? (nextPi === 1 ? 'Next: short road' : 'Next: long road') : '';
+    const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub) + (clrStars ? 26 * s + (clrTag ? 7 * s + tw(clrTag) : 0) : 0), tw('Next wave in 0'), tw('Tap to call · +00'), roadTag ? tw('Next: short road') : 0) + pad * 2 + 4 * s, hC = LH * 2 + pad * 2 + s, hW = hC + (roadTag ? LH + s : 0);
     const you = U.playerActive(), ct = you ? 'You command' : 'AI commander', cs = tch ? (you ? 'Tap for the AI' : 'Tap a pad to play') : (you ? 'Click here for the AI' : 'Click a pad to take over');
     const ic = you ? 'hand' : 'helm', icw = PX.iconSize(ic)[0] * s, cW = Math.max(icw + 3 * s + tw(ct), tw(cs)) + pad * 2 + 2 * s, xc = Wr - cW - 5 * s, g3 = 3 * s;
     const xw = Math.round(W / 2 - wW / 2);
     let yc = y0, yw = y0;
     if (xc < x0 + wS + g3) yc = y0 + hS + g3;
-    if (xw < x0 + wS + g3 || (yc === y0 && xw + wW > xc - g3) || yc !== y0) yw = Math.max(y0 + hS, yc + (yc === y0 || xw + wW > xc - g3 ? hW : 0)) + g3;
-    const topH = Math.max(y0 + hS, yc + hW, yw + hW + envY + (envSt ? LH + 2 * s : 0)) - y0; R.hudTop = y0 + topH;
+    if (xw < x0 + wS + g3 || (yc === y0 && xw + wW > xc - g3) || yc !== y0) yw = Math.max(y0 + hS, yc + (yc === y0 || xw + wW > xc - g3 ? hC : 0)) + g3;
+    const topH = Math.max(y0 + hS, yc + hC, yw + hW + envY + (envSt ? LH + 2 * s : 0)) - y0; R.hudTop = y0 + topH;
     U.hud.length = 0; U.hudHot = false;
     const hotW = callable && over(xw, yw, wW, hW); U.waveRect = callable ? { id: 'wave', x: xw, y: yw, w: wW, h: hW, hot: hotW, fn: callWave, hud: true } : null; if (callable) U.hud.push(U.waveRect); if (hotW) U.hudHot = true;
     plate(xw, yw, wW, hW, hotW ? { bd: COLR.bdHi, bg: COLR.bg2 } : callable && tch ? { bd: '#8a6a3a' } : {});
@@ -6563,6 +6566,7 @@ const UI = (() => {
       for (let i = 0; i < 3; i++) PX.icon(c, i < G.clearStars ? 'star' : 'starEmpty', ix0 + i * 7 * s, sy + s, s, G.clearAssisted && i === 2 ? .4 : 1);
       if (clrTag) text(clrTag, ix0 + sw + 7 * s, sy, COLR.dim);
     } else text(sub, W / 2, yw + pad + LH + s, callable && (tch || hotW) ? COLR.tx : COLR.dim, { align: 'c' });
+    if (roadTag) text(roadTag, W / 2, yw + pad + LH * 2 + 2 * s, nextPi === 1 ? '#7cd8f0' : COLR.amber, { align: 'c' });
     if (frac >= 0) { c.fillStyle = '#2a2620'; c.fillRect(xw + 3 * s, yw + hW - 3 * s, wW - 6 * s, s); c.fillStyle = COLR.amber; c.fillRect(xw + 3 * s, yw + hW - 3 * s, Math.round((wW - 6 * s) * sat(frac)), s); }
     if (aiBadge) text('AI assisted · max 2 stars', W / 2, yw + hW + 2 * s, COLR.dim, { align: 'c', outline: COLR.dark });
     if (envSt) {
@@ -6570,8 +6574,8 @@ const UI = (() => {
       if (warn) { const ew = tw(envSt[0]) + 6 * s; c.fillStyle = fl ? 'rgba(40,22,12,0.82)' : 'rgba(9,11,17,0.72)'; c.fillRect(Math.round(W / 2 - ew / 2), ey - s, ew, LH + s); }
       text(envSt[0], W / 2, ey, envSt[1] ? ec : warn ? (fl ? '#fff4d2' : ec) : COLR.dim, { align: 'c', outline: COLR.dark });
     }
-    const hotC = over(xc, yc, cW, hW); U.cmdRect = { id: 'cmd', x: xc, y: yc, w: cW, h: hW, hot: hotC, fn: toggleCommand, hud: true }; U.hud.push(U.cmdRect); if (hotC) U.hudHot = true;
-    plate(xc, yc, cW, hW, hotC ? { bd: COLR.bdHi, bg: COLR.bg2 } : you ? { bd: COLR.bdHi } : {});
+    const hotC = over(xc, yc, cW, hC); U.cmdRect = { id: 'cmd', x: xc, y: yc, w: cW, h: hC, hot: hotC, fn: toggleCommand, hud: true }; U.hud.push(U.cmdRect); if (hotC) U.hudHot = true;
+    plate(xc, yc, cW, hC, hotC ? { bd: COLR.bdHi, bg: COLR.bg2 } : you ? { bd: COLR.bdHi } : {});
     PX.icon(c, ic, xc + pad, yc + pad - s, s); text(ct, xc + pad + icw + 3 * s, yc + pad, you ? COLR.amber : COLR.tx); text(cs, xc + pad, yc + pad + LH + s, COLR.dim);
     const dpr = R.dpr || 1, hB = LH + pad * 2 - s, zb = tch ? Math.max(22 * s, Math.round(40 * dpr)) : hB, yB = Hb - zb - 5 * s; let tipB = null;
     const sq = (id, x, w, fn, tip, icon, on) => {
@@ -7429,6 +7433,8 @@ const AU = (function () {
 // 戰鬥表現層：消化模擬事件佇列 EV，並負責角色、塔模型、特效、光源、音效與轉場動畫。
 const TOWER_V = new Map(), STUCK = [];
 const _tv = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tm = new THREE.Matrix4(), _tz = new THREE.Vector3(0, 0, 1), _ts = new THREE.Vector3(1, 1, 1), _ptorch = [];
+// 開戰前標題卡期間沿多條路線跑光點預覽（純表現，不碰模擬狀態）
+const PATH_PREV = { t: 99, dur: 7.0 }, _pp = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
 
 function scaffoldGeo(w, h) {
   const S = new Soup(), c = mulC(COL.woodL, .9), c2 = COL.wood;
@@ -7973,6 +7979,7 @@ const EV_HANDLERS = {
       sfx('beaconOut', b.x, b.z, 1.2); fxEmbers(b.x, b.y, b.z, 60, .8);
       for (let i = 0; i < 14; i++) fxSmoke(b.x + vrr(-.4, .4), b.y + vrr(0, 1), b.z + vrr(-.4, .4), vrr(-.3, .3), vrr(.8, 2), vrr(-.3, .3), vrr(2, 4), 1, 2, .2, .2, .22, .6, { drag: .5, rise: .2 });
     } else if (e.phase === 'crumble') {
+      PATH_PREV.t = 99;
       const B = e.B;
       for (const m of e.mons) { shatter(x => rigMonster(x), m, [0, 1, 0], { spread: 1.2, life: 1 }); if (m.flame) { removeFlame(m.flame); m.flame = null; } }
       for (const f of e.men) { f.weapon = KIT.item.blade; shatter(x => rigHuman(KIT.foot, SPEC.foot, x), f, [0, 1, 0], { spread: 1, life: 1 }); if (f.flame) { removeFlame(f.flame); f.flame = null; } }
@@ -7998,7 +8005,9 @@ const EV_HANDLERS = {
     } else if (e.phase === 'battleStart') {
       if (!e.first) setBoardCasting(e.B, false);
       UI.goldShown = e.gold;
+      PATH_PREV.t = e.B.paths.length > 1 ? 0 : 99;
     } else if (e.phase === 'title' && e.ready) {
+      PATH_PREV.t = 99;
       TITLE.t = TITLE.T; TITLE.ign = TITLE.T; TITLE.lit = true; R.fade = 1; setBoardCasting(e.B, false);
       for (const p of e.B.pieces) { p.set = true; p.mesh.visible = true; p.mesh.position.set(p.cx, p.cy, p.cz); p.mesh.rotation.set(0, 0, 0); }
       UI.onReturnTitle();
@@ -8076,6 +8085,15 @@ function presentStep(dt, rdt) {
   drainEvents();
   const live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
   if (live) { presentTowers(dt); presentProjectiles(dt); presentMonsters(dt); presentZones(dt); }
+  if (G.phase === 'play' && B.paths.length > 1 && PATH_PREV.t < PATH_PREV.dur) {
+    PATH_PREV.t += dt;
+    if (vrnd() < dt * 16) {
+      const pi = vrnd() < .5 ? 0 : 1, rt = B.paths[pi], cv = B.caves[rt.caveIdx] || B.caves[0];
+      const u = ((PATH_PREV.t / 2.6) + (vrnd() < .5 ? 0 : .5)) % 1, s = lerp(cv.s + 1, rt.L - .5, u);
+      const p = pathAt(B, s, _pp, pi), c = pi === 1 ? [.65, 2.2, 3.0] : [3.0, 1.8, .45];
+      fxPart(p.x + vrr(-.2, .2), p.y + .4, p.z + vrr(-.2, .2), vrr(-.25, .25), vrr(.35, .9), vrr(-.25, .25), vrr(.35, .65), .055, c[0], c[1], c[2], { drag: 1.2 });
+    }
+  }
   const spray = B.bio.spray, amb = live || G.phase === 'title';
   if (amb && B.fallAt && spray === 'lava') {
     const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
@@ -8116,6 +8134,7 @@ function presentDraw(dt) {
       }
     }
     envDraw();
+    if (G.phase === 'play' && B.paths.length > 1 && PATH_PREV.t < PATH_PREV.dur) drawPathPreview(B);
   }
   drawDebris();
   _ptorch.length = 0;
@@ -8186,6 +8205,27 @@ function presentZones(dt) {
     }
   }
 }
+function drawPathPreview(B) {
+  const t = PATH_PREV.t, fade = sat(Math.min(t * 2.5, (PATH_PREV.dur - t) * 1.2));
+  if (fade <= .01) return;
+  const cols = [[3.0, 1.8, .45], [.65, 2.25, 3.0]];
+  for (let pi = 0; pi < B.paths.length; pi++) {
+    const rt = B.paths[pi], cv = B.caves[rt.caveIdx] || B.caves[0], c = cols[pi % cols.length];
+    for (const shift of [0, .5]) {
+      const u = (t / 2.6 + shift) % 1, head = lerp(cv.s + .5, rt.L + 7.5, u);
+      for (let k = 0; k < 9; k++) {
+        const s = head - k * 1.05;
+        if (s < cv.s + .5 || s > rt.L - .3) continue;
+        const p = pathAt(B, s, _pp, pi), w = (1 - k / 9) * (1 - k / 9);
+        const y = p.y + .42 + Math.sin(t * 6.5 - k * .65 + pi * 2) * .08;
+        const sz = .22 + .34 * w, gz = .9 + 1.1 * w, a = fade * (.32 + .68 * w);
+        FX.add.push(p.x, y, p.z, sz, sz, 0, 0, c[0], c[1], c[2], a, 0, 0, 0, 0);
+        FX.add.push(p.x, y, p.z, gz, gz, 0, 0, c[0] * .55, c[1] * .55, c[2] * .55, a * .48, 2, 0, 0, 0);
+      }
+    }
+  }
+}
+
 function drawZones() {
   for (const z of G.zones) {
     const poi = z.kind === 'poison', fade = sat(z.t * 1.4), pulse = .88 + .12 * Math.sin(G.t * 5 + z.x);

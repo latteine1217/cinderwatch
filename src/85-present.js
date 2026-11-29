@@ -1,6 +1,8 @@
 // 戰鬥表現層：消化模擬事件佇列 EV，並負責角色、塔模型、特效、光源、音效與轉場動畫。
 const TOWER_V = new Map(), STUCK = [];
 const _tv = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tm = new THREE.Matrix4(), _tz = new THREE.Vector3(0, 0, 1), _ts = new THREE.Vector3(1, 1, 1), _ptorch = [];
+// 開戰前標題卡期間沿多條路線跑光點預覽（純表現，不碰模擬狀態）
+const PATH_PREV = { t: 99, dur: 7.0 }, _pp = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
 
 function scaffoldGeo(w, h) {
   const S = new Soup(), c = mulC(COL.woodL, .9), c2 = COL.wood;
@@ -545,6 +547,7 @@ const EV_HANDLERS = {
       sfx('beaconOut', b.x, b.z, 1.2); fxEmbers(b.x, b.y, b.z, 60, .8);
       for (let i = 0; i < 14; i++) fxSmoke(b.x + vrr(-.4, .4), b.y + vrr(0, 1), b.z + vrr(-.4, .4), vrr(-.3, .3), vrr(.8, 2), vrr(-.3, .3), vrr(2, 4), 1, 2, .2, .2, .22, .6, { drag: .5, rise: .2 });
     } else if (e.phase === 'crumble') {
+      PATH_PREV.t = 99;
       const B = e.B;
       for (const m of e.mons) { shatter(x => rigMonster(x), m, [0, 1, 0], { spread: 1.2, life: 1 }); if (m.flame) { removeFlame(m.flame); m.flame = null; } }
       for (const f of e.men) { f.weapon = KIT.item.blade; shatter(x => rigHuman(KIT.foot, SPEC.foot, x), f, [0, 1, 0], { spread: 1, life: 1 }); if (f.flame) { removeFlame(f.flame); f.flame = null; } }
@@ -570,7 +573,9 @@ const EV_HANDLERS = {
     } else if (e.phase === 'battleStart') {
       if (!e.first) setBoardCasting(e.B, false);
       UI.goldShown = e.gold;
+      PATH_PREV.t = e.B.paths.length > 1 ? 0 : 99;
     } else if (e.phase === 'title' && e.ready) {
+      PATH_PREV.t = 99;
       TITLE.t = TITLE.T; TITLE.ign = TITLE.T; TITLE.lit = true; R.fade = 1; setBoardCasting(e.B, false);
       for (const p of e.B.pieces) { p.set = true; p.mesh.visible = true; p.mesh.position.set(p.cx, p.cy, p.cz); p.mesh.rotation.set(0, 0, 0); }
       UI.onReturnTitle();
@@ -648,6 +653,15 @@ function presentStep(dt, rdt) {
   drainEvents();
   const live = G.phase === 'play' || G.phase === 'defeat' || G.phase === 'clear';
   if (live) { presentTowers(dt); presentProjectiles(dt); presentMonsters(dt); presentZones(dt); }
+  if (G.phase === 'play' && B.paths.length > 1 && PATH_PREV.t < PATH_PREV.dur) {
+    PATH_PREV.t += dt;
+    if (vrnd() < dt * 16) {
+      const pi = vrnd() < .5 ? 0 : 1, rt = B.paths[pi], cv = B.caves[rt.caveIdx] || B.caves[0];
+      const u = ((PATH_PREV.t / 2.6) + (vrnd() < .5 ? 0 : .5)) % 1, s = lerp(cv.s + 1, rt.L - .5, u);
+      const p = pathAt(B, s, _pp, pi), c = pi === 1 ? [.65, 2.2, 3.0] : [3.0, 1.8, .45];
+      fxPart(p.x + vrr(-.2, .2), p.y + .4, p.z + vrr(-.2, .2), vrr(-.25, .25), vrr(.35, .9), vrr(-.25, .25), vrr(.35, .65), .055, c[0], c[1], c[2], { drag: 1.2 });
+    }
+  }
   const spray = B.bio.spray, amb = live || G.phase === 'title';
   if (amb && B.fallAt && spray === 'lava') {
     const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
@@ -688,6 +702,7 @@ function presentDraw(dt) {
       }
     }
     envDraw();
+    if (G.phase === 'play' && B.paths.length > 1 && PATH_PREV.t < PATH_PREV.dur) drawPathPreview(B);
   }
   drawDebris();
   _ptorch.length = 0;
@@ -758,6 +773,27 @@ function presentZones(dt) {
     }
   }
 }
+function drawPathPreview(B) {
+  const t = PATH_PREV.t, fade = sat(Math.min(t * 2.5, (PATH_PREV.dur - t) * 1.2));
+  if (fade <= .01) return;
+  const cols = [[3.0, 1.8, .45], [.65, 2.25, 3.0]];
+  for (let pi = 0; pi < B.paths.length; pi++) {
+    const rt = B.paths[pi], cv = B.caves[rt.caveIdx] || B.caves[0], c = cols[pi % cols.length];
+    for (const shift of [0, .5]) {
+      const u = (t / 2.6 + shift) % 1, head = lerp(cv.s + .5, rt.L + 7.5, u);
+      for (let k = 0; k < 9; k++) {
+        const s = head - k * 1.05;
+        if (s < cv.s + .5 || s > rt.L - .3) continue;
+        const p = pathAt(B, s, _pp, pi), w = (1 - k / 9) * (1 - k / 9);
+        const y = p.y + .42 + Math.sin(t * 6.5 - k * .65 + pi * 2) * .08;
+        const sz = .22 + .34 * w, gz = .9 + 1.1 * w, a = fade * (.32 + .68 * w);
+        FX.add.push(p.x, y, p.z, sz, sz, 0, 0, c[0], c[1], c[2], a, 0, 0, 0, 0);
+        FX.add.push(p.x, y, p.z, gz, gz, 0, 0, c[0] * .55, c[1] * .55, c[2] * .55, a * .48, 2, 0, 0, 0);
+      }
+    }
+  }
+}
+
 function drawZones() {
   for (const z of G.zones) {
     const poi = z.kind === 'poison', fade = sat(z.t * 1.4), pulse = .88 + .12 * Math.sin(G.t * 5 + z.x);
