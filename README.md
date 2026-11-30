@@ -8,7 +8,7 @@ This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwat
 
 **[Play the upstream version in your browser](https://kevintngo.github.io/cinderwatch/)** · [Watch 20 seconds of gameplay](https://kevintngo.github.io/cinderwatch/media/gameplay-20s.mp4)
 
-![A bone giant falls apart between the towers](media/screenshot.jpg)
+![A bone giant swings its sword between the towers in the fifth wave](media/screenshot.jpg)
 
 ## What this fork changes
 
