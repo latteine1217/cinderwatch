@@ -10,6 +10,27 @@ This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwat
 
 ![A bone giant falls apart between the towers](media/screenshot.jpg)
 
+## What this fork changes
+
+Upstream is an endless run on a 36×36 battlefield that the AI fights on its own. This fork adds:
+
+- **A title screen and a campaign.** An intro raises the battlefield and lights the beacon, then Start opens a stage map of 25 fixed stages across the five lands, with stars, saved progress, a battle menu and options for AI assist, difficulty and mode. Endless mode remains.
+- **Stages that differ.** Roads and tower pads change from stage to stage within a land, and the third stage of every land forks into a long and a short branch that monster groups take in turn.
+- **Land rules you can see.** Each land's campaign stages carry a rule (blizzards, high tides, erupting vents, sandstorms, crypt rifts) that changes how towers and monsters behave, with its own effects on the battlefield as it starts, lasts and fades.
+- **Ten more monsters and stronger bosses** in the campaign, two monsters per land with abilities of their own, and a stronger boss on each land's last stage.
+- **A larger battlefield**, 42×42 instead of 36×36, with longer roads.
+- **More tools for the player:** a fourth tower level and two spells drawn as cards.
+- **Steadier rendering.** Fixed quality instead of dropping resolution, fewer draw calls, and the next battlefield built a slice per frame behind a loading screen.
+- **A codebase built for extension.** Each tower kind and each monster ability is its own module, the battle simulation is separate from its presentation, and visual effects draw from their own random stream. A Node harness (`tools/sim.mjs`) runs battles without a browser, and replays are identical in Node and in the browser.
+
+[CHANGELOG.md](CHANGELOG.md) lists each change with its measured effect on play.
+
+![The title screen](media/title.jpg)
+
+![A fork stage: the road splits into a long and a short branch](media/fork.jpg)
+
+![Land rules: blizzard, erupting vents, sandstorm and a crypt rift](media/land-rules.jpg)
+
 ## What is in it
 
 - **A campaign of five lands with five stages each.** Each stage has a fixed battlefield, so losing replays the same ground. Pressing Start opens a stage map of every unlocked stage, with a Random pick. Within a land the stages tighten: the first has the longest road and the most tower pads spread evenly, later ones have shorter roads and fewer pads bunched toward the cave, the third splits its road into a long and a short branch that meet again before the gate, with monster groups taking them in turn, and the fifth stage has a sixth wave with the boss at the end. Clearing a stage unlocks the next, clearing the fifth moves on to the next unfinished land, and your progress is saved in the browser. Later lands grow harder with the number already cleared. Each clear earns up to three stars: one for holding, two with 12 or more lives left, three with no leaks. A stage where the AI commander built, upgraded or cast anything earns one star less. Losing a stage you command offers Retry or the stage map; under the AI commander it retries on its own.
