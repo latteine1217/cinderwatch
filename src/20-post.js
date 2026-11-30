@@ -30,7 +30,7 @@ function initRenderer() {
   r.setClearColor(new THREE.Color(0.0035, 0.005, 0.011), 1);
   r.info.autoReset = false;
   R.scene = new THREE.Scene();
-  R.viewH = +(BH * 1.9).toFixed(1); R.fitW = +(BH * 2.95).toFixed(1); R.fitTall = +(BH * 2.95).toFixed(1);
+  R.viewH = +(BH * 1.9).toFixed(1); R.fitW = +(BH * 2.95).toFixed(1); R.fitTall = +(33 * MAP_S).toFixed(1);
   R.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, Math.round(220 * MAP_S));
   R.scene.add(R.cam);
   for (let i = 0; i < R.NL; i++) { R.lightPos.push(new THREE.Vector3()); R.lightCol.push(new THREE.Vector3()); }
