@@ -3,11 +3,18 @@ const SP = __dirname; const ROOT = path.dirname(__dirname); fs.mkdirSync(path.jo
 if (/^\d+,\d+$/.test(args[0])) size = args.shift();
 const port = 9300 + Math.floor(Math.random() * 500);
 const prof = path.join(require('os').tmpdir(), 'cinderwatch-chrome-' + port);
-const chrome = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--force-device-scale-factor=' + (process.env.DPR || 1), '--window-size=' + size, '--remote-debugging-port=' + port, '--user-data-dir=' + prof, '--autoplay-policy=no-user-gesture-required', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
+const chromeBin = process.env.CHROME || (process.platform === 'darwin'
+  ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(p => fs.existsSync(p)) || 'google-chrome');
+const gpuFlags = process.platform === 'darwin'
+  ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']
+  : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--disable-dev-shm-usage'];
+const chrome = spawn(chromeBin, ['--headless=new', ...gpuFlags, '--force-device-scale-factor=' + (process.env.DPR || 1), '--window-size=' + size, '--remote-debugging-port=' + port, '--user-data-dir=' + prof, '--autoplay-policy=no-user-gesture-required', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   let ws = null;
-  for (let i = 0; i < 50 && !ws; i++) { await sleep(150); try { const r = await fetch('http://127.0.0.1:' + port + '/json'); const j = await r.json(); const pg = j.find(t => t.type === 'page'); if (pg) ws = new WebSocket(pg.webSocketDebuggerUrl); } catch (e) { } }
+  for (let i = 0; i < 80 && !ws; i++) { await sleep(150); try { const r = await fetch('http://127.0.0.1:' + port + '/json'); const j = await r.json(); const pg = j.find(t => t.type === 'page'); if (pg) ws = new WebSocket(pg.webSocketDebuggerUrl); } catch (e) { } }
+  if (!ws) { chrome.kill(); try { fs.rmSync(prof, { recursive: true, force: true }); } catch (e) { } console.error('cdp: failed to connect to Chrome (' + chromeBin + ')'); process.exit(1); }
   await new Promise(r => ws.addEventListener('open', r));
   let id = 0; const pend = new Map();
   ws.addEventListener('message', ev => { const m = JSON.parse(ev.data); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method === 'Runtime.consoleAPICalled') { console.log('[console.' + m.params.type + ']', m.params.args.map(a => a.value !== undefined ? a.value : a.description).join(' ').slice(0, 600)); } else if (m.method === 'Runtime.exceptionThrown') { const d = m.params.exceptionDetails; console.log('[EXCEPTION]', (d.exception && d.exception.description || d.text).slice(0, 900), 'line', d.lineNumber); } else if (m.method === 'Log.entryAdded') { console.log('[log.' + m.params.entry.level + ']', m.params.entry.text.slice(0, 500)); } });

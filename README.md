@@ -1,5 +1,7 @@
 # Cinderwatch
 
+[![CI](https://github.com/latteine1217/cinderwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/latteine1217/cinderwatch/actions/workflows/ci.yml)
+
 A self-playing 3D isometric tower defense in a single HTML file.
 
 A handful of firelit towers hold the great beacon of a ruined keep against endless columns of monsters, across five lands from a dark mountain pass to a snowfield, a bog, a lava scar and a desert at dusk. A short intro raises the first battlefield out of the dark and lights the beacon; from the title you start a campaign through the five lands or an endless run. An AI commander can fight for you, and you can take over at any time.
@@ -140,6 +142,7 @@ This joins `src/*.js` into `index.html` and inlines three.js from `vendor/`.
 | `src/85-present.js` | Battle presentation: turns simulation events into models, effects, lights, sound and HUD messages, and draws characters once per frame |
 | `src/90-main.js` | Camera and main loop |
 | `tools/` | Build script, browser test tools and the Node battle simulation |
+| `tests/` | Build consistency, fingerprint, rule, campaign digest and headless Chrome tests |
 | `docs/DESIGN-WORLD.md` | Design plan (in Chinese) for growing the game into five worlds of five stages, with the decisions taken so far |
 
 ## Development tools
@@ -193,6 +196,23 @@ node tools/sim.mjs 0 900 --mode=campaign --world=2 --stage=3 --trace   # campaig
 ```
 
 Scripts can `import { createSim } from './tools/sim.mjs'` and use `step`, `run`, `build`, `spawnMonster` and the returned game state to test rules and balance.
+
+### Running tests
+
+Run the full Node test suite (build consistency, 9 behavior fingerprints, rule assertions and 25-stage campaign digests) from the repository root:
+
+```bash
+node tests/run.mjs             # full Node suite
+node tests/run.mjs --quick     # skip slow checks (s4-env, s5b-layout, digest)
+node tests/browser.mjs         # headless Chrome smoke tests and browser/Node fingerprint parity
+```
+
+Pure refactors must keep all baselines unchanged. When a change intentionally alters gameplay or balance, rebuild `index.html` first and then rewrite `tests/baselines/` with `--update`, reviewing the printed diff before committing:
+
+```bash
+python3 tools/build.py
+node tests/run.mjs --update
+```
 
 ## License
 

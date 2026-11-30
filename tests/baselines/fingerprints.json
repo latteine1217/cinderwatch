@@ -1,0 +1,47 @@
+[
+  {
+    "name": "FP",
+    "hash": "seed=4&ff=60&manual=1",
+    "expected": "[\"play\",20,89,36,\"archer1,guard0,bombard0,archer0\",28,false]"
+  },
+  {
+    "name": "FP",
+    "hash": "seed=4&board=1&ff=60&manual=1",
+    "expected": "[\"play\",20,3,40,\"archer1,guard1,bombard0,archer0\",20,true]"
+  },
+  {
+    "name": "FP",
+    "hash": "seed=7&biome=frost&ff=120&manual=1",
+    "expected": "[\"play\",20,5,95,\"archer1,guard1,bombard1,archer0,spire0,archer0,guard0,spire0\",18,false]"
+  },
+  {
+    "name": "EXT",
+    "hash": "seed=4&ff=3&manual=1",
+    "expected": "[\"play\",20,47,118,12,\"00000000000\",2631088148]"
+  },
+  {
+    "name": "EXT",
+    "hash": "seed=7&biome=frost&ff=3&manual=1",
+    "expected": "[\"play\",20,77,102,11,\"00000000000\",3355824433]"
+  },
+  {
+    "name": "BOSS",
+    "hash": "seed=4&biome=frost&k=4&ff=85&manual=1",
+    "expected": "[\"play\",20,16,21,\"spider,ghoul,bomber,skel,knight,spider,knight,jotun,spider,knight\",[[\"jotun\",60.273,949,0]]]"
+  },
+  {
+    "name": "BOSS",
+    "hash": "seed=4&biome=fen&k=4&ff=85&manual=1",
+    "expected": "[\"play\",20,68,44,\"spider,toad,spider,knight,spider,spider,spider,queen,knight,spider,spider,slime,spider,toad\",[[\"queen\",64.319,1007,10]]]"
+  },
+  {
+    "name": "BOSS",
+    "hash": "seed=4&biome=dunes&k=4&ff=85&manual=1",
+    "expected": "[\"play\",20,61,21,\"slime,skel,mummy,skel,mummy,wolf,rat,king,mummy,slime,mummy,skel,mummy,skel,wolf,skel,spider,mummy,knight,rat,rat,mummy,bomber\",[[\"king\",63.946,853.21,6]]]"
+  },
+  {
+    "name": "BOSS",
+    "hash": "seed=4&biome=ember&k=4&ff=85&manual=1",
+    "expected": "[\"play\",19,8,21,\"gargoyle,knight,knight,skel,wolf,knight,slime,knight,colossus\",[[\"colossus\",48.435,1043.69,0]]]"
+  }
+]

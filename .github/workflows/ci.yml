@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          # Pin exact Node version matching local baseline generation for V8 math determinism.
+          node-version: '26.13.1'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check build consistency
+        run: |
+          python3 tools/build.py
+          git diff --exit-code index.html
+          node -e "const fs=require('fs');const n=(fs.readFileSync('index.html','utf8').match(/<\/script/gi)||[]).length;if(n!==2){console.error('unexpected </script count:',n);process.exit(1)}"
+
+      - name: Run Node test suite
+        run: node tests/run.mjs
+
+      - name: Run headless Chrome smoke and parity checks
+        run: |
+          which google-chrome google-chrome-stable chromium chromium-browser || true
+          google-chrome --version || true
+          node tests/browser.mjs
