@@ -4,9 +4,9 @@ A self-playing 3D isometric tower defense in a single HTML file.
 
 A handful of firelit towers hold the great beacon of a ruined keep against endless columns of monsters, across five lands from a dark mountain pass to a snowfield, a bog, a lava scar and a desert at dusk. A short intro raises the first battlefield out of the dark and lights the beacon; from the title you start a campaign through the five lands or an endless run. An AI commander can fight for you, and you can take over at any time.
 
-This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwatch). It restructures the code so that towers, monster abilities and the battle simulation are easier to extend, and adds a Node harness that runs the battle without a browser. [CHANGELOG.md](CHANGELOG.md) lists what changed. To play this version, open `index.html` from a clone.
+This is a fork of [kevintngo/cinderwatch](https://github.com/kevintngo/cinderwatch). It restructures the code so that towers, monster abilities and the battle simulation are easier to extend, and adds a Node harness that runs the battle without a browser. [CHANGELOG.md](CHANGELOG.md) lists what changed. To play offline, open `index.html` from a clone.
 
-**[Play the upstream version in your browser](https://kevintngo.github.io/cinderwatch/)** · [Watch 20 seconds of gameplay](https://kevintngo.github.io/cinderwatch/media/gameplay-20s.mp4)
+**[Play this version in your browser](https://latteine1217.github.io/cinderwatch/)** · [Play the upstream version](https://kevintngo.github.io/cinderwatch/) · [Watch 20 seconds of upstream gameplay](https://kevintngo.github.io/cinderwatch/media/gameplay-20s.mp4)
 
 ![A bone giant swings its sword between the towers in the fifth wave](media/screenshot.jpg)
 
