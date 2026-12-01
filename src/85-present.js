@@ -1,8 +1,8 @@
 // 戰鬥表現層：消化模擬事件佇列 EV，並負責角色、塔模型、特效、光源、音效與轉場動畫。
 const TOWER_V = new Map(), STUCK = [];
 const _tv = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tm = new THREE.Matrix4(), _tz = new THREE.Vector3(0, 0, 1), _ts = new THREE.Vector3(1, 1, 1), _ptorch = [];
-// 開戰前標題卡期間沿多條路線跑光點預覽（純表現，不碰模擬狀態）
-const PATH_PREV = { t: 99, dur: 7.0 }, _pp = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
+// 開戰前標題卡期間沿多條路線跑光點預覽、雙洞出怪前 2 秒洞口提示與號角回聲（純表現，不碰模擬狀態）
+const PATH_PREV = { t: 99, dur: 7.0 }, _pp = { x: 0, y: 0, z: 0, tx: 0, tz: 0 }, CAVE_GLOW = [0, 0], CAVE_HORNS = [];
 // 換關分段建置過場表現狀態（超過 150ms 才淡入，避免快圖一閃而過）
 const GEN_VIS = { active: false, t: 0, p: 0, shown: false, fade: 0 };
 
@@ -529,6 +529,16 @@ const EV_HANDLERS = {
   wave(e) {
     try { if (G.mode === 'endless' && e.best) localStorage.setItem('cinderwatch.best', '' + e.best); } catch (err) {}
     sfx(e.boss ? 'hornBoss' : 'horn', e.x, e.z, 1.1);
+    if (e.caves && e.caves.length > 1) {
+      const B = G.B, cols = [[3.0, 1.45, .35], [.55, 2.1, 3.0]];
+      for (let ci = 0; ci < e.caves.length; ci++) {
+        const cv = e.caves[ci], rt = B.paths.find(r => r.caveIdx === ci) || B.paths[0], c = cols[ci % cols.length];
+        const ox = rt.tx[0], oz = rt.tz[0];
+        fxTimed(4, cv.x + ox * 1.9, cv.y + .14, cv.z + oz * 1.9, 6.2, -6.2, c[0], c[1], c[2], .9, .95, { ground: true });
+        fxTimed(5, cv.x + ox * .8, cv.y + 1.4, cv.z + oz * .8, 4.0, 4.0, c[0], c[1], c[2], .85, .55);
+        if (ci > 0) CAVE_HORNS.push({ t: e.boss ? 1.6 : 1.1, x: cv.x, z: cv.z, boss: e.boss });
+      }
+    }
     const label = G.mode === 'campaign' ? `Wave ${G.k}/${G.maxK}` : 'Wave ' + e.num;
     UI.banner(e.boss ? label + ' · ' + e.bossName + (e.bossTag ? ' (' + e.bossTag + ')' : '') : label, e.boss ? 3.6 : 2.2, e.boss);
   },
@@ -549,7 +559,7 @@ const EV_HANDLERS = {
       sfx('beaconOut', b.x, b.z, 1.2); fxEmbers(b.x, b.y, b.z, 60, .8);
       for (let i = 0; i < 14; i++) fxSmoke(b.x + vrr(-.4, .4), b.y + vrr(0, 1), b.z + vrr(-.4, .4), vrr(-.3, .3), vrr(.8, 2), vrr(-.3, .3), vrr(2, 4), 1, 2, .2, .2, .22, .6, { drag: .5, rise: .2 });
     } else if (e.phase === 'crumble') {
-      PATH_PREV.t = 99;
+      PATH_PREV.t = 99; CAVE_GLOW.fill(0); CAVE_HORNS.length = 0;
       const B = e.B;
       for (const m of e.mons) { shatter(x => rigMonster(x), m, [0, 1, 0], { spread: 1.2, life: 1 }); if (m.flame) { removeFlame(m.flame); m.flame = null; } }
       for (const f of e.men) { f.weapon = KIT.item.blade; shatter(x => rigHuman(KIT.foot, SPEC.foot, x), f, [0, 1, 0], { spread: 1, life: 1 }); if (f.flame) { removeFlame(f.flame); f.flame = null; } }
@@ -582,6 +592,7 @@ const EV_HANDLERS = {
       if (!e.first) setBoardCasting(e.B, false);
       UI.goldShown = e.gold;
       PATH_PREV.t = e.B.paths.length > 1 ? 0 : 99;
+      CAVE_GLOW.fill(0); CAVE_HORNS.length = 0;
     } else if (e.phase === 'title' && e.ready) {
       PATH_PREV.t = 99;
       TITLE.t = TITLE.T; TITLE.ign = TITLE.T; TITLE.lit = true; R.fade = 1; setBoardCasting(e.B, false);
@@ -679,6 +690,31 @@ function presentStep(dt, rdt) {
       fxPart(p.x + vrr(-.2, .2), p.y + .4, p.z + vrr(-.2, .2), vrr(-.25, .25), vrr(.35, .9), vrr(-.25, .25), vrr(.35, .65), .055, c[0], c[1], c[2], { drag: 1.2 });
     }
   }
+  for (let i = CAVE_HORNS.length - 1; i >= 0; i--) {
+    const h = CAVE_HORNS[i]; h.t -= dt;
+    if (h.t <= 0) { sfx(h.boss ? 'hornBoss' : 'horn', h.x, h.z, .95); CAVE_HORNS.splice(i, 1); }
+  }
+  if (G.phase === 'play' && B.caves.length > 1) {
+    const nc = B.caves.length, rem = Array(nc).fill(99);
+    if (G.spawning && G.queue.length) {
+      for (let i = 0; i < G.queue.length; i++) {
+        const d = G.queue[i].t - G.waveT; if (d > 2.0) break;
+        const rt = B.paths[G.queue[i].pi || 0], ci = rt ? (rt.caveIdx || 0) : 0;
+        if (d < rem[ci]) rem[ci] = d;
+      }
+    } else if (!G.spawning && !G.bossWave && G.nextIn > 0 && G.nextIn + .6 <= 2.0) {
+      rem[0] = G.nextIn + .6;
+    }
+    const cols = [[3.0, 1.35, .35], [.55, 2.1, 3.0]];
+    for (let ci = 0; ci < nc; ci++) {
+      const want = rem[ci] <= 2.0 ? .45 + .55 * sat((2.0 - Math.max(0, rem[ci])) / 1.5) : 0;
+      const g = CAVE_GLOW[ci] = damp(CAVE_GLOW[ci] || 0, want, want > (CAVE_GLOW[ci] || 0) ? 6 : 3.5, dt);
+      if (g > .25 && vrnd() < dt * 10 * g) {
+        const cv = B.caves[ci], rt = B.paths.find(r => r.caveIdx === ci) || B.paths[0], ox = rt.tx[0], oz = rt.tz[0], c = cols[ci % cols.length];
+        fxPart(cv.x + ox * vrr(.4, 1.8) + vrr(-.9, .9), cv.y + vrr(.3, 2.1), cv.z + oz * vrr(.4, 1.8) + vrr(-.9, .9), ox * vrr(.4, 1.2) + vrr(-.25, .25), vrr(.45, 1.3), oz * vrr(.4, 1.2) + vrr(-.25, .25), vrr(.45, .85), .06, c[0], c[1], c[2], { drag: .9, rise: .25 });
+      }
+    }
+  }
   const spray = B.bio.spray, amb = live || G.phase === 'title';
   if (amb && B.fallAt && spray === 'lava') {
     const f = B.fallAt, ax = Math.abs(f.oz), az = Math.abs(f.ox);
@@ -721,6 +757,7 @@ function presentDraw(dt) {
     }
     envDraw();
     if (G.phase === 'play' && B.paths.length > 1 && PATH_PREV.t < PATH_PREV.dur) drawPathPreview(B);
+    if (G.phase === 'play' && B.caves.length > 1) drawCaveTelegraph(B);
   }
   drawDebris();
   _ptorch.length = 0;
@@ -810,6 +847,18 @@ function drawPathPreview(B) {
         FX.add.push(p.x, y, p.z, gz, gz, 0, 0, c[0] * .55, c[1] * .55, c[2] * .55, a * .48, 2, 0, 0, 0);
       }
     }
+  }
+}
+
+function drawCaveTelegraph(B) {
+  const cols = [[3.0, 1.35, .35], [.55, 2.1, 3.0]];
+  for (let ci = 0; ci < B.caves.length; ci++) {
+    const g = CAVE_GLOW[ci]; if (!(g > .02)) continue;
+    const cv = B.caves[ci], rt = B.paths.find(r => r.caveIdx === ci) || B.paths[0], ox = rt.tx[0], oz = rt.tz[0], c = cols[ci % cols.length];
+    const pu = .8 + .2 * Math.sin(G.t * 8 + ci * 2.1), mx = cv.x + ox * .9, my = cv.y + 1.35, mz = cv.z + oz * .9;
+    FX.add.push(mx, my, mz, 5.2, 4.6, 0, 0, c[0] * .55, c[1] * .55, c[2] * .55, .72 * g * pu, 2, 0, 0, 0);
+    FX.add.push(mx - ox * .35, my - .1, mz - oz * .35, 2.4, 2.2, 0, 0, c[0], c[1], c[2], .85 * g * pu, 0, 0, 0, 0);
+    FX.add.push(cv.x + ox * 1.9, cv.y + .12, cv.z + oz * 1.9, 4.6, -4.6, 0, 0, c[0] * .9, c[1] * .9, c[2] * .9, .75 * g * pu, 4, 0, (G.t * .75 + ci * .5) % 1, 1);
   }
 }
 

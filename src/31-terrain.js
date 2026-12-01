@@ -43,7 +43,7 @@ void main(){
 // 分段建置戰場：回傳 generator 逐步產出真實進度（0..1）並於結束回傳 B；同步 buildBoard 則一次跑完。
 function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
   let lay = null, ls = seed, att = 0;
-  const isFork = !!(spec && spec.fork);
+  const isFork = !!(spec && (spec.fork || spec.dual));
   while (!lay) {
     const it = genLayoutSteps(ls, spec);
     let r = it.next();
@@ -89,6 +89,11 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
       const d0 = r0.py[iS0] - r.py[iS1], d1 = r0.py[iM0] - r.py[iM1], span = Math.max(1, iM1 - iS1);
       for (let i = 0; i <= iS1; i++) r.py[i] = r0.py[i];
       for (let i = iS1 + 1; i < iM1; i++) { const u = (i - iS1) / span, w = u * u * (3 - 2 * u); r.py[i] += lerp(d0, d1, w); }
+      for (let k = 0; iM0 + k < r0.n && iM1 + k < r.n; k++) r.py[iM1 + k] = r0.py[iM0 + k];
+    } else if (rp.merge0 !== undefined) {
+      // 單端匯合（雙入口）：匯合前平順接齊高度，匯合後共用尾段逐點複製 route0.py
+      const iM0 = rp.merge0, iM1 = rp.drawTo, d1 = r0.py[iM0] - r.py[iM1], span = Math.max(1, Math.min(iM1, 30));
+      for (let i = Math.max(0, iM1 - span); i < iM1; i++) { const u = (i - (iM1 - span)) / span, w = u * u * (3 - 2 * u); r.py[i] += d1 * w; }
       for (let k = 0; iM0 + k < r0.n && iM1 + k < r.n; k++) r.py[iM1 + k] = r0.py[iM0 + k];
     }
   }
@@ -286,7 +291,7 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
     const mud = onBridge ? 0 : smooth(.57, .7, fbm(x * .3 + 7, z * .3, sd + 25, 2));
     c = mixC(c, COL.mud, mud * .85); rough = lerp(rough, .3, mud) - rut * .12;
     if (Math.abs(off) > 1.3) { c = mixC(c, COL.earth, .8); rough = .95; y = onBridge ? rt.py[ii] - .04 : heightAt(x, z) + .012; }
-    if (rt.id > 0 && (i - rt.drawFrom < 12 || rt.drawTo - i < 12)) y -= .009;
+    if (rt.id > 0 && ((rt.drawFrom > 0 && i - rt.drawFrom < 12) || (rt.drawTo < rt.n - 1 && rt.drawTo - i < 12))) y -= .009;
     return [x, y, z, c, rough];
   };
   for (let pi = 0; pi < paths.length; pi++) {

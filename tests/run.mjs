@@ -2,7 +2,7 @@
 // 單一測試入口：依序執行建置一致性、9 組指紋、5 支規則測試與 25 關戰役 digest。
 // 用法：
 //   node tests/run.mjs             執行全部 Node 端檢查
-//   node tests/run.mjs --quick     略過耗時項目（s4-env、s5b-layout、digest）
+//   node tests/run.mjs --quick     略過耗時項目（s4-env、s5b-layout、s5c-layout、digest）
 //   node tests/run.mjs --update    重寫基準（fingerprints.json、digest.txt）並印出差異摘要
 //   node tests/run.mjs --browser   一併執行 headless Chrome 冒煙與指紋比對
 import fs from 'node:fs';
@@ -21,7 +21,7 @@ if (args.has('--help') || args.has('-h')) {
   console.log(`Usage: node tests/run.mjs [options]
 
 Options:
-  --quick     Skip slow checks (s4-env, s5b-layout, digest)
+  --quick     Skip slow checks (s4-env, s5b-layout, s5c-layout, digest)
   --update    Rewrite baselines (tests/baselines/fingerprints.json, digest.txt) and print diff summary
   --browser   Also run headless Chrome smoke & fingerprint parity checks (tests/browser.mjs)
   -h, --help  Show this help`);
@@ -96,6 +96,7 @@ const checks = [
   { name: 's4b-boss', slow: false, run: () => runScript('tests/s4b-boss.mjs') },
   { name: 's5a-paths', slow: false, run: () => runScript('tests/s5a-paths.mjs') },
   { name: 's5b-layout', slow: true, run: () => runScript('tests/s5b-layout.mjs') },
+  { name: 's5c-layout', slow: true, run: () => runScript('tests/s5c-layout.mjs') },
   { name: 'digest', slow: true, run: () => runDigest({ update }).ok },
 ];
 if (withBrowser) {

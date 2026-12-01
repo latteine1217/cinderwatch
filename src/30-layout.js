@@ -623,8 +623,425 @@ function* genForkLayoutSteps(seed, spec) {
 }
 function genForkLayout(seed, spec) { const it = genForkLayoutSteps(seed, spec); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
 
+function tryDualRoad0(rng, spec) {
+  // 雙入口主路線：城堡略偏東、主洞略偏南，為 −z 山壁西端的側洞留出開闊出口
+  const zc = rng.range(-3.0, BH - 9), kx = rng.range(2.5, BH - 7.5);
+  const way = [[CAVE_IN, zc], [CAVE_OUT, zc]];
+  const endA = [kx, GATE_Z + 5.2], endB = [kx, GATE_Z];
+  let cur = way[1], dir = 0;
+  const nMid = spec.L[1] <= 82 ? rng.int(4, 6) : rng.int(5, 6);
+  const clearOf = (px, pz, upto) => {
+    for (let i = 0; i < upto; i++) {
+      const d2 = segDist2(px, pz, way[i][0], way[i][1], way[i + 1][0], way[i + 1][1]);
+      if (d2 < 38.44001 && (d2 < 38.43999 || segDist(px, pz, way[i][0], way[i][1], way[i + 1][0], way[i + 1][1]) < 6.2)) return false;
+    }
+    return true;
+  };
+  for (let k = 0; k < nMid; k++) {
+    let ok = false;
+    for (let t = 0; t < 30 && !ok; t++) {
+      const a = dir + rng.range(-2.3, 2.3), len = rng.range(5.5 * MAP_S, 11.5 * MAP_S);
+      const px = cur[0] + Math.cos(a) * len, pz = cur[1] + Math.sin(a) * len;
+      if (px < -(BH - 7.5) || px > BH - 3.8 || pz < GATE_Z + 4.9 || pz > BH - 3.8) continue;
+      if (px + pz > 2 * BH - 12) continue;
+      const dkx = px - kx;
+      if (dkx < 6.5 && dkx > -6.5 && pz < GATE_Z + 7.4) continue;
+      if (!clearOf(px, pz, way.length - 2)) continue;
+      let bad = false;
+      const cx0 = cur[0], cz0 = cur[1], dx = px - cx0, dz = pz - cz0;
+      for (let i = 0; i < way.length - 2 && !bad; i++) {
+        const w0 = way[i], w1 = way[i + 1];
+        if (segInterC(cx0, cz0, px, pz, w0[0], w0[1], w1[0], w1[1]) >= 0) { bad = true; break; }
+        for (let u = 0.25; u < 1; u += 0.25) {
+          const ux = cx0 + dx * u, uz = cz0 + dz * u, d2 = segDist2(ux, uz, w0[0], w0[1], w1[0], w1[1]);
+          if (d2 < 31.36001 && (d2 < 31.35999 || segDist(ux, uz, w0[0], w0[1], w1[0], w1[1]) < 5.6)) { bad = true; break; }
+        }
+      }
+      if (bad) continue;
+      const p = [px, pz];
+      way.push(p); dir = Math.atan2(dz, dx); cur = p; ok = true;
+    }
+    if (!ok) return null;
+  }
+  way.push(endA, endB);
+  const loL = spec.L[0], hiL = spec.L[1], gap = Math.round(10 / PATH_STEP);
+  const fn = smoothFlat(way, PATH_STEP, 10, _PX, _PZ, loL - 0.5);
+  if (!fn) return null;
+  _PX[fn - 1] = kx; _PZ[fn - 1] = GATE_Z;
+  const fL = (fn - 1) * PATH_STEP;
+  if (fL < loL - 0.5 || fL > hiL + 0.5) return null;
+  for (let i = 0; i < fn; i++) {
+    const x = _PX[i], z = _PZ[i], s = i * PATH_STEP, dkx = x - kx;
+    if (x > BH - 2.65 || z > BH - 2.65 || z < GATE_Z - 0.25 || x + z > 2 * BH - 9.95) return null;
+    if (s > 7.5 && x < -(BH - 5.75)) return null;
+    if (s < fL - 6.0 && dkx < 5.55 && dkx > -5.55 && z < GATE_Z + 2.75) return null;
+    if (s > 7.5 && s < fL - 6.5 && z < GATE_Z + 2.15) return null;
+    if (i >= 4 && i < fn - 4 && curvFastBad(_PX, _PZ, i)) return null;
+  }
+  for (let i = 0; i < fn - gap; i += 4) {
+    const x = _PX[i], z = _PZ[i];
+    for (let j = i + gap; j < fn; j += 4) {
+      const dx = _PX[j] - x, dz = _PZ[j] - z;
+      if (dx * dx + dz * dz < 35.5) return null;
+    }
+  }
+  for (let i = 0; i < fn - gap; i++) {
+    const x = _PX[i], z = _PZ[i];
+    for (let j = i + gap; j < fn; j += 2) {
+      const dx = _PX[j] - x, dz = _PZ[j] - z;
+      if (dx * dx + dz * dz < 35.5) return null;
+    }
+  }
+  let poly = relax(catmull(way, PATH_STEP), 10);
+  poly = resample(poly, PATH_STEP);
+  poly[poly.length - 1] = [kx, GATE_Z];
+  const n = poly.length, L = (n - 1) * PATH_STEP;
+  if (L < loL || L > hiL) return null;
+  for (let i = 0; i < n; i++) {
+    const [x, z] = poly[i], s = i * PATH_STEP;
+    if (x > BH - 2.7 || z > BH - 2.7 || z < GATE_Z - 0.2 || x + z > 2 * BH - 10) return null;
+    if (s > 7 && x < -(BH - 5.8)) return null;
+    if (s < L - 5.5 && Math.abs(x - kx) < 5.6 && z < GATE_Z + 2.8) return null;
+    if (s > 7 && s < L - 6 && z < GATE_Z + 2.2) return null;
+    for (let j = i + gap; j < n; j += 2) if (Math.hypot(poly[j][0] - x, poly[j][1] - z) < 6.0) return null;
+    if (i >= 4 && i < n - 4) {
+      const a = Math.atan2(poly[i][1] - poly[i - 4][1], poly[i][0] - poly[i - 4][0]), b = Math.atan2(poly[i + 4][1] - poly[i][1], poly[i + 4][0] - poly[i][0]);
+      if (Math.abs(angDiff(a, b)) > 0.62) return null;
+    }
+  }
+  return { poly, L, zc, kx, way };
+}
+
+function trySideBranch(rng, road, spec) {
+  const { poly, L, kx } = road, n = poly.length, sLo = spec.sideL[0], sHi = spec.sideL[1];
+  for (let i = 0; i < n; i++) { _PX[i] = poly[i][0]; _PZ[i] = poly[i][1]; }
+  const xcLo = -(BH - 8.5), xcHi = Math.min(kx - 9.8, 2.0);
+  if (xcHi < xcLo) return null;
+  const xcs = [];
+  for (let k = 0; k < 5; k++) {
+    const xc = lerp(xcLo, xcHi, (k + 0.5) / 5 + rng.range(-0.08, 0.08));
+    if (xc >= kx - 7.5) continue;
+    let ok = true;
+    for (let j = 0; j < n; j += 2) { const dx = _PX[j] - xc, dz = _PZ[j] - CAVE_OUT; if (dx * dx + dz * dz < 38.5) { ok = false; break; } }
+    if (ok) xcs.push(xc);
+  }
+  if (!xcs.length) return null;
+  const iMgLo = Math.ceil((n - 1) * 0.55), iMgHi = Math.floor((n - 1) * 0.75);
+  const gap = Math.round(10 / PATH_STEP), jBuf = Math.round(3.0 / PATH_STEP);
+  const pairs = [];
+  for (const xc of xcs) for (let iM = iMgLo; iM <= iMgHi; iM += 4) {
+    const B = poly[iM], tailL = (n - 1 - iM) * PATH_STEP, midLo = sLo - tailL, midHi = sHi - tailL;
+    const D = Math.hypot(B[0] - xc, B[1] - CAVE_OUT);
+    if (midHi < 16 || 5.6 + D > midHi - 0.5) continue;
+    pairs.push([xc, iM, D, tailL, midLo, midHi]);
+  }
+  if (!pairs.length) return null;
+  let best = null;
+  for (let pk = 0; pk < Math.min(28, pairs.length); pk++) {
+    const idx = pk + Math.floor(rng() * (pairs.length - pk));
+    const tmp = pairs[pk]; pairs[pk] = pairs[idx]; pairs[idx] = tmp;
+    const [xc, iMerge, D, tailL, midLo, midHi] = pairs[pk];
+    const B = poly[iMerge], Bx = B[0], Bz = B[1], midTgt = (midLo + midHi) * 0.5;
+    const iMgM = Math.max(0, iMerge - 6), iMgP = Math.min(n - 1, iMerge + 6);
+    const aM0In = Math.atan2(Bz - _PZ[iMgM], Bx - _PX[iMgM]);
+    const aM0Out = Math.atan2(_PZ[iMgP] - Bz, _PX[iMgP] - Bx);
+    const cM0I = Math.cos(aM0In), sM0I = Math.sin(aM0In), cM0O = Math.cos(aM0Out), sM0O = Math.sin(aM0Out);
+    const Ax = xc, Az = CAVE_OUT, abx = Bx - Ax, abz = Bz - Az;
+    const ux = abx / D, uz = abz / D, nx = -uz, nz = ux;
+    let sSum = 0;
+    for (let i = 0; i <= iMerge; i += 4) sSum += (_PX[i] - Ax) * nx + (_PZ[i] - Az) * nz;
+    const opp = sSum >= 0 ? -1 : 1, ox = nx * opp, oz = nz * opp;
+    const tgtArc = Math.max(D + 1.0, midTgt - 5.6);
+    const hEst = Math.sqrt(Math.max(0, tgtArc * tgtArc - D * D)) * 0.45;
+    // 以參數化弧線與 S 彎連接側洞出口與匯合點，快速篩出不交叉且長度達標的側線
+    const shapes = [
+      [[0.33, hEst], [0.67, hEst]],
+      [[0.33, hEst * 0.65], [0.67, hEst * 0.65]],
+      [[0.33, hEst * 1.3], [0.67, hEst * 1.3]],
+      [[0.30, hEst * 1.2], [0.70, hEst * 0.35]],
+      [[0.30, hEst * 0.35], [0.70, hEst * 1.2]],
+      [[0.28, hEst * 1.1], [0.55, -hEst * 0.6], [0.80, hEst * 0.5]],
+      [[0.25, hEst * 0.8], [0.55, hEst * 1.4], [0.80, hEst * 0.7]],
+      [[0.25, -hEst * 0.5], [0.55, hEst * 1.1], [0.80, hEst * 0.6]],
+      [[0.33, -hEst * 0.8], [0.67, -hEst * 0.8]],
+      [[0.25, hEst * 0.4], [0.50, -hEst * 1.1], [0.78, -hEst * 0.6]],
+      [[0.33, 2.5], [0.67, 2.5]],
+      [[0.33, -2.5], [0.67, -2.5]],
+    ];
+    for (const sh of shapes) {
+      const way = [[xc, CAVE_IN], [xc, CAVE_OUT]];
+      let qBad = false;
+      for (const [u, h] of sh) {
+        const px = Ax + abx * u + ox * h, pz = Az + abz * u + oz * h;
+        if (px < -(BH - 5.2) || px > BH - 2.2 || pz < GATE_Z + 1.5 || pz > BH - 2.2 || px + pz > 2 * BH - 9.0) { qBad = true; break; }
+        way.push([px, pz]);
+      }
+      if (qBad) continue;
+      way.push(B);
+      const fmn = smoothFlat(way, PATH_STEP, 8, _MX, _MZ, midLo - 0.5);
+      if (!fmn) continue;
+      _MX[0] = xc; _MZ[0] = CAVE_IN; _MX[fmn - 1] = Bx; _MZ[fmn - 1] = Bz;
+      const fL1 = (fmn - 1 + n - 1 - iMerge) * PATH_STEP;
+      if (fL1 < sLo - 0.5 || fL1 > sHi + 0.5) continue;
+      const iIn = fmn > 7 ? fmn - 7 : 0, idx2 = Bx - _MX[iIn], idz2 = Bz - _MZ[iIn], il2 = idx2 * idx2 + idz2 * idz2;
+      const dMI = idx2 * cM0I + idz2 * sM0I, dMO = idx2 * cM0O + idz2 * sM0O;
+      if ((dMI > 0 && dMI * dMI > 0.701 * il2) || (dMO < 0 && dMO * dMO > 0.615 * il2)) continue;
+      let bad = false;
+      for (let i = 0; i < fmn; i++) {
+        const x = _MX[i], z = _MZ[i], s = i * PATH_STEP, dkx = x - kx;
+        if (x > BH - 2.65 || z > BH - 2.65 || x + z > 2 * BH - 9.95 || x < -(BH - 5.75)) { bad = true; break; }
+        if (s > 7.5 && z < -(BH - 5.75)) { bad = true; break; }
+        if (s > 11.5 && z < GATE_Z + 2.15) { bad = true; break; }
+        if (dkx < 5.55 && dkx > -5.55 && z < GATE_Z + 2.75) { bad = true; break; }
+        if (i >= 4 && i < fmn - 4 && curvFastBad(_MX, _MZ, i)) { bad = true; break; }
+      }
+      if (bad) continue;
+      for (let i = 0; i < fmn - gap && !bad; i += 2) {
+        const x = _MX[i], z = _MZ[i];
+        for (let j = i + gap; j < fmn; j += 2) { const dx = _MX[j] - x, dz = _MZ[j] - z; if (dx * dx + dz * dz < 35.5) { bad = true; break; } }
+      }
+      if (bad) continue;
+      for (let i = 0; i <= fmn - 1 - jBuf && !bad; i += 3) {
+        const x = _MX[i], z = _MZ[i], dM = (fmn - 1 - i) * PATH_STEP, dxB = x - Bx, dzB = z - Bz, farM = dxB * dxB + dzB * dzB >= 36.5;
+        for (let j = 0; j < n; j += 3) {
+          const dx = _PX[j] - x, dz = _PZ[j] - z, d2 = dx * dx + dz * dz;
+          if (d2 < 35.5) {
+            const djM = (j >= iMerge ? j - iMerge : iMerge - j) * PATH_STEP;
+            if (farM || dM + djM >= 10.5) { bad = true; break; }
+            else if (djM >= 3.5 && d2 < 11.2) { bad = true; break; }
+          }
+        }
+      }
+      if (bad) continue;
+      let mid = relax(catmull(way, PATH_STEP), 8);
+      mid = resample(mid, PATH_STEP);
+      mid[0] = [xc, CAVE_IN]; mid[mid.length - 1] = B.slice();
+      const mn = mid.length, L1 = (mn - 1 + n - 1 - iMerge) * PATH_STEP;
+      if (L1 < sLo || L1 > sHi) continue;
+      const aM1In = Math.atan2(Bz - mid[Math.max(0, mn - 7)][1], Bx - mid[Math.max(0, mn - 7)][0]);
+      const turnM = Math.abs(angDiff(aM1In, aM0Out));
+      if (Math.abs(angDiff(aM0In, aM1In)) < 0.6 || turnM > 2.4) continue;
+      for (let i = 0; i < mn && !bad; i++) {
+        const [x, z] = mid[i], s = i * PATH_STEP;
+        if (x > BH - 2.7 || z > BH - 2.7 || x + z > 2 * BH - 10 || x < -(BH - 5.8)) { bad = true; break; }
+        if (s > 7 && z < -(BH - 5.8)) { bad = true; break; }
+        if (s > 11 && z < GATE_Z + 2.2) { bad = true; break; }
+        if (Math.abs(x - kx) < 5.6 && z < GATE_Z + 2.8) { bad = true; break; }
+        for (let j = i + gap; j < mn; j += 2) if (Math.hypot(mid[j][0] - x, mid[j][1] - z) < 6.0) { bad = true; break; }
+        if (bad) break;
+        if (i >= 4 && i < mn - 4) {
+          const a = Math.atan2(mid[i][1] - mid[i - 4][1], mid[i][0] - mid[i - 4][0]);
+          const b = Math.atan2(mid[i + 4][1] - mid[i][1], mid[i + 4][0] - mid[i][0]);
+          if (Math.abs(angDiff(a, b)) > 0.62) { bad = true; break; }
+        }
+        if (i <= mn - 1 - jBuf) {
+          const dM = (mn - 1 - i) * PATH_STEP, farM = Math.hypot(x - Bx, z - Bz) >= 6.0;
+          for (let j = 0; j < n; j++) {
+            const d = Math.hypot(poly[j][0] - x, poly[j][1] - z);
+            const djM = Math.abs(j - iMerge) * PATH_STEP;
+            if (farM || dM + djM >= 10.0) { if (d < 6.0) { bad = true; break; } }
+            else if (djM >= 3.0 && d < 3.4) { bad = true; break; }
+          }
+        }
+      }
+      if (bad) continue;
+      for (let i = 0; i < mn - 3 && !bad; i += 2) for (let j = 0; j < n - 2 && !bad; j += 2) {
+        if (Math.abs(j - iMerge) < 4) continue;
+        if (segInter(mid[i], mid[i + 2], poly[j], poly[j + 2]) >= 0) bad = true;
+      }
+      if (bad) continue;
+      const sc = 10 - turnM * 1.6 - Math.abs(L1 - (sLo + sHi) * 0.5) * 0.25 + Math.min(kx - xc - 7.5, 6) * 0.3;
+      if (!best || sc > best.sc) best = { mid, xc, L1, iMerge, iMerge1: mn - 1, B, sc };
+    }
+    if (best && best.sc > 7) break;
+  }
+  if (!best) return null;
+  best.poly1 = best.mid.concat(poly.slice(best.iMerge + 1));
+  return best;
+}
+
+function tryStreamDual(rng, road, dual) {
+  const { poly, L, kx } = road, { mid, xc, L1, B } = dual;
+  for (let t = 0; t < 80; t++) {
+    const sx = rng.range(-(BH - 8), BH - 6), sz = rng.range(-(BH - 5.5), BH - 16);
+    if (Math.abs(sx - kx) < 7 && sz < GATE_Z + 4.4) continue;
+    if (Math.hypot(sx - xc, sz - CAVE_X) < 5.5) continue;
+    if (polyMinDist(poly, sx, sz)[0] < 3.6 || polyMinDist(mid, sx, sz)[0] < 3.6) continue;
+    const front = rng.chance(0.6);
+    const ex = front ? rng.range(-(BH - 5), BH - 5) : BH + 0.6, ez = front ? BH + 0.6 : rng.range(GATE_Z + 4.4, BH - 5);
+    const mx = (sx + ex) / 2 + rng.range(-5 * MAP_S, 5 * MAP_S), mz = (sz + ez) / 2 + rng.range(-5 * MAP_S, 5 * MAP_S);
+    const raw = [];
+    for (let k = 0; k <= 40; k++) { const u = k / 40, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u; raw.push([a * sx + b * mx + c * ex, a * sz + b * mz + c * ez]); }
+    const sp = resample(raw, 0.5);
+    if (sp.length < 20) continue;
+    const crosses = []; let bad = false;
+    const scan = (pts, pi) => {
+      let cnt = 0;
+      for (let i = 0; i < sp.length - 1 && !bad; i++) {
+        for (let j = 0; j < pts.length - 1; j++) {
+          const tt = segInter(sp[i], sp[i + 1], pts[j], pts[j + 1]);
+          if (tt >= 0) {
+            cnt++; if (cnt > 1) { bad = true; break; }
+            const sa = Math.atan2(sp[i + 1][1] - sp[i][1], sp[i + 1][0] - sp[i][0]), ra = Math.atan2(pts[j + 1][1] - pts[j][1], pts[j + 1][0] - pts[j][0]);
+            let rel = Math.abs(angDiff(sa, ra)); if (rel > HPI) rel = PI - rel;
+            crosses.push({ pi, i, j, s: j * PATH_STEP, x: sp[i][0] + (sp[i + 1][0] - sp[i][0]) * tt, z: sp[i][1] + (sp[i + 1][1] - sp[i][1]) * tt, rel, ra });
+          }
+        }
+      }
+      return cnt;
+    };
+    scan(poly, 0); if (bad) continue;
+    scan(mid, 1); if (bad || crosses.length < 1 || crosses.length > 2) continue;
+    if (crosses.length === 2 && Math.hypot(crosses[0].x - crosses[1].x, crosses[0].z - crosses[1].z) < 5.0) continue;
+    for (const cr of crosses) {
+      const rL = cr.pi === 0 ? L : L1;
+      if (cr.rel < 1.0 || cr.s < 9 || cr.s > rL - 9) { bad = true; break; }
+      if (Math.hypot(cr.x - B[0], cr.z - B[1]) < 4.8 || Math.hypot(cr.x - xc, cr.z - CAVE_X) < 4.8) { bad = true; break; }
+    }
+    if (bad) continue;
+    for (let i = 0; i < sp.length && !bad; i++) {
+      const [x, z] = sp[i];
+      if (crosses.every(cr => Math.hypot(x - cr.x, z - cr.z) > 3.4) && (polyMinDist(poly, x, z)[0] < 3.3 || polyMinDist(mid, x, z)[0] < 3.3)) bad = true;
+      if (Math.abs(x - kx) < 6.2 && z < GATE_Z + 2.4) bad = true;
+      if (x < -(BH - 5.2) || (z < -(BH - 5.6) && Math.abs(x - xc) < 4.8)) bad = true;
+    }
+    if (bad) continue;
+    return { pts: sp, crosses, src: [sx, sz], front };
+  }
+  return null;
+}
+
+function chooseDualPads(rng, road, dual, stream, spec) {
+  const { poly, L, zc, kx } = road, { mid, xc, iMerge, B } = dual;
+  const off = ROAD_HALF + 2.0, cand = [];
+  const addCand = (x, z) => {
+    if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -(BH - 6.8)) return;
+    if (Math.abs(x - kx) < 6.4 && z < GATE_Z + 1.8) return;
+    if (z < -(BH - 5.4) || x + z < -(2 * BH - 15)) return;
+    if (Math.hypot(x - CAVE_X, z - zc) < 4.4 || Math.hypot(x - xc, z - CAVE_X) < 4.4) return;
+    if (Math.hypot(x - B[0], z - B[1]) < 3.3) return;
+    const d0 = polyMinDist(poly, x, z), d1 = polyMinDist(mid, x, z);
+    if (d0[0] < off - 0.25 || d1[0] < off - 0.25) return;
+    if (stream && polyMinDist(stream.pts, x, z)[0] < 2.9) return;
+    let cov0 = 0, cov1 = 0, covAll = 0;
+    for (let j = 0; j < poly.length; j++) if (dist2(x, z, poly[j][0], poly[j][1]) < 36) { covAll += PATH_STEP; if (j <= iMerge && j * PATH_STEP >= 3.2) cov0 += PATH_STEP; }
+    for (let j = 0; j < mid.length - 1; j++) if (dist2(x, z, mid[j][0], mid[j][1]) < 36) { covAll += PATH_STEP; if (j * PATH_STEP >= 3.2) cov1 += PATH_STEP; }
+    if (covAll < 2.0) return;
+    const mergeDual = Math.hypot(x - B[0], z - B[1]) <= 7.8 && cov0 >= 2.1 && cov1 >= 2.1;
+    const pi = d1[0] < d0[0] ? 1 : 0, s = pi === 0 ? d0[1] * PATH_STEP : d1[1] * PATH_STEP;
+    const own0 = pi === 0 && d0[1] <= iMerge && cov0 >= 2.5;
+    const own1 = pi === 1 && cov1 >= 2.5;
+    const dCave = Math.min(Math.hypot(x - CAVE_X, z - zc), Math.hypot(x - xc, z - CAVE_X));
+    const frontCave = ((own0 && s <= 16.5 && cov0 >= 6.0) || (own1 && s <= 16.5 && cov1 >= 6.0)) && dCave <= 13.5 && !mergeDual;
+    cand.push({ x, z, s, pi, cov: covAll, cov0, cov1, mergeDual, own0, own1, frontCave });
+  };
+  for (let s = 5.0; s < L - 3.5; s += 0.9) {
+    const i = Math.round(s / PATH_STEP), a = poly[Math.max(0, i - 2)], b = poly[Math.min(poly.length - 1, i + 2)];
+    const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
+    for (const side of [-1, 1]) addCand(poly[i][0] + nx * off * side, poly[i][1] + nz * off * side);
+  }
+  for (let i = 16; i < mid.length - 4; i += 3) {
+    const a = mid[Math.max(0, i - 2)], b = mid[Math.min(mid.length - 1, i + 2)];
+    const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
+    for (const side of [-1, 1]) addCand(mid[i][0] + nx * off * side, mid[i][1] + nz * off * side);
+  }
+  for (const r of [3.5, 4.6, 5.8]) for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; addCand(B[0] + Math.cos(a) * r, B[1] + Math.sin(a) * r); }
+  const pLo = spec.pads[0], pHi = spec.pads[1];
+  if (cand.length < pLo) return null;
+  const cap = pLo === pHi ? pLo : rng.int(pLo, pHi);
+  const pads = [], far = (c, dmin) => pads.every(p => dist2(p.x, p.z, c.x, c.z) > Math.pow(p.frontPick ? Math.max(dmin, 5.2) : dmin, 2));
+  let mergeCnt = 0, cnt0 = 0, cnt1 = 0, frontCnt = 0, sumC0 = 0, sumC1 = 0;
+  const take = (c, asFront) => {
+    if (!c) return false;
+    if (asFront) c.frontPick = true;
+    pads.push(c);
+    if (c.mergeDual) mergeCnt++;
+    if (c.own0) cnt0++;
+    if (c.own1) cnt1++;
+    if (asFront) frontCnt++;
+    sumC0 += c.cov0; sumC1 += c.cov1;
+    return true;
+  };
+  const mergeC = cand.filter(c => c.mergeDual).sort((a, b) => (Math.min(b.cov0, b.cov1) * 2 + b.cov) - (Math.min(a.cov0, a.cov1) * 2 + a.cov));
+  const wantMerge = cap >= 10 && rng.chance(0.35) ? 2 : 1;
+  for (const c of mergeC) { if (mergeCnt >= wantMerge) break; if (far(c, 4.6)) take(c, false); }
+  if (mergeCnt < 1) return null;
+  if (spec.frontPads) {
+    const wantF = rng.int(spec.frontPads[0], spec.frontPads[1]);
+    const frontC = cand.filter(c => c.frontCave).sort((a, b) => b.cov - a.cov);
+    for (const c of frontC) { if (frontCnt >= wantF) break; if (far(c, 5.4)) take(c, true); }
+    if (frontCnt < spec.frontPads[0]) return null;
+  }
+  const c0List = cand.filter(c => c.own0).sort((a, b) => b.cov - a.cov);
+  const c1List = cand.filter(c => c.own1).sort((a, b) => b.cov - a.cov);
+  while (pads.length < cap && (cnt0 < 3 || cnt1 < 3)) {
+    const list = cnt0 <= cnt1 ? c0List : c1List;
+    const alt = cnt0 <= cnt1 ? c1List : c0List;
+    const pick = list.find(c => far(c, 4.6)) || ((cnt0 < 3 && cnt1 < 3) ? alt.find(c => far(c, 4.6)) : null);
+    if (!pick) break;
+    take(pick, false);
+  }
+  if (cnt0 < 3 || cnt1 < 3) return null;
+  cand.sort((a, b) => b.cov - a.cov);
+  while (pads.length < cap) {
+    const need1 = sumC1 < sumC0 * 0.8;
+    let best = null, bs = -1;
+    for (const c of cand) {
+      if (!far(c, 4.6)) continue;
+      const sc = c.cov + (need1 ? c.cov1 * 0.7 : c.cov0 * 0.45);
+      if (sc > bs) { bs = sc; best = c; }
+    }
+    if (!best) break;
+    take(best, false);
+  }
+  if (pads.length < pLo) return null;
+  pads.sort((p, q) => p.s - q.s);
+  return pads;
+}
+
+function* genDualLayoutSteps(seed, spec) {
+  const rng = makeRng(seed * 7919 + 13);
+  let best = null, found = 0, attempts = 0;
+  const midL = (spec.L[0] + spec.L[1]) * 0.5, midS = (spec.sideL[0] + spec.sideL[1]) * 0.5;
+  for (let attempt = 0; attempt < 7500; attempt++) {
+    attempts = attempt + 1;
+    const road = tryDualRoad0(rng, spec);
+    if (road) {
+      const dual = trySideBranch(rng, road, spec);
+      if (dual) {
+        const stream = tryStreamDual(rng, road, dual);
+        if (stream) {
+          const pads = chooseDualPads(rng, road, dual, stream, spec);
+          if (pads) {
+            const score = dual.sc - Math.abs(road.L - midL) * 0.3 - Math.abs(dual.L1 - midS) * 0.35 + stream.crosses.length * 1.5 + rng() * 4;
+            if (!best || score > best.score) best = { road, dual, stream, pads, score };
+            if (++found >= 2) break;
+            if (attempt > 300 && best) break;
+          }
+        }
+      }
+    }
+    if ((attempt & 127) === 127) yield 128;
+  }
+  if (!best) return null;
+  const { road, dual, stream, pads } = best;
+  const cave0 = { x: CAVE_X, z: road.zc, side: '-x' };
+  const cave1 = { x: dual.xc, z: CAVE_X, side: '-z' };
+  const crosses = stream.crosses, cross = crosses[0];
+  const p0 = { id: 0, caveIdx: 0, pts: road.poly, L: road.L, drawFrom: 0, drawTo: road.poly.length - 1, uniqFrom: 0, uniqTo: dual.iMerge };
+  const p1 = { id: 1, caveIdx: 1, pts: dual.poly1, L: dual.L1, drawFrom: 0, drawTo: dual.iMerge1, uniqFrom: 0, uniqTo: dual.iMerge1, merge0: dual.iMerge };
+  const junctions = [{ x: dual.B[0], z: dual.B[1], i0: dual.iMerge, i1: dual.iMerge1, kind: 'merge' }];
+  return {
+    seed, attempts, dual: true, pts: road.poly, L: road.L, cave: cave0, gate: { x: road.kx, z: GATE_Z }, kx: road.kx,
+    paths: [p0, p1], caves: [cave0, cave1], crosses, junctions,
+    stream: stream.pts, cross, streamFront: stream.front, pads, mirrored: false,
+  };
+}
+function genDualLayout(seed, spec) { const it = genDualLayoutSteps(seed, spec); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+
 function* genLayoutSteps(seed, spec) {
   if (spec && spec.fork) return yield* genForkLayoutSteps(seed, spec);
+  if (spec && spec.dual) return yield* genDualLayoutSteps(seed, spec);
   const rng = makeRng(seed * 7919 + 13);
   let best = null, found = 0;
   const midL = spec ? (spec.L[0] + spec.L[1]) * 0.5 : 0;

@@ -684,9 +684,9 @@ const UI = (() => {
     else sub = 'A new pass awaits';
     const clrStars = campaign && G.phase === 'clear', clrTag = clrStars && G.clearAssisted ? '· AI -1' : '', aiBadge = campaign && G.aiAssisted && (G.phase === 'play' || G.phase === 'defeat');
     const defeatPanel = campaign && G.phase === 'defeat' && G.manual, envSt = G.phase === 'play' && envStatus(), envY = aiBadge ? LH + 2 * s : 0;
-    const forkRoad = G.phase === 'play' && G.B && G.B.paths.length > 1 && G.B.caves.length === 1;
-    const nextPi = forkRoad ? (G.queue.length ? (G.queue[0].pi || 0) : 0) : -1;
-    const roadTag = nextPi >= 0 ? (nextPi === 1 ? 'Next: short road' : 'Next: long road') : '';
+    const multiRoad = G.phase === 'play' && G.B && G.B.paths.length > 1, dualCave = multiRoad && G.B.caves.length > 1;
+    const nextPi = multiRoad ? (G.queue.length ? (G.queue[0].pi || 0) : 0) : -1;
+    const roadTag = nextPi >= 0 ? (dualCave ? (nextPi === 1 ? 'Next: side cave' : 'Next: main cave') : (nextPi === 1 ? 'Next: short road' : 'Next: long road')) : '';
     const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub) + (clrStars ? 26 * s + (clrTag ? 7 * s + tw(clrTag) : 0) : 0), tw('Next wave in 0'), tw('Tap to call · +00'), roadTag ? tw('Next: short road') : 0) + pad * 2 + 4 * s, hC = LH * 2 + pad * 2 + s, hW = hC + (roadTag ? LH + s : 0);
     const you = U.playerActive(), ct = you ? 'You command' : 'AI commander', cs = tch ? (you ? 'Tap for the AI' : 'Tap a pad to play') : (you ? 'Click here for the AI' : 'Click a pad to take over');
     const ic = you ? 'hand' : 'helm', icw = PX.iconSize(ic)[0] * s, cW = Math.max(icw + 3 * s + tw(ct), tw(cs)) + pad * 2 + 2 * s, xc = Wr - cW - 5 * s, g3 = 3 * s;
