@@ -13,8 +13,23 @@ concurrency:
 
 jobs:
   test:
+    name: test (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      # 兩個佈局測試最慢，各自獨立成平行 job；其餘檢查與瀏覽器測試放在 core
+      matrix:
+        include:
+          - part: core
+            args: --skip=s5b-layout,s5c-layout
+            browser: true
+          - part: s5b-layout
+            args: --only=s5b-layout
+            browser: false
+          - part: s5c-layout
+            args: --only=s5c-layout
+            browser: false
 
     steps:
       - name: Checkout repository
@@ -38,9 +53,10 @@ jobs:
           node -e "const fs=require('fs');const n=(fs.readFileSync('index.html','utf8').match(/<\/script/gi)||[]).length;if(n!==2){console.error('unexpected </script count:',n);process.exit(1)}"
 
       - name: Run Node test suite
-        run: node tests/run.mjs
+        run: node tests/run.mjs ${{ matrix.args }}
 
       - name: Run headless Chrome smoke and parity checks
+        if: matrix.browser
         run: |
           which google-chrome google-chrome-stable chromium chromium-browser || true
           google-chrome --version || true

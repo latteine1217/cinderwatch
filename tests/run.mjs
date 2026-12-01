@@ -5,6 +5,7 @@
 //   node tests/run.mjs --quick     略過耗時項目（s4-env、s5b-layout、s5c-layout、digest）
 //   node tests/run.mjs --update    重寫基準（fingerprints.json、digest.txt）並印出差異摘要
 //   node tests/run.mjs --browser   一併執行 headless Chrome 冒煙與指紋比對
+//   node tests/run.mjs --only=a,b  只執行指定檢查；--skip=a,b 略過指定檢查（CI 用來拆平行 job）
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -16,7 +17,10 @@ import { runBrowserChecks } from './browser.mjs';
 const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(TESTS_DIR);
 
-const args = new Set(process.argv.slice(2));
+const argv = process.argv.slice(2);
+const listArg = (k) => { const a = argv.find(x => x.startsWith(k + '=')); return a ? a.slice(k.length + 1).split(',').filter(Boolean) : null; };
+const only = listArg('--only'), skip = listArg('--skip') || [];
+const args = new Set(argv.filter(a => !a.startsWith('--only=') && !a.startsWith('--skip=')));
 if (args.has('--help') || args.has('-h')) {
   console.log(`Usage: node tests/run.mjs [options]
 
@@ -24,6 +28,8 @@ Options:
   --quick     Skip slow checks (s4-env, s5b-layout, s5c-layout, digest)
   --update    Rewrite baselines (tests/baselines/fingerprints.json, digest.txt) and print diff summary
   --browser   Also run headless Chrome smoke & fingerprint parity checks (tests/browser.mjs)
+  --only=a,b  Run only the named checks
+  --skip=a,b  Skip the named checks
   -h, --help  Show this help`);
   process.exit(0);
 }
@@ -102,14 +108,21 @@ const checks = [
 if (withBrowser) {
   checks.push({ name: 'browser', slow: false, run: () => runBrowserChecks().ok });
 }
+for (const n of [...(only || []), ...skip]) {
+  if (!checks.some(c => c.name === n)) {
+    console.error(`Unknown check: ${n} (known: ${checks.map(c => c.name).join(', ')})`);
+    process.exit(2);
+  }
+}
 
 const totalT0 = performance.now();
 const summary = [];
 let failed = 0;
 
 for (const c of checks) {
-  if (quick && c.slow) {
-    console.log(`\n=== ${c.name} (SKIPPED by --quick) ===`);
+  const why = quick && c.slow ? '--quick' : only && !only.includes(c.name) ? '--only' : skip.includes(c.name) ? '--skip' : null;
+  if (why) {
+    console.log(`\n=== ${c.name} (SKIPPED by ${why}) ===`);
     summary.push({ name: c.name, status: 'SKIP', sec: 0 });
     continue;
   }
