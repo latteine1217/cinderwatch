@@ -128,10 +128,13 @@ function castSpell(kind, byPlayer) {
   return true;
 }
 function aiSpell(rich) {
+  const mp = G.B.paths.length > 1;
   let danger = 0, boss = null;
   for (const m of G.mons) { if (m.dead || !m.vis || m.hp <= 0) continue; if (m.def.boss) boss = m; else if (m.prog > .6) danger += m.def.lives || 1; }
-  if ((boss && boss.prog > .45) || danger >= (rich ? 3 : 6)) if (castSpell('frost', false)) { G.aiAssisted = true; return true; }
-  if (danger >= (rich ? 3 : 5)) if (castSpell('volley', false)) { G.aiAssisted = true; return true; }
+  // 多路戰場 boss 波前清尾階段保留長冷卻技能給 boss，除非真的快漏怪
+  const hold = mp && G.k === G.maxK - 1 && G.queue.length <= 6;
+  if ((boss && (!mp || !boss.sh) && boss.prog > (mp && rich ? .01 : .45)) || danger >= (rich && !hold ? 3 : 6)) if (castSpell('frost', false)) { G.aiAssisted = true; return true; }
+  if ((mp && rich && boss) || danger >= (rich && !hold ? 3 : 5)) if (castSpell('volley', false)) { G.aiAssisted = true; return true; }
   return false;
 }
 function callWaveEarly() { if (G.phase === 'play' && !G.spawning && !G.bossWave && G.nextIn > .4) { G.gold += Math.round(G.nextIn * 3); G.nextIn = .05; return true; } return false; }
@@ -140,6 +143,17 @@ function padCoverage(pad, range) {
   const B = G.B; let c = 0; const r2 = range * range;
   for (const rt of B.paths) for (let i = rt.drawFrom; i <= rt.drawTo; i += 2) if (dist2(pad.x, pad.z, rt.px[i], rt.pz[i]) < r2) c += PATH_STEP * 2;
   return c;
+}
+function padRouteCov(pad, pi, range) {
+  const rt = G.B.paths[pi]; let c = 0; const r2 = range * range;
+  for (let i = 0; i < rt.n; i += 2) if (dist2(pad.x, pad.z, rt.px[i], rt.pz[i]) < r2) c += PATH_STEP * 2;
+  return c;
+}
+function padBlocksRoute(pad, pi) {
+  if (pad.pi === pi) return true;
+  const B = G.B, rp = pathAt(B, pad.s, _ap, pad.pi), rt = B.paths[pi];
+  for (let i = 0; i < rt.n; i += 2) if (dist2(rp.x, rp.z, rt.px[i], rt.pz[i]) < 2.8 * 2.8) return true;
+  return false;
 }
 function buildTower(pad, kind, byPlayer) {
   const def = TOWER[kind]; if (pad.tower || G.gold < def.cost[0] || G.phase !== 'play') return null;
@@ -168,16 +182,31 @@ function aiThink(dt) {
   const lt = G.leakTypes; let air = 0, armor = 0, swarm = 0; for (const ty in lt) { const c = MON[ty].cat; if (c === 'air') air += lt[ty]; else if (c === 'armor') armor += lt[ty]; else if (c === 'swarm') swarm += lt[ty]; }
   const gatePress = sat(G.leaks / 8), ctx = { N, cnt, air, armor, swarm, towers, rel: 0 };
   if (aiSpell(!empty.length && towers.every(t => t.lvl >= TOWER_MAX))) return;
-  const np = B.paths.length, mp = np > 1;
-  let routeDef = null;
+  const np = B.paths.length, mp = np > 1, dual = B.caves.length > 1;
+  let routeDef = null, covered = false, r0Block = 0, r0Slow = 0, preBoss = false, lowLvl = 0, hiLv = 0, armBoss = false, antiMen = false;
   if (mp) {
     const rd = Array(np).fill(0);
     for (const t of towers) {
       const pw = (1 + t.lvl * .75) * (t.def.ai.blocker ? .7 : 1), rc = t.pad.routeCov;
-      for (let pi = 0; pi < np; pi++) rd[pi] += pw * (rc[pi] / 12);
+      if (t.def.ai.blocker) {
+        for (let pi = 0; pi < np; pi++) if (padBlocksRoute(t.pad, pi)) rd[pi] += pw * Math.max(.6, rc[pi] / 12);
+        if (padBlocksRoute(t.pad, 0)) r0Block++;
+      } else {
+        for (let pi = 0; pi < np; pi++) rd[pi] += pw * (rc[pi] / 12);
+        if (t.def.slow && padRouteCov(t.pad, 0, t.def.range[TOWER_MAX]) > 6) r0Slow++;
+      }
+      if (t.lvl < 2) lowLvl++;
+    }
+    covered = rd.every(v => v >= .9);
+    preBoss = G.k >= G.maxK - 1;
+    if (dual) {
+      const bTy = bossType(), bDef = MON[bTy], bEx = bossExtra(bTy);
+      hiLv = sat((G.level - 6) / 10);
+      armBoss = !!bDef.armor;
+      antiMen = !!(bEx && (bEx.sweep || bEx.hazard || bEx.stompStorm));
     }
     // 路線 0 承擔 boss 與 trickle：岔路（1:1 批次）配重 1.35:1，雙入口（2:1 批次）配重 1.8:1
-    const r0w = B.caves.length > 1 ? 1.8 : 1.35;
+    const r0w = dual ? 1.8 : 1.35;
     const mx = Math.max(...rd.map((v, i) => v / (i === 0 ? r0w : 1)));
     routeDef = rd.map((v, i) => { const tgt = mx * (i === 0 ? r0w : 1); return Math.max(0, (tgt - v) / (tgt + .5)); });
   }
@@ -186,7 +215,21 @@ function aiThink(dt) {
     const def = TOWER[kind], ai = def.ai;
     let need = ai.ideal * (N + 1.6) - cnt[kind] + .35;
     if (ai.need) need += ai.need(ctx);
+    const isSlow = !!def.slow, isSplash = !!def.splash, isDps = !ai.blocker && !isSlow;
+    const dps = ai.blocker ? 0 : def.dmg[TOWER_MAX] * (def.n ? def.n[TOWER_MAX] : 1) / def.rate[TOWER_MAX];
+    if (dual) {
+      // 高等級雙入口怪血倍增而步兵固定血量，隨等級把擋路／多餘減速塔位轉為高覆蓋輸出塔對抗 boss
+      if (N >= 1 && ai.blocker && hiLv > 0) need = antiMen ? need * (1 - hiLv) : need - 1.55 * hiLv;
+      if (N >= 3) {
+        if (ai.blocker && cnt[kind] >= 1) need -= 1.1;
+        else if (isSlow && r0Slow >= 1) need -= 1.45;
+        else if (isSplash) need += 1.0 + (armBoss ? .8 : .4) * hiLv;
+        else if (isDps) need += .45 + (armBoss ? .1 : .3) * hiLv;
+      }
+    }
     if (need <= 0) continue;
+    const rngMax = ai.blocker ? 7.9 : def.range[TOWER_MAX];
+    const hasR0Empty = dual && covered && !ai.blocker && !isSlow && empty.some(p => padRouteCov(p, 0, rngMax) > 4);
     for (const pad of empty) {
       const cov = padCoverage(pad, def.range[0]) / (def.range[0] * 2);
       let sc = need * (.55 + cov * .5);
@@ -199,8 +242,23 @@ function aiThink(dt) {
       sc *= 1 + syn;
       if (mp) {
         let bal = 0;
-        for (let pi = 0; pi < np; pi++) bal += routeDef[pi] * sat(pad.routeCov[pi] / 8);
-        sc *= 1 + 1.6 * bal;
+        const r0 = padRouteCov(pad, 0, rngMax) / (rngMax * 2);
+        if (ai.blocker) {
+          for (let pi = 0; pi < np; pi++) if (padBlocksRoute(pad, pi)) bal += routeDef[pi] * Math.max(.7, sat(pad.routeCov[pi] / 8));
+          // 首座擋路塔優先攔主線且不搶走最高主路射程位
+          if (r0Block === 0) sc *= padBlocksRoute(pad, 0) ? (dual && r0 > 1.05 ? 1.15 : 1.55) : .35;
+          else if (dual) sc *= r0 > .45 ? .3 : 1.15;
+        } else {
+          for (let pi = 0; pi < np; pi++) bal += routeDef[pi] * sat(pad.routeCov[pi] / 8);
+          if (pad.oasis) sc *= 1.15;
+          if (dual) {
+            if (isSplash) sc *= r0 > .1 ? 1 + (covered ? (armBoss ? 1.4 : 1.3) : .55) * r0 : hasR0Empty ? .6 : 1;
+            else if (isDps) sc *= r0 > .08 ? 1 + (covered ? 1.05 : .3) * (dps / 115) * r0 : hasR0Empty ? .7 : 1;
+            else if (isSlow) sc *= r0Slow === 0 ? (r0 > .65 ? (r0 > 1.0 ? .9 : 1.4) * (pad.oasis ? 1.5 : 1) : .35) : (r0 > .35 ? .3 : 1.25);
+          }
+        }
+        sc *= 1 + (covered && N >= 6 ? .9 : 1.6) * bal;
+        if (covered && N >= 6 && lowLvl >= 3 && !dual) sc *= .75;
       }
       opts.push({ sc, cost: def.cost[0], act: 'build', kind, pad });
     }
@@ -212,8 +270,22 @@ function aiThink(dt) {
     if (t.def.ai.upMul) sc *= t.def.ai.upMul(ctx);
     if (mp) {
       let bal = 0;
-      for (let pi = 0; pi < np; pi++) bal += routeDef[pi] * sat(t.pad.routeCov[pi] / 8);
-      sc *= 1 + .5 * bal;
+      if (t.def.ai.blocker) {
+        for (let pi = 0; pi < np; pi++) if (padBlocksRoute(t.pad, pi)) bal += routeDef[pi] * Math.max(.7, sat(t.pad.routeCov[pi] / 8));
+      } else {
+        for (let pi = 0; pi < np; pi++) bal += routeDef[pi] * sat(t.pad.routeCov[pi] / 8);
+      }
+      sc *= 1 + (covered ? 1.3 : .5) * bal;
+      // 多路戰場各線有防後優先把高覆蓋輸出塔升上 1-2 級，boss 波前集中強化主路輸出
+      if (covered && N >= 4 && t.lvl < 2 && (!t.def.ai.blocker || t.lvl === 0)) {
+        const dualCov = t.pad.routeCov[0] > 3 && t.pad.routeCov[1] > 3 ? 1.25 : 1;
+        const dpsUp = !t.def.ai.blocker && !t.def.slow && t.lvl === 1 ? 1.22 : 1;
+        sc *= (dual ? 1.15 : 1.38) * dualCov * dpsUp;
+      }
+      if (preBoss && !t.def.ai.blocker) {
+        const r0 = padRouteCov(t.pad, 0, t.def.range[Math.min(TOWER_MAX, t.lvl + 1)]) / (t.def.range[TOWER_MAX] * 2);
+        if (r0 > .2) sc *= 1 + .55 * r0;
+      }
     }
     opts.push({ sc, cost: c, act: 'up', t });
   }
