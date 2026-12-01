@@ -89,8 +89,8 @@ for (const seed of SEEDS) {
       }
     }
 
-    // 4. 塔位數（9–10，<= 11）、匯合口雙線覆蓋 >= 1、菱形內側 >= 2
-    assert.ok(B.pads.length >= 9 && B.pads.length <= 10, `seed=${seed}: pads=${B.pads.length}`);
+    // 4. 塔位數（依 spec.pads）、匯合口雙線覆蓋 >= 1、菱形內側 >= 2
+    assert.ok(B.pads.length >= spec.pads[0] && B.pads.length <= spec.pads[1], `seed=${seed}: pads=${B.pads.length}`);
     const loop = [];
     for (let i = jSplit.i0; i <= jMerge.i0; i++) loop.push([r0.px[i], r0.pz[i]]);
     for (let i = jMerge.i1 - 1; i > jSplit.i1; i--) loop.push([r1.px[i], r1.pz[i]]);

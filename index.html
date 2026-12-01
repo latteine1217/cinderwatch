@@ -1130,7 +1130,7 @@ function choosePads(rng, road, stream, spec) {
       cand.push({ x, z, s: spec ? md[1] * PATH_STEP : s, side, cov });
     }
   }
-  const pLo = spec ? spec.pads[0] : 8, pHi = spec ? spec.pads[1] : 11;
+  const pLo = spec ? spec.pads[0] : Math.round(8 * MAP_S), pHi = spec ? spec.pads[1] : Math.round(11 * MAP_S);
   if (cand.length < pLo) return null;
   cand.sort((p, q) => q.cov - p.cov);
   const pads = [], thirds = [0, 0, 0];
@@ -1140,8 +1140,8 @@ function choosePads(rng, road, stream, spec) {
       const c = cand.find(c => Math.min(2, Math.floor(c.s / L * 3)) === third && far(c, 4.6));
       if (c) { pads.push(c); thirds[third]++; }
     }
-    for (const c of cand) { if (pads.length >= 11) break; if (far(c, 4.6)) pads.push(c); }
-    if (pads.length < 8) return null;
+    for (const c of cand) { if (pads.length >= pHi) break; if (far(c, 4.6)) pads.push(c); }
+    if (pads.length < pLo) return null;
     pads.sort((p, q) => p.s - q.s);
     return pads;
   }
@@ -1653,13 +1653,28 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
   for (const p of pads) { const r = paths[p.pi]; p.y0 = r.py[clamp(Math.round(p.s / PATH_STEP), 0, r.n - 1)] + .05; }
 
   const ponds = [], nPonds = Math.round(bio.ponds * AREA_S);
-  for (let t = 0; t < 900 && ponds.length < nPonds; t++) {
-    const r = rng.range(1.2, 2.3), x = rng.range(-BH + 3.4 + r, BH - 3.4 - r), z = rng.range(-BH + 3.4 + r, BH - 3.4 - r);
-    if (dfAt(dRoad, x, z) < ROAD_HALF + 2.6 + r || dfAt(dStr, x, z) < 3.9 + r) continue;
-    if (x < -(BH - 6) + r || z < -(BH - 6) + r || (Math.abs(x - kx) < 6.5 + r && z < GATE_Z + 2.9 + r)) continue;
-    if (pads.some(p => Math.hypot(x - p.x, z - p.z) < 3.1 + r) || ponds.some(q => Math.hypot(x - q.x, z - q.z) < r + q.r + 3.2)) continue;
+  const tryPond = (x, z, r) => {
+    if (Math.abs(x) > BH - 3.4 - r || Math.abs(z) > BH - 3.4 - r) return false;
+    if (dfAt(dRoad, x, z) < ROAD_HALF + 2.6 + r || dfAt(dStr, x, z) < 3.9 + r) return false;
+    if (x < -(BH - 6) + r || z < -(BH - 6) + r || (Math.abs(x - kx) < 6.5 + r && z < GATE_Z + 2.9 + r)) return false;
+    if (pads.some(p => Math.hypot(x - p.x, z - p.z) < 3.1 + r) || ponds.some(q => Math.hypot(x - q.x, z - q.z) < r + q.r + 3.2)) return false;
     let y = 1e9; for (let k = 0; k < 24; k++) { const a = k / 12 * TAU, d = r + (k < 12 ? 1.3 : 2.1); y = Math.min(y, hBase(x + Math.cos(a) * d, z + Math.sin(a) * d)); }
     ponds.push({ x, z, r, y: Math.min(y, hBase(x, z)) - .22 });
+    return true;
+  };
+  // Duskmesa 首個池塘優先落在任一塔位綠洲庇護半徑（< 5.5）內，確保沙暴綠洲機制在所有關卡生效
+  if (bio.key === 'dunes' && nPonds > 0 && pads.length) {
+    for (let t = 0; t < 360 && !ponds.length; t++) {
+      const p = pads[rng.int(0, pads.length - 1)], r = rng.range(1.2, 2.3), a = rng() * TAU, d = r + rng.range(3.2, 5.2);
+      tryPond(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, r);
+    }
+    if (!ponds.length) outer: for (const p of pads) for (const d of [4.6, 5.3, 6.2]) for (let k = 0; k < 16; k++) {
+      const a = k / 16 * TAU; if (tryPond(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 1.25)) break outer;
+    }
+  }
+  for (let t = 0; t < 900 && ponds.length < nPonds; t++) {
+    const r = rng.range(1.2, 2.3), x = rng.range(-BH + 3.4 + r, BH - 3.4 - r), z = rng.range(-BH + 3.4 + r, BH - 3.4 - r);
+    tryPond(x, z, r);
   }
   const pondD = (q, x, z) => Math.hypot(x - q.x, z - q.z) * (.82 + .36 * vnoise(x * .55 + q.x, z * .55 + q.z, sd + 60));
   let _cl = 0;
@@ -2692,8 +2707,8 @@ const BIOME_DRESS = {
 
 
 const LT = {
-  hemi: null, moon: null, fill: null, beacon: null, spots: [], towers: [], flashes: [], torches: [], env: [], envSrc: [], envK: 0,
-  beaconBase: 1500, beaconMul: 1, beaconLevel: 1, bp: new THREE.Vector3(), tick: 0, shadowsAt: -1, beaconGutter: 0, beaconOn: 1, cold: 0, emitters: [], spotTimer: 0,
+  hemi: null, moon: null, fill: null, beacon: null, spots: [], towers: [], tSlots: [], flashes: [], torches: [], env: [], envSrc: [], envK: 0,
+  beaconBase: 1500, beaconMul: 1, beaconLevel: 1, bp: new THREE.Vector3(), tick: 0, shadowsAt: -1, beaconGutter: 0, beaconOn: 1, cold: 0, emitters: [], spotTimer: 0, towerTimer: 0,
 };
 function initLights() {
   const S = R.scene;
@@ -2709,7 +2724,7 @@ function initLights() {
     s.shadow.camera.near = .4; s.shadow.camera.far = 18; s.shadow.bias = -0.0025; s.shadow.normalBias = 0.04;
     s.position.set(0, 4, 0); S.add(s); S.add(s.target); LT.spots.push({ l: s, owner: null, fade: 0, want: null });
   }
-  for (let i = 0; i < 12; i++) { const l = new THREE.PointLight(0xff9646, 0, 11, 2); S.add(l); LT.towers.push(l); }
+  for (let i = 0; i < 12; i++) { const l = new THREE.PointLight(0xff9646, 0, 11, 2); S.add(l); LT.towers.push(l); LT.tSlots.push({ l, owner: null, fade: 0, want: null }); }
   for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffc070, 0, 22, 2); S.add(l); LT.flashes.push({ l, t: 1, dur: 1, i0: 0 }); }
   for (let i = 0; i < 5; i++) { const l = new THREE.PointLight(0xff9a50, 0, 7, 2); S.add(l); LT.torches.push({ l, owner: null, cur: 0 }); }
   for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xff5a1e, 0, 9, 2); S.add(l); LT.env.push(l); }
@@ -2734,6 +2749,7 @@ function updateLights(dt, t, focusX, focusZ) {
   LT.beacon.intensity = LT.beaconBase * LT.beaconMul * (.35 + .65 * lvl) * (lvl > 0.001 ? 1 : 0) * flick * LT.beaconOn;
   if (LT.beaconPos) LT.bp.set(LT.beaconPos.x + n1(t * 5, 3) * .1, LT.beaconPos.y + .5 + n1(t * 4, 4) * .08, LT.beaconPos.z + n1(t * 5, 5) * .1);
   for (const f of LT.flashes) { if (f.t < 1) { f.t += dt / f.dur; const k = Math.max(0, 1 - f.t); f.l.intensity = f.i0 * k * k; } else f.l.intensity = 0; }
+  for (const e of LT.emitters) if (e && e.alive) e.fl = .86 + .1 * n1(t * 7 + e.seed, e.seed) + .05 * n1(t * 19 + e.seed, e.seed + 1);
   LT.spotTimer -= dt;
   if (LT.spotTimer <= 0) {
     LT.spotTimer = .4;
@@ -2744,11 +2760,12 @@ function updateLights(dt, t, focusX, focusZ) {
     for (const s of LT.spots) s.want = (s.owner && want.includes(s.owner)) ? s.owner : null;
     for (const e of want) if (!LT.spots.some(s => s.want === e)) { const s = LT.spots.find(s => !s.want); if (s) s.want = e; }
   }
-  for (const e of LT.emitters) if (e) e._spot = 0;
+  for (const e of LT.emitters) if (e) { e._spot = 0; e._wantSpot = false; }
   for (const s of LT.spots) {
     if (s.owner && (!s.owner.alive || s.owner.on < .05)) { if (s.want === s.owner) s.want = null; }
     if (s.owner !== s.want) { s.fade = Math.max(0, s.fade - dt * 4); if (s.fade <= 0) s.owner = s.want; }
     else if (s.owner) s.fade = Math.min(1, s.fade + dt * 3);
+    if (s.want && s.want.alive) s.want._wantSpot = true;
     const e = s.owner;
     if (e) {
       e._spot = s.fade;
@@ -2760,12 +2777,38 @@ function updateLights(dt, t, focusX, focusZ) {
     const l = LT.env[i], e = LT.envSrc[i];
     if (e && LT.envK > .01) { l.position.set(e.x, e.y, e.z); l.color.setHex(e.c); l.distance = e.d; l.intensity = e.I * LT.envK * (e.flick ? .82 + .18 * n1(t * 1.7 + i * 5, i + 11) : 1); } else l.intensity = 0;
   }
-  for (let i = 0; i < LT.towers.length; i++) {
-    const l = LT.towers[i], e = LT.emitters[i];
+  // 12 盞固定塔光動態指派給最該亮的塔（兼顧亮度、距焦點遠近、spot 分流與遲滯淡入淡出）
+  for (const s of LT.tSlots) {
+    if (s.owner && !s.owner.alive) { s.owner = null; s.fade = 0; }
+    if (s.want && !s.want.alive) s.want = null;
+  }
+  LT.towerTimer -= dt;
+  const freeT = LT.tSlots.some(s => !s.owner && !s.want);
+  const needT = freeT && LT.emitters.some(e => e && e.alive && e.on > .05 && !LT.tSlots.some(s => s.owner === e || s.want === e));
+  if (LT.towerTimer <= 0 || needT) {
+    LT.towerTimer = .4;
+    const lit = LT.emitters.filter(e => e && e.alive && e.on > .05);
+    const key = e => Math.max(e.I, 1) * e.on * (e._wantSpot ? .05 : 1) * (e._tlit > .2 ? 1.25 : 1) / (1 + dist2(e.x, e.z, focusX, focusZ) * .0025);
+    lit.sort((a, b) => key(b) - key(a));
+    const want = lit.slice(0, LT.tSlots.length);
+    for (const s of LT.tSlots) s.want = (s.owner && want.includes(s.owner)) ? s.owner : null;
+    for (const e of want) if (!LT.tSlots.some(s => s.want === e)) {
+      const s = LT.tSlots.find(s => !s.want && !s.owner) || LT.tSlots.find(s => !s.want);
+      if (s) s.want = e;
+    }
+  }
+  for (const e of LT.emitters) if (e) e._tlit = 0;
+  for (const s of LT.tSlots) {
+    if (s.owner && s.owner.on < .02 && s.want === s.owner) s.want = null;
+    if (s.owner !== s.want) {
+      if (!s.owner) { s.owner = s.want; s.fade = 0; }
+      else { s.fade = Math.max(0, s.fade - dt * 2.5); if (s.fade <= 0) { s.owner = s.want; s.fade = 0; } }
+    } else if (s.owner) s.fade = Math.min(1, s.fade + dt * 2.5);
+    const e = s.owner, l = s.l;
     if (e && e.alive) {
-      e.fl = .86 + .1 * n1(t * 7 + e.seed, e.seed) + .05 * n1(t * 19 + e.seed, e.seed + 1);
+      e._tlit = s.fade;
       l.position.set(e.x, e.y, e.z); l.color.setRGB(e.r, e.g, e.b); l.distance = e.range;
-      l.intensity = e.I * e.on * e.fl * (1 - .68 * (e._spot || 0));
+      l.intensity = e.I * e.on * e.fl * (1 - .68 * (e._spot || 0)) * s.fade;
     } else l.intensity = 0;
   }
 }
@@ -2787,13 +2830,18 @@ function updateTorchLights(dt, cands, focusX, focusZ) {
     s.l.intensity = s.cur * (.85 + .15 * n1(SH.uTime.value * 9, o.lseed || 0));
   }
 }
-function collectMistLights() {
+function collectMistLights(focusX = 0, focusZ = 0) {
   let k = 0; const put = (l, gain) => { if (k >= R.NL) return; R.lightPos[k].copy(l.position); R.lightCol[k].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity * gain); k++; };
   put(LT.beacon, .05);
-  for (const f of LT.flashes) put(f.l, .06);
-  const tw = LT.towers.filter(l => l.intensity > 0).sort((a, b) => b.intensity - a.intensity);
-  for (const l of tw) put(l, .16);
+  for (const f of LT.flashes) if (f.l.intensity > 0) put(f.l, .06);
   for (const l of LT.env) if (l.intensity > 0) put(l, .1);
+  const tw = LT.emitters.filter(e => e && e.alive && e.on > .01 && e.I > 0)
+    .sort((a, b) => (b.I * b.on / (1 + dist2(b.x, b.z, focusX, focusZ) * .0025)) - (a.I * a.on / (1 + dist2(a.x, a.z, focusX, focusZ) * .0025)));
+  for (const e of tw) {
+    if (k >= R.NL) break;
+    const I = e.I * e.on * (e.fl || 1) * .16;
+    R.lightPos[k].set(e.x, e.y, e.z); R.lightCol[k].set(e.r * I, e.g * I, e.b * I); k++;
+  }
   for (; k < R.NL; k++) R.lightCol[k].set(0, 0, 0);
 }
 
@@ -3247,19 +3295,19 @@ function humanKit(style, cap) {
 function initKits() {
   const iron = COL.iron, rust = mixC(COL.ironL, C(0x7a4a2a), .45);
   KIT.skel = humanKit('skel', 96);
-  KIT.foot = humanKit('foot', 40);
+  KIT.foot = humanKit('foot', 48);
   KIT.giant = humanKit('giant', 2);
   KIT.ogre = humanKit('ogre', 40);
   for (const k of ['uArm', 'lArm', 'uLeg', 'lLeg']) KIT.giant[k].mesh.castShadow = true;
   const E = KIT.item = {};
   E.sword = new PartBatch(S => { S.box(.035, .13, .035, 0, 0, 0, COL.woodD, {}); S.box(.17, .03, .05, 0, .075, 0, iron, { l: L_METAL }); S.box(.055, .5, .018, 0, .34, 0, rust, { l: L_METAL, rough: .5 }); S.cone(.03, .08, 0, .63, 0, rust, { n: 4, l: L_METAL, rough: .5, rz: .012 }); }, 100, { rad: .05, shadow: false });
-  E.blade = new PartBatch(S => { S.box(.04, .13, .04, 0, 0, 0, COL.leather, {}); S.box(.2, .035, .055, 0, .075, 0, COL.brass, { l: L_METAL, rough: .4 }); S.box(.06, .52, .02, 0, .35, 0, mulC(COL.steel, 1.15), { l: L_METAL, rough: .3 }); S.cone(.032, .09, 0, .655, 0, mulC(COL.steel, 1.15), { n: 4, l: L_METAL, rough: .3 }); }, 40, { rad: .05, shadow: false });
+  E.blade = new PartBatch(S => { S.box(.04, .13, .04, 0, 0, 0, COL.leather, {}); S.box(.2, .035, .055, 0, .075, 0, COL.brass, { l: L_METAL, rough: .4 }); S.box(.06, .52, .02, 0, .35, 0, mulC(COL.steel, 1.15), { l: L_METAL, rough: .3 }); S.cone(.032, .09, 0, .655, 0, mulC(COL.steel, 1.15), { n: 4, l: L_METAL, rough: .3 }); }, 48, { rad: .05, shadow: false });
   E.torch = new PartBatch(S => { S.box(.04, .42, .04, 0, .1, 0, COL.woodD, { l: L_WOOD }); S.cyl(.06, .1, 0, .34, 0, mulC(COL.black, 3), { n: 6 }); S.cyl(.05, .03, 0, .4, 0, COL.ember, { n: 6, emis: .5, jit: 0 }); }, 80, { rad: .05, shadow: false });
   E.shieldR = new PartBatch(S => { S.cyl(.27, .05, 0, 0, 0, COL.woodD, { n: 8, r: [HPI, 0, 0], l: L_WOOD }); S.add(gTorus(8, .13, 4), { s: .25, p: [0, 0, .01], c: iron, l: L_METAL }); S.sph(.075, 0, 0, .04, COL.ironL, { l: L_METAL, w: 6, h: 4, smooth: false }); for (let a = 0; a < 4; a++) S.box(.03, .42, .012, 0, 0, .03, iron, { l: L_METAL, r: [0, 0, a * PI / 4] }); }, 60, { rad: .2, shadow: false });
-  E.shieldH = new PartBatch(S => { const sc = mulC(COL.clothB, 1.6); S.box(.36, .3, .045, 0, .08, 0, sc, { l: L_WOOD, jit: 0 }); S.box(.26, .12, .045, 0, -.12, 0, sc, { l: L_WOOD, jit: 0 }); S.box(.14, .1, .045, 0, -.22, 0, sc, { l: L_WOOD, jit: 0 }); S.box(.07, .5, .05, 0, -.02, .004, mulC(COL.gold, .8), { l: L_METAL, rough: .45, jit: 0 }); S.box(.36, .06, .05, 0, .1, .004, mulC(COL.gold, .8), { l: L_METAL, rough: .45, jit: 0 }); }, 40, { rad: .2, shadow: false });
+  E.shieldH = new PartBatch(S => { const sc = mulC(COL.clothB, 1.6); S.box(.36, .3, .045, 0, .08, 0, sc, { l: L_WOOD, jit: 0 }); S.box(.26, .12, .045, 0, -.12, 0, sc, { l: L_WOOD, jit: 0 }); S.box(.14, .1, .045, 0, -.22, 0, sc, { l: L_WOOD, jit: 0 }); S.box(.07, .5, .05, 0, -.02, .004, mulC(COL.gold, .8), { l: L_METAL, rough: .45, jit: 0 }); S.box(.36, .06, .05, 0, .1, .004, mulC(COL.gold, .8), { l: L_METAL, rough: .45, jit: 0 }); }, 48, { rad: .2, shadow: false });
   E.helm = new PartBatch(S => { S.add(gDome(8, 3), { s: [.18, .175, .195], p: [0, .16, 0], c: iron, l: L_METAL, rough: .5 }); S.box(.035, .13, .03, 0, .15, .185, COL.ironL, { l: L_METAL }); for (const s of [-1, 1]) S.box(.03, .14, .13, s * .165, .1, .03, iron, { l: L_METAL }); S.cone(.03, .16, 0, .4, 0, COL.ironL, { n: 4, l: L_METAL }); }, 60, { rad: .16, shadow: false });
   E.plate = new PartBatch(S => { S.box(.35, .31, .25, 0, .27, 0, iron, { l: L_METAL, rough: .5 }); S.box(.2, .2, .26, 0, .29, .005, COL.ironL, { l: L_METAL, rough: .45 }); for (const s of [-1, 1]) S.sph(.1, s * .21, .44, 0, COL.ironL, { l: L_METAL, w: 6, h: 4, smooth: false, sc: [1, .8, 1.1] }); }, 60, { rad: .2, shadow: false });
-  E.bow = new PartBatch(S => { let p = [0, -.36, 0]; for (let i = 1; i <= 6; i++) { const t = i / 6 * 2 - 1, q = [0, t * .36, (1 - t * t) * .12]; S.seg(p, q, .016, .016, COL.woodL, { n: 4, l: L_WOOD }); p = q; } S.seg([0, -.36, 0], [0, .36, 0], .005, .005, COL.bone, { n: 3, jit: 0 }); }, 40, { rad: .1, shadow: false });
+  E.bow = new PartBatch(S => { let p = [0, -.36, 0]; for (let i = 1; i <= 6; i++) { const t = i / 6 * 2 - 1, q = [0, t * .36, (1 - t * t) * .12]; S.seg(p, q, .016, .016, COL.woodL, { n: 4, l: L_WOOD }); p = q; } S.seg([0, -.36, 0], [0, .36, 0], .005, .005, COL.bone, { n: 3, jit: 0 }); }, 48, { rad: .1, shadow: false });
   E.club = new PartBatch(S => { S.seg([0, -.12, 0], [0, .62, 0], .045, .11, COL.wood, { l: L_WOOD, n: 6 }); S.cyl(.12, .1, 0, .6, 0, iron, { n: 6, l: L_METAL }); for (let a = 0; a < 6; a++) S.cone(.03, .12, Math.cos(a * 1.05) * .13, .45 + (a % 2) * .14, Math.sin(a * 1.05) * .13, COL.ironL, { n: 4, l: L_METAL, r: [Math.sin(a * 1.05) * 1.57, 0, -Math.cos(a * 1.05) * 1.57] }); }, 10, { rad: .1 });
   E.greatsword = new PartBatch(S => {
     const steel = mulC(mixC(COL.steel, C(0x7a4a2a), .22), 1.15), dark = mulC(iron, .85), fl = mulC(steel, .6);
@@ -5057,11 +5105,11 @@ const BOSS_EX = {
 };
 function bossExtra(ty) { return G.mode === 'campaign' && G.stage === 4 ? BOSS_EX[ty] || null : null; }
 const STAGE_SPECS = [
-  { L: [77, 98], pads: [10, 11], bias: 'even' },
-  { L: [70, 89], pads: [9, 10], bias: 'front' },
-  { L: [79, 96], pads: [9, 10], bias: 'even', fork: true, shortL: [54, 65] },
-  { L: [61, 79], pads: [8, 9], bias: 'front' },
-  { L: [70, 89], pads: [8, 9], bias: 'front' },
+  { L: [77, 98], pads: [12, 13], bias: 'even' },
+  { L: [70, 89], pads: [11, 12], bias: 'front' },
+  { L: [79, 96], pads: [11, 12], bias: 'even', fork: true, shortL: [54, 65] },
+  { L: [61, 79], pads: [9, 11], bias: 'front' },
+  { L: [70, 89], pads: [9, 11], bias: 'front' },
 ];
 function buildWave(k, level, maxK = 5) {
   const q = [], boss = k === maxK, lv = 1 + .25 * level;
@@ -6389,7 +6437,7 @@ const UI = (() => {
     touchInput();
     if (U.menu && U.menu.pad && !U.menu.pad.tower) { doBuild(U.menu.pad, kind); return; }
     if (U.hover && !U.hover.tower) { doBuild(U.hover.pad, kind); return; }
-    if (U.gp.active && U.gp.sel >= 0 && !G.B.pads[U.gp.sel].tower) { doBuild(G.B.pads[U.gp.sel], kind); return; }
+    if (U.gp.active && U.gp.sel >= 0 && G.B && G.B.pads[U.gp.sel] && !G.B.pads[U.gp.sel].tower) { doBuild(G.B.pads[U.gp.sel], kind); return; }
     U.armed = U.armed === kind ? null : kind; U.menu = null; sfx('uiHover', CAM.x, CAM.z, .7);
   }
   function pickPad(mx, my) {
@@ -6727,6 +6775,7 @@ const UI = (() => {
     if (U.keys.size) { let kx = 0, ky = 0; for (const k of U.keys) { kx += PAN[k][0]; ky += PAN[k][1]; } if (kx || ky) { CAM.za = null; camPan(kx * R.dh * .9 * dt, ky * R.dh * .9 * dt); } }
     if (U.tip) { U.tip.t += dt; if (U.tip.t > 5.2) U.tip = null; } else if (U.tips.length && U.titleT > 7.5) { const q = U.tips.shift(); U.tip = typeof q === 'string' ? { type: q, tip: MON[q].tip, ex: false, t: 0 } : { type: q.type, tip: q.tip, ex: q.ex, t: 0 }; }
     if (window.visualViewport && Math.abs(window.visualViewport.scale - 1) > .02) fixPageZoom();
+    if (G.B && U.gp.sel >= G.B.pads.length) U.gp.sel = G.B.pads.length - 1;
     pollGamepad(dt);
     if (U.menu) { U.menu.t += dt; if ((U.menu.tower && !U.menu.tower.alive) || G.phase !== 'play') U.menu = null; else if (U.menu.pad.tower !== U.menu.tower) U.menu.tower = U.menu.pad.tower; }
     if (G.phase !== 'play' || U.battleMenu) { U.armed = null; U.hover = null; }
@@ -7790,7 +7839,7 @@ function getTowerVis(t) {
   let v = TOWER_V.get(t);
   if (v) return v;
   const group = new THREE.Group(); group.position.set(t.x, t.y, t.z); group.rotation.y = t.yaw; R.scene.add(group);
-  const em = { x: t.x, y: t.y + 3, z: t.z, r: 1, g: .56, b: .26, I: 0, range: 13, on: 0, alive: true, seed: vrnd() * 50, spot: t.def.fire, dx: t.sn, dz: t.cs, fl: 1, _spot: 0 };
+  const em = { x: t.x, y: t.y + 3, z: t.z, r: 1, g: .56, b: .26, I: 0, range: 13, on: 0, alive: true, seed: vrnd() * 50, spot: t.def.fire, dx: t.sn, dz: t.cs, fl: 1, _spot: 0, _wantSpot: false, _tlit: 0 };
   LT.emitters[t.idx] = em;
   v = { group, pieces: [], staticMesh: null, scaf: null, carriage: null, barrel: null, crystal: null, cmat: null, core: null, shards: null, ringG: null, flame: null, flame2: null, em, spin: vrnd() * 6 };
   TOWER_V.set(t, v);
@@ -8318,7 +8367,9 @@ const EV_HANDLERS = {
     } else if (e.phase === 'rise') {
       GEN_VIS.active = false; GEN_VIS.p = 1;
       if (e.prevB) { for (const t of e.prevTowers) disposeTowerVis(t); clearDebris(); disposeBoard(e.prevB); }
-      for (let i = 0; i < LT.emitters.length; i++) LT.emitters[i] = null;
+      LT.emitters.length = 0; LT.spotTimer = 0; LT.towerTimer = 0;
+      for (const s of LT.spots) { s.owner = s.want = null; s.fade = 0; s.l.intensity = 0; }
+      for (const s of LT.tSlots) { s.owner = s.want = null; s.fade = 0; s.l.intensity = 0; }
       const B = e.B;
       R.scene.add(B.group); activateBoard(B, false); setBoardCasting(B, true);
       for (const p of B.pieces) { p.t = 0; p.set = false; p.mesh.visible = false; }
@@ -8476,7 +8527,7 @@ function presentDraw(dt) {
   for (const f of G.men) if (f.torch && !f.dead) _ptorch.push(f);
   for (const a of G.arrows) _ptorch.push(a);
   updateTorchLights(dt, _ptorch, CAM.x, CAM.z);
-  collectMistLights();
+  collectMistLights(CAM.x, CAM.z);
   endParts(); endFX();
 }
 
@@ -9024,7 +9075,7 @@ function boot() {
     S.box(.08, 1.15, .08, 0, .57, 0, COL.woodD, { l: L_WOOD, r: [0, 0, .05] }); S.cone(.07, .14, .03, 1.2, 0, COL.brass, { n: 4, l: L_METAL, emis: .05 });
     for (const [order, nz] of [[[0, 1, 2, 0, 2, 3], 1], [[0, 3, 2, 0, 2, 1], -1]]) { const q = [[.06, 1.1, 0], [.06, .68, 0], [.44, .78, 0], [.62, .89, 0]], cols = [gold, amber, amber, gold]; for (const k of order) S.v(q[k][0], q[k][1], q[k][2], 0, 0, nz, cols[k][0], cols[k][1], cols[k][2], q[k][0] * .5, q[k][1] * .5, L_CLOTH, .9, 0, .05); }
     S.rock(.12, -.2, .04, .15, C(0x767b88), {}); S.rock(.09, .22, .03, -.12, C(0x4c505c), {});
-  }, 14, { rad: .1 });
+  }, 20, { rad: .1 });
   // 沒帶任何對戰 flag 時進起始頁；title=1 強制進入（可配 seed/biome），title=0 強制直接開打
   const title = HASH.title ? HASH.title !== '0' : !['seed', 'ff', 'mode', 'board', 'biome', 'level', 'k', 'phase', 'cam', 'manual', 'world', 'stage', 'diff', 'ai', 'cleared'].some(k => k in HASH);
   const B = simInit({ seed: HASH.seed, board: HASH.board, level: HASH.level, biome: HASH.biome, k: HASH.k, mode: title ? 'title' : HASH.mode, world: HASH.world, stage: HASH.stage, diff: HASH.diff, ai: HASH.ai !== '0', cleared: HASH.cleared });

@@ -115,7 +115,7 @@ function boot() {
     S.box(.08, 1.15, .08, 0, .57, 0, COL.woodD, { l: L_WOOD, r: [0, 0, .05] }); S.cone(.07, .14, .03, 1.2, 0, COL.brass, { n: 4, l: L_METAL, emis: .05 });
     for (const [order, nz] of [[[0, 1, 2, 0, 2, 3], 1], [[0, 3, 2, 0, 2, 1], -1]]) { const q = [[.06, 1.1, 0], [.06, .68, 0], [.44, .78, 0], [.62, .89, 0]], cols = [gold, amber, amber, gold]; for (const k of order) S.v(q[k][0], q[k][1], q[k][2], 0, 0, nz, cols[k][0], cols[k][1], cols[k][2], q[k][0] * .5, q[k][1] * .5, L_CLOTH, .9, 0, .05); }
     S.rock(.12, -.2, .04, .15, C(0x767b88), {}); S.rock(.09, .22, .03, -.12, C(0x4c505c), {});
-  }, 14, { rad: .1 });
+  }, 20, { rad: .1 });
   // 沒帶任何對戰 flag 時進起始頁；title=1 強制進入（可配 seed/biome），title=0 強制直接開打
   const title = HASH.title ? HASH.title !== '0' : !['seed', 'ff', 'mode', 'board', 'biome', 'level', 'k', 'phase', 'cam', 'manual', 'world', 'stage', 'diff', 'ai', 'cleared'].some(k => k in HASH);
   const B = simInit({ seed: HASH.seed, board: HASH.board, level: HASH.level, biome: HASH.biome, k: HASH.k, mode: title ? 'title' : HASH.mode, world: HASH.world, stage: HASH.stage, diff: HASH.diff, ai: HASH.ai !== '0', cleared: HASH.cleared });

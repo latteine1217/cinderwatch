@@ -1,7 +1,7 @@
 
 const LT = {
-  hemi: null, moon: null, fill: null, beacon: null, spots: [], towers: [], flashes: [], torches: [], env: [], envSrc: [], envK: 0,
-  beaconBase: 1500, beaconMul: 1, beaconLevel: 1, bp: new THREE.Vector3(), tick: 0, shadowsAt: -1, beaconGutter: 0, beaconOn: 1, cold: 0, emitters: [], spotTimer: 0,
+  hemi: null, moon: null, fill: null, beacon: null, spots: [], towers: [], tSlots: [], flashes: [], torches: [], env: [], envSrc: [], envK: 0,
+  beaconBase: 1500, beaconMul: 1, beaconLevel: 1, bp: new THREE.Vector3(), tick: 0, shadowsAt: -1, beaconGutter: 0, beaconOn: 1, cold: 0, emitters: [], spotTimer: 0, towerTimer: 0,
 };
 function initLights() {
   const S = R.scene;
@@ -17,7 +17,7 @@ function initLights() {
     s.shadow.camera.near = .4; s.shadow.camera.far = 18; s.shadow.bias = -0.0025; s.shadow.normalBias = 0.04;
     s.position.set(0, 4, 0); S.add(s); S.add(s.target); LT.spots.push({ l: s, owner: null, fade: 0, want: null });
   }
-  for (let i = 0; i < 12; i++) { const l = new THREE.PointLight(0xff9646, 0, 11, 2); S.add(l); LT.towers.push(l); }
+  for (let i = 0; i < 12; i++) { const l = new THREE.PointLight(0xff9646, 0, 11, 2); S.add(l); LT.towers.push(l); LT.tSlots.push({ l, owner: null, fade: 0, want: null }); }
   for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffc070, 0, 22, 2); S.add(l); LT.flashes.push({ l, t: 1, dur: 1, i0: 0 }); }
   for (let i = 0; i < 5; i++) { const l = new THREE.PointLight(0xff9a50, 0, 7, 2); S.add(l); LT.torches.push({ l, owner: null, cur: 0 }); }
   for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xff5a1e, 0, 9, 2); S.add(l); LT.env.push(l); }
@@ -42,6 +42,7 @@ function updateLights(dt, t, focusX, focusZ) {
   LT.beacon.intensity = LT.beaconBase * LT.beaconMul * (.35 + .65 * lvl) * (lvl > 0.001 ? 1 : 0) * flick * LT.beaconOn;
   if (LT.beaconPos) LT.bp.set(LT.beaconPos.x + n1(t * 5, 3) * .1, LT.beaconPos.y + .5 + n1(t * 4, 4) * .08, LT.beaconPos.z + n1(t * 5, 5) * .1);
   for (const f of LT.flashes) { if (f.t < 1) { f.t += dt / f.dur; const k = Math.max(0, 1 - f.t); f.l.intensity = f.i0 * k * k; } else f.l.intensity = 0; }
+  for (const e of LT.emitters) if (e && e.alive) e.fl = .86 + .1 * n1(t * 7 + e.seed, e.seed) + .05 * n1(t * 19 + e.seed, e.seed + 1);
   LT.spotTimer -= dt;
   if (LT.spotTimer <= 0) {
     LT.spotTimer = .4;
@@ -52,11 +53,12 @@ function updateLights(dt, t, focusX, focusZ) {
     for (const s of LT.spots) s.want = (s.owner && want.includes(s.owner)) ? s.owner : null;
     for (const e of want) if (!LT.spots.some(s => s.want === e)) { const s = LT.spots.find(s => !s.want); if (s) s.want = e; }
   }
-  for (const e of LT.emitters) if (e) e._spot = 0;
+  for (const e of LT.emitters) if (e) { e._spot = 0; e._wantSpot = false; }
   for (const s of LT.spots) {
     if (s.owner && (!s.owner.alive || s.owner.on < .05)) { if (s.want === s.owner) s.want = null; }
     if (s.owner !== s.want) { s.fade = Math.max(0, s.fade - dt * 4); if (s.fade <= 0) s.owner = s.want; }
     else if (s.owner) s.fade = Math.min(1, s.fade + dt * 3);
+    if (s.want && s.want.alive) s.want._wantSpot = true;
     const e = s.owner;
     if (e) {
       e._spot = s.fade;
@@ -68,12 +70,38 @@ function updateLights(dt, t, focusX, focusZ) {
     const l = LT.env[i], e = LT.envSrc[i];
     if (e && LT.envK > .01) { l.position.set(e.x, e.y, e.z); l.color.setHex(e.c); l.distance = e.d; l.intensity = e.I * LT.envK * (e.flick ? .82 + .18 * n1(t * 1.7 + i * 5, i + 11) : 1); } else l.intensity = 0;
   }
-  for (let i = 0; i < LT.towers.length; i++) {
-    const l = LT.towers[i], e = LT.emitters[i];
+  // 12 盞固定塔光動態指派給最該亮的塔（兼顧亮度、距焦點遠近、spot 分流與遲滯淡入淡出）
+  for (const s of LT.tSlots) {
+    if (s.owner && !s.owner.alive) { s.owner = null; s.fade = 0; }
+    if (s.want && !s.want.alive) s.want = null;
+  }
+  LT.towerTimer -= dt;
+  const freeT = LT.tSlots.some(s => !s.owner && !s.want);
+  const needT = freeT && LT.emitters.some(e => e && e.alive && e.on > .05 && !LT.tSlots.some(s => s.owner === e || s.want === e));
+  if (LT.towerTimer <= 0 || needT) {
+    LT.towerTimer = .4;
+    const lit = LT.emitters.filter(e => e && e.alive && e.on > .05);
+    const key = e => Math.max(e.I, 1) * e.on * (e._wantSpot ? .05 : 1) * (e._tlit > .2 ? 1.25 : 1) / (1 + dist2(e.x, e.z, focusX, focusZ) * .0025);
+    lit.sort((a, b) => key(b) - key(a));
+    const want = lit.slice(0, LT.tSlots.length);
+    for (const s of LT.tSlots) s.want = (s.owner && want.includes(s.owner)) ? s.owner : null;
+    for (const e of want) if (!LT.tSlots.some(s => s.want === e)) {
+      const s = LT.tSlots.find(s => !s.want && !s.owner) || LT.tSlots.find(s => !s.want);
+      if (s) s.want = e;
+    }
+  }
+  for (const e of LT.emitters) if (e) e._tlit = 0;
+  for (const s of LT.tSlots) {
+    if (s.owner && s.owner.on < .02 && s.want === s.owner) s.want = null;
+    if (s.owner !== s.want) {
+      if (!s.owner) { s.owner = s.want; s.fade = 0; }
+      else { s.fade = Math.max(0, s.fade - dt * 2.5); if (s.fade <= 0) { s.owner = s.want; s.fade = 0; } }
+    } else if (s.owner) s.fade = Math.min(1, s.fade + dt * 2.5);
+    const e = s.owner, l = s.l;
     if (e && e.alive) {
-      e.fl = .86 + .1 * n1(t * 7 + e.seed, e.seed) + .05 * n1(t * 19 + e.seed, e.seed + 1);
+      e._tlit = s.fade;
       l.position.set(e.x, e.y, e.z); l.color.setRGB(e.r, e.g, e.b); l.distance = e.range;
-      l.intensity = e.I * e.on * e.fl * (1 - .68 * (e._spot || 0));
+      l.intensity = e.I * e.on * e.fl * (1 - .68 * (e._spot || 0)) * s.fade;
     } else l.intensity = 0;
   }
 }
@@ -95,13 +123,18 @@ function updateTorchLights(dt, cands, focusX, focusZ) {
     s.l.intensity = s.cur * (.85 + .15 * n1(SH.uTime.value * 9, o.lseed || 0));
   }
 }
-function collectMistLights() {
+function collectMistLights(focusX = 0, focusZ = 0) {
   let k = 0; const put = (l, gain) => { if (k >= R.NL) return; R.lightPos[k].copy(l.position); R.lightCol[k].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity * gain); k++; };
   put(LT.beacon, .05);
-  for (const f of LT.flashes) put(f.l, .06);
-  const tw = LT.towers.filter(l => l.intensity > 0).sort((a, b) => b.intensity - a.intensity);
-  for (const l of tw) put(l, .16);
+  for (const f of LT.flashes) if (f.l.intensity > 0) put(f.l, .06);
   for (const l of LT.env) if (l.intensity > 0) put(l, .1);
+  const tw = LT.emitters.filter(e => e && e.alive && e.on > .01 && e.I > 0)
+    .sort((a, b) => (b.I * b.on / (1 + dist2(b.x, b.z, focusX, focusZ) * .0025)) - (a.I * a.on / (1 + dist2(a.x, a.z, focusX, focusZ) * .0025)));
+  for (const e of tw) {
+    if (k >= R.NL) break;
+    const I = e.I * e.on * (e.fl || 1) * .16;
+    R.lightPos[k].set(e.x, e.y, e.z); R.lightCol[k].set(e.r * I, e.g * I, e.b * I); k++;
+  }
   for (; k < R.NL; k++) R.lightCol[k].set(0, 0, 0);
 }
 

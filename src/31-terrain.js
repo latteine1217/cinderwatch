@@ -123,13 +123,28 @@ function* buildBoardSteps(seed, index, bio = biomeFor(index), spec) {
   for (const p of pads) { const r = paths[p.pi]; p.y0 = r.py[clamp(Math.round(p.s / PATH_STEP), 0, r.n - 1)] + .05; }
 
   const ponds = [], nPonds = Math.round(bio.ponds * AREA_S);
-  for (let t = 0; t < 900 && ponds.length < nPonds; t++) {
-    const r = rng.range(1.2, 2.3), x = rng.range(-BH + 3.4 + r, BH - 3.4 - r), z = rng.range(-BH + 3.4 + r, BH - 3.4 - r);
-    if (dfAt(dRoad, x, z) < ROAD_HALF + 2.6 + r || dfAt(dStr, x, z) < 3.9 + r) continue;
-    if (x < -(BH - 6) + r || z < -(BH - 6) + r || (Math.abs(x - kx) < 6.5 + r && z < GATE_Z + 2.9 + r)) continue;
-    if (pads.some(p => Math.hypot(x - p.x, z - p.z) < 3.1 + r) || ponds.some(q => Math.hypot(x - q.x, z - q.z) < r + q.r + 3.2)) continue;
+  const tryPond = (x, z, r) => {
+    if (Math.abs(x) > BH - 3.4 - r || Math.abs(z) > BH - 3.4 - r) return false;
+    if (dfAt(dRoad, x, z) < ROAD_HALF + 2.6 + r || dfAt(dStr, x, z) < 3.9 + r) return false;
+    if (x < -(BH - 6) + r || z < -(BH - 6) + r || (Math.abs(x - kx) < 6.5 + r && z < GATE_Z + 2.9 + r)) return false;
+    if (pads.some(p => Math.hypot(x - p.x, z - p.z) < 3.1 + r) || ponds.some(q => Math.hypot(x - q.x, z - q.z) < r + q.r + 3.2)) return false;
     let y = 1e9; for (let k = 0; k < 24; k++) { const a = k / 12 * TAU, d = r + (k < 12 ? 1.3 : 2.1); y = Math.min(y, hBase(x + Math.cos(a) * d, z + Math.sin(a) * d)); }
     ponds.push({ x, z, r, y: Math.min(y, hBase(x, z)) - .22 });
+    return true;
+  };
+  // Duskmesa 首個池塘優先落在任一塔位綠洲庇護半徑（< 5.5）內，確保沙暴綠洲機制在所有關卡生效
+  if (bio.key === 'dunes' && nPonds > 0 && pads.length) {
+    for (let t = 0; t < 360 && !ponds.length; t++) {
+      const p = pads[rng.int(0, pads.length - 1)], r = rng.range(1.2, 2.3), a = rng() * TAU, d = r + rng.range(3.2, 5.2);
+      tryPond(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, r);
+    }
+    if (!ponds.length) outer: for (const p of pads) for (const d of [4.6, 5.3, 6.2]) for (let k = 0; k < 16; k++) {
+      const a = k / 16 * TAU; if (tryPond(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 1.25)) break outer;
+    }
+  }
+  for (let t = 0; t < 900 && ponds.length < nPonds; t++) {
+    const r = rng.range(1.2, 2.3), x = rng.range(-BH + 3.4 + r, BH - 3.4 - r), z = rng.range(-BH + 3.4 + r, BH - 3.4 - r);
+    tryPond(x, z, r);
   }
   const pondD = (q, x, z) => Math.hypot(x - q.x, z - q.z) * (.82 + .36 * vnoise(x * .55 + q.x, z * .55 + q.z, sd + 60));
   let _cl = 0;

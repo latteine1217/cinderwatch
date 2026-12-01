@@ -265,7 +265,7 @@ function choosePads(rng, road, stream, spec) {
       cand.push({ x, z, s: spec ? md[1] * PATH_STEP : s, side, cov });
     }
   }
-  const pLo = spec ? spec.pads[0] : 8, pHi = spec ? spec.pads[1] : 11;
+  const pLo = spec ? spec.pads[0] : Math.round(8 * MAP_S), pHi = spec ? spec.pads[1] : Math.round(11 * MAP_S);
   if (cand.length < pLo) return null;
   cand.sort((p, q) => q.cov - p.cov);
   const pads = [], thirds = [0, 0, 0];
@@ -275,8 +275,8 @@ function choosePads(rng, road, stream, spec) {
       const c = cand.find(c => Math.min(2, Math.floor(c.s / L * 3)) === third && far(c, 4.6));
       if (c) { pads.push(c); thirds[third]++; }
     }
-    for (const c of cand) { if (pads.length >= 11) break; if (far(c, 4.6)) pads.push(c); }
-    if (pads.length < 8) return null;
+    for (const c of cand) { if (pads.length >= pHi) break; if (far(c, 4.6)) pads.push(c); }
+    if (pads.length < pLo) return null;
     pads.sort((p, q) => p.s - q.s);
     return pads;
   }

@@ -44,11 +44,11 @@ const BOSS_EX = {
 };
 function bossExtra(ty) { return G.mode === 'campaign' && G.stage === 4 ? BOSS_EX[ty] || null : null; }
 const STAGE_SPECS = [
-  { L: [77, 98], pads: [10, 11], bias: 'even' },
-  { L: [70, 89], pads: [9, 10], bias: 'front' },
-  { L: [79, 96], pads: [9, 10], bias: 'even', fork: true, shortL: [54, 65] },
-  { L: [61, 79], pads: [8, 9], bias: 'front' },
-  { L: [70, 89], pads: [8, 9], bias: 'front' },
+  { L: [77, 98], pads: [12, 13], bias: 'even' },
+  { L: [70, 89], pads: [11, 12], bias: 'front' },
+  { L: [79, 96], pads: [11, 12], bias: 'even', fork: true, shortL: [54, 65] },
+  { L: [61, 79], pads: [9, 11], bias: 'front' },
+  { L: [70, 89], pads: [9, 11], bias: 'front' },
 ];
 function buildWave(k, level, maxK = 5) {
   const q = [], boss = k === maxK, lv = 1 + .25 * level;

@@ -233,7 +233,7 @@ const UI = (() => {
     touchInput();
     if (U.menu && U.menu.pad && !U.menu.pad.tower) { doBuild(U.menu.pad, kind); return; }
     if (U.hover && !U.hover.tower) { doBuild(U.hover.pad, kind); return; }
-    if (U.gp.active && U.gp.sel >= 0 && !G.B.pads[U.gp.sel].tower) { doBuild(G.B.pads[U.gp.sel], kind); return; }
+    if (U.gp.active && U.gp.sel >= 0 && G.B && G.B.pads[U.gp.sel] && !G.B.pads[U.gp.sel].tower) { doBuild(G.B.pads[U.gp.sel], kind); return; }
     U.armed = U.armed === kind ? null : kind; U.menu = null; sfx('uiHover', CAM.x, CAM.z, .7);
   }
   function pickPad(mx, my) {
@@ -571,6 +571,7 @@ const UI = (() => {
     if (U.keys.size) { let kx = 0, ky = 0; for (const k of U.keys) { kx += PAN[k][0]; ky += PAN[k][1]; } if (kx || ky) { CAM.za = null; camPan(kx * R.dh * .9 * dt, ky * R.dh * .9 * dt); } }
     if (U.tip) { U.tip.t += dt; if (U.tip.t > 5.2) U.tip = null; } else if (U.tips.length && U.titleT > 7.5) { const q = U.tips.shift(); U.tip = typeof q === 'string' ? { type: q, tip: MON[q].tip, ex: false, t: 0 } : { type: q.type, tip: q.tip, ex: q.ex, t: 0 }; }
     if (window.visualViewport && Math.abs(window.visualViewport.scale - 1) > .02) fixPageZoom();
+    if (G.B && U.gp.sel >= G.B.pads.length) U.gp.sel = G.B.pads.length - 1;
     pollGamepad(dt);
     if (U.menu) { U.menu.t += dt; if ((U.menu.tower && !U.menu.tower.alive) || G.phase !== 'play') U.menu = null; else if (U.menu.pad.tower !== U.menu.tower) U.menu.tower = U.menu.pad.tower; }
     if (G.phase !== 'play' || U.battleMenu) { U.armed = null; U.hover = null; }

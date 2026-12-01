@@ -40,7 +40,7 @@ function getTowerVis(t) {
   let v = TOWER_V.get(t);
   if (v) return v;
   const group = new THREE.Group(); group.position.set(t.x, t.y, t.z); group.rotation.y = t.yaw; R.scene.add(group);
-  const em = { x: t.x, y: t.y + 3, z: t.z, r: 1, g: .56, b: .26, I: 0, range: 13, on: 0, alive: true, seed: vrnd() * 50, spot: t.def.fire, dx: t.sn, dz: t.cs, fl: 1, _spot: 0 };
+  const em = { x: t.x, y: t.y + 3, z: t.z, r: 1, g: .56, b: .26, I: 0, range: 13, on: 0, alive: true, seed: vrnd() * 50, spot: t.def.fire, dx: t.sn, dz: t.cs, fl: 1, _spot: 0, _wantSpot: false, _tlit: 0 };
   LT.emitters[t.idx] = em;
   v = { group, pieces: [], staticMesh: null, scaf: null, carriage: null, barrel: null, crystal: null, cmat: null, core: null, shards: null, ringG: null, flame: null, flame2: null, em, spin: vrnd() * 6 };
   TOWER_V.set(t, v);
@@ -568,7 +568,9 @@ const EV_HANDLERS = {
     } else if (e.phase === 'rise') {
       GEN_VIS.active = false; GEN_VIS.p = 1;
       if (e.prevB) { for (const t of e.prevTowers) disposeTowerVis(t); clearDebris(); disposeBoard(e.prevB); }
-      for (let i = 0; i < LT.emitters.length; i++) LT.emitters[i] = null;
+      LT.emitters.length = 0; LT.spotTimer = 0; LT.towerTimer = 0;
+      for (const s of LT.spots) { s.owner = s.want = null; s.fade = 0; s.l.intensity = 0; }
+      for (const s of LT.tSlots) { s.owner = s.want = null; s.fade = 0; s.l.intensity = 0; }
       const B = e.B;
       R.scene.add(B.group); activateBoard(B, false); setBoardCasting(B, true);
       for (const p of B.pieces) { p.t = 0; p.set = false; p.mesh.visible = false; }
@@ -726,7 +728,7 @@ function presentDraw(dt) {
   for (const f of G.men) if (f.torch && !f.dead) _ptorch.push(f);
   for (const a of G.arrows) _ptorch.push(a);
   updateTorchLights(dt, _ptorch, CAM.x, CAM.z);
-  collectMistLights();
+  collectMistLights(CAM.x, CAM.z);
   endParts(); endFX();
 }
 
