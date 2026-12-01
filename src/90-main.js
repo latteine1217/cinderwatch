@@ -117,8 +117,8 @@ function boot() {
     S.rock(.12, -.2, .04, .15, C(0x767b88), {}); S.rock(.09, .22, .03, -.12, C(0x4c505c), {});
   }, 20, { rad: .1 });
   // 沒帶任何對戰 flag 時進起始頁；title=1 強制進入（可配 seed/biome），title=0 強制直接開打
-  const title = HASH.title ? HASH.title !== '0' : !['seed', 'ff', 'mode', 'board', 'biome', 'level', 'k', 'phase', 'cam', 'manual', 'world', 'stage', 'diff', 'ai', 'cleared'].some(k => k in HASH);
-  const B = simInit({ seed: HASH.seed, board: HASH.board, level: HASH.level, biome: HASH.biome, k: HASH.k, mode: title ? 'title' : HASH.mode, world: HASH.world, stage: HASH.stage, diff: HASH.diff, ai: HASH.ai !== '0', cleared: HASH.cleared });
+  const title = HASH.title ? HASH.title !== '0' : !['seed', 'ff', 'mode', 'board', 'biome', 'level', 'k', 'phase', 'cam', 'manual', 'world', 'stage', 'diff', 'ai', 'cleared', 'towers', 'stagesCleared'].some(k => k in HASH);
+  const B = simInit({ seed: HASH.seed, board: HASH.board, level: HASH.level, biome: HASH.biome, k: HASH.k, mode: title ? 'title' : HASH.mode, world: HASH.world, stage: HASH.stage, diff: HASH.diff, ai: HASH.ai !== '0', cleared: HASH.cleared, towers: HASH.towers, stagesCleared: HASH.stagesCleared });
   R.scene.add(B.group); activateBoard(B, !title); drainEvents(); if (title) titleBegin(B);
   window.addEventListener('resize', resizeRenderer);
   window.addEventListener('orientationchange', () => setTimeout(resizeRenderer, 120));

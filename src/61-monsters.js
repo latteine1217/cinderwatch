@@ -46,7 +46,7 @@ const TRAITS = {
   explode: { tick(m) { if (!m.foe) return; m.hp = 0; killMonster(m, 'blast', 0, 0, null); return true; }, onGone(m, p) { blastAround(m, p); } },
   split: { onDeath(m, p) { if (G.mons.length >= 90) return; const [ty, n] = p, fl = MON[ty].fly; for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) * 2 - 1 : 0; const q = spawnMonster(ty, fl ? { pi: m.pi, s: Math.max(.5, m.s - .15), x: m.x + u * .45, y: m.y, z: m.z - u * .4, hpMul: m.maxHp / m.def.hp, pop: 1 } : { pi: m.pi, s: Math.max(.5, m.s - .15 - .1 * Math.abs(u)), lat: clamp(m.lat + u * .34, -.95, .95), hpMul: m.maxHp / m.def.hp, pop: 1 }); if (fl) { q.vx = u * 2.4; q.vz = -u * 1.4; } else q.kl = u * 2.2; } } },
   regen: { tick(m, dt, c, p) { if (m.hp < m.maxHp && G.t - m.hitAt > 2.2) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * p * dt); } },
-  ghost: { intang: true, tick(m, dt, c, p) { m.gT = (m.gT + dt) % (p[0] + p[1]); m.eth = m.gT < p[0]; } },
+  ghost: { intang: true, tick(m, dt, c, p) { m.gT = (m.gT + dt) % (p[0] + p[1]); m.eth = m.gT < p[0] && !inRevealAura(m); } },
   aura: {
     // 單路保留 |Δs| 維持行為等價；多路改用世界距離避免跨路誤觸發
     pre(d, mons, p) { if (!d.vis || d.dying) return; const mp = G.B.paths.length > 1, r2 = p[0] * p[0]; for (const m of mons) if (m !== d && !m.dead && !m.fly && !m.def.boss && (mp ? dist2(m.x, m.z, d.x, d.z) < r2 : Math.abs(m.s - d.s) < p[0])) m.haste = p[1]; },
@@ -94,8 +94,10 @@ const TRAITS = {
     init(m) { m.burT = 0; m.burrowed = false; },
     tick(m, dt, c, p) {
       if (!m.vis) return;
-      const was = m.burrowed; m.burT = (m.burT + dt) % (p[0] + p[1]); m.burrowed = m.burT >= p[0];
-      if (m.burrowed !== was) { if (m.burrowed && m.foe) { m.foe = null; m.atk = -1; } emit('burrow', { m, down: m.burrowed }); }
+      const was = m.burrowed, rev = inRevealAura(m);
+      if (rev) { m.burT = 0; m.burrowed = false; }
+      else { m.burT = (m.burT + dt) % (p[0] + p[1]); m.burrowed = m.burT >= p[0]; }
+      if (m.burrowed !== was) { if (m.burrowed && m.foe) { m.foe = null; m.atk = -1; } const ev = { m, down: m.burrowed }; if (was && rev) ev.forced = true; emit('burrow', ev); }
       if (m.burrowed) c.want *= p[2];
     },
   },
@@ -204,10 +206,10 @@ function slowMonster(m, f, t) { if (m.sh > 0 || m.burrowed || m.downT > 0) retur
 function hitMonster(m, dmg, kind, dx, dz, tower) {
   if (m.dead || m.hp <= 0 || m.downT > 0) return false;
   if (m.burrowed) {
-    if (kind === 'arrow' || kind === 'bolt' || kind === 'sword') { emit('monHit', { m, kind, burMiss: true }); return false; }
+    if (kind === 'arrow' || kind === 'bolt' || kind === 'sword' || kind === 'pierce') { emit('monHit', { m, kind, burMiss: true }); return false; }
     if (kind === 'blast') { dmg *= 1.25; m.burrowed = false; m.burT = 0; emit('burrow', { m, down: false, forced: true }); }
   }
-  if (m.eth) { if (kind === 'arrow' || kind === 'sword') { emit('monHit', { m, kind, ethMiss: true }); return false; } dmg *= .5; }
+  if (m.eth) { if (kind === 'arrow' || kind === 'sword' || kind === 'pierce') { emit('monHit', { m, kind, ethMiss: true }); return false; } dmg *= .5; }
   let dealt = 0;
   if (m.sh > 0) {
     const sh = (m.ex && m.ex.shield) || m.def.shield, w = sh && sh.weak === kind ? 1.5 : 1, sd = dmg * w;
@@ -216,7 +218,7 @@ function hitMonster(m, dmg, kind, dx, dz, tower) {
   }
   if (kind === 'arrow' && m.def.armor && dmg > 0) { dmg *= m.def.armor; emit('monHit', { m, kind, armorPing: true }); }
   m.hp -= dmg; m.flash = 1; m.flinch = m.def.boss ? Math.max(m.flinch, .25) : 1; m.hitAt = G.t;
-  const kb = (kind === 'blast' ? 2.6 : kind === 'sword' ? 1.3 : kind === 'arrow' ? .7 : .2) / Math.sqrt(m.mass);
+  const kb = (kind === 'blast' ? 2.6 : kind === 'pierce' ? 1.6 : kind === 'sword' ? 1.3 : kind === 'arrow' ? .7 : .2) / Math.sqrt(m.mass);
   if (!m.fly && (dx || dz)) { const p = pathAt(G.B, m.s, _ap, m.pi); m.ks += (dx * p.tx + dz * p.tz) * kb; m.kl += (-dx * p.tz + dz * p.tx) * kb; }
   if (tower) { tower.dealt += dealt + dmg; tower.recent += dealt + dmg; }
   if (m.hp <= 0) { killMonster(m, kind, dx, dz, tower); return true; }

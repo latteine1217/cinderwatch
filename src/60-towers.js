@@ -6,10 +6,30 @@ const G = {
   B: null, t: 0, gold: 0, lives: 20, maxLives: 20, wave: 0, slain: 0, level: 0, run: 1,
   towers: [], mons: [], men: [], arrows: [], shells: [], zones: [], hbars: [], phase: 'play',
 };
-// 塔種由 63-66 的 module 以 defTower 註冊；檔名數字決定 TOWER_KINDS 順序（選單與 AI 都依此順序）
+// 塔種由 63-68 的 module 以 defTower 註冊；檔名數字決定 TOWER_KINDS 順序（選單與 AI 都依此順序）
 const TOWER = {}, TOWER_KINDS = [], TOWER_MAX = 3;
 function rangeInfo(d, l, nx) { return nx ? 'Next: range ' + d.range[l].toFixed(1) + ' · damage ' + d.dmg[l] : 'Range ' + d.range[l].toFixed(1) + ' · Damage ' + d.dmg[l]; }
 function defTower(kind, M) { if (TOWER[kind]) throw new Error('duplicate tower kind ' + kind); TOWER[kind] = M; TOWER_KINDS.push(kind); return M; }
+function availTowers() { return G.towersAvail || TOWER_KINDS; }
+function towerAvailable(kind) { return availTowers().includes(kind); }
+function auraRate(t) {
+  if (t.def.ai.blocker || t.def.haste) return 1;
+  let best = 0;
+  for (const o of G.towers) {
+    if (o === t || !o.alive || o.state !== 'active' || !o.def.haste) continue;
+    const r = o.def.range[o.lvl];
+    if (dist2(o.x, o.z, t.x, t.z) <= r * r && o.def.haste[o.lvl] > best) best = o.def.haste[o.lvl];
+  }
+  return 1 + best;
+}
+function inRevealAura(m) {
+  for (const o of G.towers) {
+    if (!o.alive || o.state !== 'active' || !o.def.reveal) continue;
+    const r = o.def.range[o.lvl];
+    if (dist2(o.x, o.z, m.x, m.z) <= r * r) return true;
+  }
+  return false;
+}
 
 function blueprint(kind, lvl) {
   const pieces = [], mounts = {};
@@ -62,7 +82,7 @@ class Tower {
     this.x = pad.x; this.y = pad.y; this.z = pad.z; this.yaw = pad.face; this.cs = Math.cos(this.yaw); this.sn = Math.sin(this.yaw);
     this.spent = this.def.cost[0]; this.state = 'build'; this.bt = 0; this.cool = rr(.2, .8); this.kills = 0; this.dealt = 0; this.alive = true; this.recent = 0;
     this.archers = []; this.men = []; this.respawn = 0; this.stun = 0; this.hexT = 0; this.hexMul = 1;
-    this.gunYaw = 0; this.recoil = 0; this.charge = 0; this.appear = 0;
+    this.gunYaw = 0; this.gunPitch = 0; this.recoil = 0; this.charge = 0; this.appear = 0;
     pad.tower = this;
     this.begin();
   }
@@ -99,8 +119,8 @@ class Tower {
     if (TOWER_STUN) this.stun -= dt;
     let hm = 1;
     if (this.hexT > 0) { this.hexT -= dt; if (this.hexT <= 0) { this.hexT = 0; this.hexMul = 1; } else hm = this.hexMul; }
-    const k = envRate(this); TOWER_RMUL = envRange(this.pad);
-    const edt = (hm === 1 ? dt : dt * hm) * k;
+    const k = envRate(this), ar = auraRate(this); TOWER_RMUL = envRange(this.pad);
+    const edt = (hm === 1 ? dt : dt * hm) * k * (ar === 1 ? 1 : ar);
     this.cool -= edt;
     d.update(this, edt, d, lvl);
     TOWER_STUN = false; TOWER_RMUL = 1;
@@ -111,6 +131,10 @@ const _ap2 = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
 function shootArrow(x, y, z, m, dmg, tower) {
   const dist = Math.hypot(m.x - x, m.z - z), T = clamp(dist / 14, .22, .62), q = aimPoint(m, T, _ap2);
   G.arrows.push({ x0: x, y0: y, z0: z, tx: q.x, ty: q.y, tz: q.z, t: 0, T, m, dmg, tower, x, y, z, dx: 0, dy: 0, dz: 1, arc: .25 + dist * .07, alive: true, lI: 22, lCol: 0xff9040, lx: x, ly: y, lz: z });
+}
+function shootBolt(x, y, z, m, dmg, tower) {
+  const dist = Math.hypot(m.x - x, m.z - z), T = clamp(dist / 24, .16, .48), q = aimPoint(m, T, _ap2);
+  G.arrows.push({ x0: x, y0: y, z0: z, tx: q.x, ty: q.y, tz: q.z, t: 0, T, m, dmg, tower, x, y, z, dx: 0, dy: 0, dz: 1, arc: .12 + dist * .028, alive: true, heavy: true, lI: 0, lCol: 0xffe0a0, lx: x, ly: y, lz: z });
 }
 function updateProjectiles(dt) {
   const A = G.arrows, B = G.B;
@@ -123,12 +147,18 @@ function updateProjectiles(dt) {
     a.lx = a.x; a.ly = a.y; a.lz = a.z;
     if (u >= 1) {
       a.alive = false; swapRemove(A, i);
-      if (m && !m.dead && m.hp > 0 && dist2(a.tx, a.tz, m.x, m.z) < 1.0) {
-        emit('arrowHit', { x: a.x, y: a.y, z: a.z });
-        hitMonster(m, a.dmg, 'arrow', a.dx, a.dz, a.tower);
+      if (m && !m.dead && m.hp > 0 && dist2(a.tx, a.tz, m.x, m.z) < (a.heavy ? 1.35 : 1.0)) {
+        if (a.heavy) {
+          const mult = m.def.boss || m.sh > 0 || m.maxSh > 0 ? 1.4 : 1;
+          emit('boltHit', { x: a.x, y: a.y, z: a.z, dx: a.dx, dz: a.dz, crit: mult > 1 });
+          hitMonster(m, a.dmg * mult, 'pierce', a.dx, a.dz, a.tower);
+        } else {
+          emit('arrowHit', { x: a.x, y: a.y, z: a.z });
+          hitMonster(m, a.dmg, 'arrow', a.dx, a.dz, a.tower);
+        }
       } else if (!m || !m.fly) {
         const gy = B.heightAt(a.x, a.z);
-        emit('arrowStick', { x: a.x, y: gy + .12, z: a.z, dx: a.dx, dy: Math.min(-.5, a.dy), dz: a.dz, gy });
+        emit('arrowStick', { x: a.x, y: gy + .12, z: a.z, dx: a.dx, dy: Math.min(-.5, a.dy), dz: a.dz, gy, heavy: !!a.heavy });
       }
     }
   }
