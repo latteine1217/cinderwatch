@@ -1,6 +1,6 @@
 // 波次、經濟、AI 指揮官、階段轉換與純模擬步進；所有視覺／音效／HUD 改以事件通知 85-present.js。
 Object.assign(G, {
-  mode: 'endless', world: 0, stage: 0, diff: 'normal', cleared: Array(BIOMES.length).fill(false), worldsDone: 0,
+  mode: 'endless', world: 0, stage: 0, diff: 'normal', cleared: Array(BIOMES.length).fill(false), unlocked: Array(BIOMES.length).fill(0), worldsDone: 0, stagesCleared: 0, towersAvail: null, _towersFixed: false, clearUnlock: [],
   press: 1, bountyMul: 1, dmgMul: 1, waveKills: 0, waveLeaks: 0, leaks: 0, leakTypes: {}, slowmo: 0, bossDown: false, spellCd: { volley: 0, frost: 0 },
   queue: [], waveT: 0, nextIn: 0, spawning: false, bossWave: false, bossAlive: false, k: 0, maxK: 5, phaseT: 0, banner: null, started: false, timeScale: 1, trickle: 0, clearT: 0, paused: false, speed: 1, best: 0, seen: {}, manual: false,
   aiAssisted: false, clearStars: 0, clearAssisted: false, toTitle: false, asyncGen: false, _gen: null,
@@ -156,7 +156,7 @@ function padBlocksRoute(pad, pi) {
   return false;
 }
 function buildTower(pad, kind, byPlayer) {
-  const def = TOWER[kind]; if (pad.tower || G.gold < def.cost[0] || G.phase !== 'play') return null;
+  const def = TOWER[kind]; if (!def || !towerAvailable(kind) || pad.tower || G.gold < def.cost[0] || G.phase !== 'play') return null;
   G.gold -= def.cost[0];
   const t = new Tower(pad, kind, G.B.pads.indexOf(pad)); G.towers.push(t);
   emit('goldSpend', { gold: G.gold, x: pad.x, y: pad.y, z: pad.z, byPlayer });
@@ -177,8 +177,8 @@ const AI = { think: .15, wait: 0, last: '' };
 function aiThink(dt) {
   if (G.phase !== 'play' || G.manual) return;
   AI.think -= dt; if (AI.think > 0) return; AI.think = .5;
-  const B = G.B, towers = G.towers.filter(t => t.alive), empty = B.pads.filter(p => !p.tower), N = towers.length;
-  const cnt = {}; for (const k of TOWER_KINDS) cnt[k] = 0; for (const t of towers) cnt[t.kind]++;
+  const B = G.B, towers = G.towers.filter(t => t.alive), empty = B.pads.filter(p => !p.tower), N = towers.length, kinds = availTowers();
+  const cnt = {}; for (const k of kinds) cnt[k] = 0; for (const t of towers) cnt[t.kind] = (cnt[t.kind] || 0) + 1;
   const lt = G.leakTypes; let air = 0, armor = 0, swarm = 0; for (const ty in lt) { const c = MON[ty].cat; if (c === 'air') air += lt[ty]; else if (c === 'armor') armor += lt[ty]; else if (c === 'swarm') swarm += lt[ty]; }
   const gatePress = sat(G.leaks / 8), ctx = { N, cnt, air, armor, swarm, towers, rel: 0 };
   if (aiSpell(!empty.length && towers.every(t => t.lvl >= TOWER_MAX))) return;
@@ -187,6 +187,7 @@ function aiThink(dt) {
   if (mp) {
     const rd = Array(np).fill(0);
     for (const t of towers) {
+      if (t.def.haste) { if (t.lvl < 2) lowLvl++; continue; }
       const pw = (1 + t.lvl * .75) * (t.def.ai.blocker ? .7 : 1), rc = t.pad.routeCov;
       if (t.def.ai.blocker) {
         for (let pi = 0; pi < np; pi++) if (padBlocksRoute(t.pad, pi)) rd[pi] += pw * Math.max(.6, rc[pi] / 12);
@@ -211,17 +212,18 @@ function aiThink(dt) {
     routeDef = rd.map((v, i) => { const tgt = mx * (i === 0 ? r0w : 1); return Math.max(0, (tgt - v) / (tgt + .5)); });
   }
   const opts = [];
-  for (const kind of TOWER_KINDS) {
+  for (const kind of kinds) {
     const def = TOWER[kind], ai = def.ai;
     let need = ai.ideal * (N + 1.6) - cnt[kind] + .35;
     if (ai.need) need += ai.need(ctx);
-    const isSlow = !!def.slow, isSplash = !!def.splash, isDps = !ai.blocker && !isSlow;
-    const dps = ai.blocker ? 0 : def.dmg[TOWER_MAX] * (def.n ? def.n[TOWER_MAX] : 1) / def.rate[TOWER_MAX];
+    const isSlow = !!def.slow, isSplash = !!def.splash, isSup = !!def.haste, isDps = !ai.blocker && !isSlow && !isSup;
+    const dps = ai.blocker || isSup ? 0 : def.dmg[TOWER_MAX] * (def.n ? def.n[TOWER_MAX] : 1) / def.rate[TOWER_MAX];
     if (dual) {
       // 高等級雙入口怪血倍增而步兵固定血量，隨等級把擋路／多餘減速塔位轉為高覆蓋輸出塔對抗 boss
       if (N >= 1 && ai.blocker && hiLv > 0) need = antiMen ? need * (1 - hiLv) : need - 1.55 * hiLv;
       if (N >= 3) {
-        if (ai.blocker && cnt[kind] >= 1) need -= 1.1;
+        if (isSup) { if (cnt[kind] >= 1) need -= .8; }
+        else if (ai.blocker && cnt[kind] >= 1) need -= 1.1;
         else if (isSlow && r0Slow >= 1) need -= 1.45;
         else if (isSplash) need += 1.0 + (armBoss ? .8 : .4) * hiLv;
         else if (isDps) need += .45 + (armBoss ? .1 : .3) * hiLv;
@@ -229,7 +231,7 @@ function aiThink(dt) {
     }
     if (need <= 0) continue;
     const rngMax = ai.blocker ? 7.9 : def.range[TOWER_MAX];
-    const hasR0Empty = dual && covered && !ai.blocker && !isSlow && empty.some(p => padRouteCov(p, 0, rngMax) > 4);
+    const hasR0Empty = dual && covered && !ai.blocker && !isSlow && !isSup && empty.some(p => padRouteCov(p, 0, rngMax) > 4);
     for (const pad of empty) {
       const cov = padCoverage(pad, def.range[0]) / (def.range[0] * 2);
       let sc = need * (.55 + cov * .5);
@@ -240,6 +242,7 @@ function aiThink(dt) {
       for (const t of towers) { const d = Math.hypot(t.x - pad.x, t.z - pad.z); if (ai.blocker && !t.def.ai.blocker && d < t.range + 1.5) syn += .16; if (!ai.blocker && t.def.ai.blocker && d < def.range[0] + 1) syn += .2; if (t.kind === kind && d < 6) syn -= .12; }
       if (ai.site) { ctx.rel = rel; const o = { sc, syn }; ai.site(ctx, pad, o); sc = o.sc; syn = o.syn; }
       sc *= 1 + syn;
+      if (isSup && sc <= 0) continue;
       if (mp) {
         let bal = 0;
         const r0 = padRouteCov(pad, 0, rngMax) / (rngMax * 2);
@@ -248,7 +251,7 @@ function aiThink(dt) {
           // 首座擋路塔優先攔主線且不搶走最高主路射程位
           if (r0Block === 0) sc *= padBlocksRoute(pad, 0) ? (dual && r0 > 1.05 ? 1.15 : 1.55) : .35;
           else if (dual) sc *= r0 > .45 ? .3 : 1.15;
-        } else {
+        } else if (!isSup) {
           for (let pi = 0; pi < np; pi++) bal += routeDef[pi] * sat(pad.routeCov[pi] / 8);
           if (pad.oasis) sc *= 1.15;
           if (dual) {
@@ -257,7 +260,7 @@ function aiThink(dt) {
             else if (isSlow) sc *= r0Slow === 0 ? (r0 > .65 ? (r0 > 1.0 ? .9 : 1.4) * (pad.oasis ? 1.5 : 1) : .35) : (r0 > .35 ? .3 : 1.25);
           }
         }
-        sc *= 1 + (covered && N >= 6 ? .9 : 1.6) * bal;
+        if (!isSup) sc *= 1 + (covered && N >= 6 ? .9 : 1.6) * bal;
         if (covered && N >= 6 && lowLvl >= 3 && !dual) sc *= .75;
       }
       opts.push({ sc, cost: def.cost[0], act: 'build', kind, pad });
@@ -272,17 +275,17 @@ function aiThink(dt) {
       let bal = 0;
       if (t.def.ai.blocker) {
         for (let pi = 0; pi < np; pi++) if (padBlocksRoute(t.pad, pi)) bal += routeDef[pi] * Math.max(.7, sat(t.pad.routeCov[pi] / 8));
-      } else {
+      } else if (!t.def.haste) {
         for (let pi = 0; pi < np; pi++) bal += routeDef[pi] * sat(t.pad.routeCov[pi] / 8);
       }
       sc *= 1 + (covered ? 1.3 : .5) * bal;
       // 多路戰場各線有防後優先把高覆蓋輸出塔升上 1-2 級，boss 波前集中強化主路輸出
       if (covered && N >= 4 && t.lvl < 2 && (!t.def.ai.blocker || t.lvl === 0)) {
         const dualCov = t.pad.routeCov[0] > 3 && t.pad.routeCov[1] > 3 ? 1.25 : 1;
-        const dpsUp = !t.def.ai.blocker && !t.def.slow && t.lvl === 1 ? 1.22 : 1;
+        const dpsUp = !t.def.ai.blocker && !t.def.slow && !t.def.haste && t.lvl === 1 ? 1.22 : 1;
         sc *= (dual ? 1.15 : 1.38) * dualCov * dpsUp;
       }
-      if (preBoss && !t.def.ai.blocker) {
+      if (preBoss && !t.def.ai.blocker && !t.def.haste) {
         const r0 = padRouteCov(t.pad, 0, t.def.range[Math.min(TOWER_MAX, t.lvl + 1)]) / (t.def.range[TOWER_MAX] * 2);
         if (r0 > .2) sc *= 1 + .55 * r0;
       }
@@ -308,7 +311,12 @@ function setPhase(p, arg) {
   if (p === 'clear') {
     G.advance = true; G.clearAssisted = G.aiAssisted;
     G.clearStars = G.mode === 'campaign' ? Math.max(0, (G.leaks === 0 ? 3 : G.lives >= 12 ? 2 : 1) - (G.aiAssisted ? 1 : 0)) : 0;
-    emit('phase', { phase: 'clear', stars: G.clearStars, assisted: G.clearAssisted });
+    G.clearUnlock = [];
+    if (G.mode === 'campaign' && !G._towersFixed && !G.cleared[G.world] && G.stage >= G.unlocked[G.world]) {
+      const nextN = G.stagesCleared + 1;
+      G.clearUnlock = TOWER_KINDS.filter(k => TOWER[k].unlock > G.stagesCleared && TOWER[k].unlock <= nextN && !G.towersAvail.includes(k));
+    }
+    emit('phase', { phase: 'clear', stars: G.clearStars, assisted: G.clearAssisted, unlock: G.clearUnlock });
   }
   if (p === 'defeat') { emit('phase', { phase: 'defeat', B: G.B }); }
   if (p === 'crumble') startCrumble();
@@ -351,7 +359,7 @@ function startRise(nextB) {
 function beginBattle(first) {
   const B = G.B;
   G.lives = G.maxLives; G.gold = 300 + 80 * G.level; G.bountyMul = 1 + .18 * G.level; G.dmgMul = 1; G.press = clampPress(lerp(G.press, 1, .5));
-  G.aiAssisted = false; G.clearStars = 0; G.clearAssisted = false;
+  G.aiAssisted = false; G.clearStars = 0; G.clearAssisted = false; G.clearUnlock = [];
   for (const k of SPELL_KINDS) G.spellCd[k] = 0; G.zones.length = 0; G.k = 0; G.maxK = G.mode === 'campaign' && G.stage === 4 ? 6 : 5; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
   const n = 4 + Math.min(3, G.level);
   for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.caves[0].s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
@@ -391,15 +399,32 @@ function updatePhase(dt) {
   }
 }
 
+function unlockedTowers(n) { return TOWER_KINDS.filter(k => !(TOWER[k].unlock > n)); }
+function resolveTowers(o) {
+  if (o && o.towers !== undefined && o.towers !== '') {
+    const raw = Array.isArray(o.towers) ? o.towers : String(o.towers).split(',').map(s => s.trim()).filter(Boolean);
+    if (raw.length === 1 && raw[0] === 'all') return { list: TOWER_KINDS.slice(), fixed: true };
+    const set = new Set(raw), list = TOWER_KINDS.filter(k => set.has(k));
+    return { list: list.length ? list : unlockedTowers(0), fixed: true };
+  }
+  return { list: G.mode === 'campaign' ? unlockedTowers(G.stagesCleared) : unlockedTowers(0), fixed: false };
+}
 function advanceCampaign() {
-  const { world, stage } = G;
+  const { world, stage } = G, isNew = !G.cleared[world] && stage >= G.unlocked[world];
   const next = { world, stage: stage + 1 };
   if (stage === 4) {
     if (!G.cleared[world]) { G.cleared[world] = true; G.worldsDone++; }
+    G.unlocked[world] = 4;
     next.stage = 0; next.world = (world + 1) % BIOMES.length;
     while (G.worldsDone < BIOMES.length && G.cleared[next.world]) next.world = (next.world + 1) % BIOMES.length;
+  } else {
+    G.unlocked[world] = Math.max(G.unlocked[world], stage + 1);
   }
-  emit('stageClear', { world, stage, stars: G.clearStars, assisted: G.clearAssisted, cleared: G.cleared.slice(), worldsDone: G.worldsDone, next });
+  if (isNew) {
+    G.stagesCleared++;
+    if (!G._towersFixed) G.towersAvail = unlockedTowers(G.stagesCleared);
+  }
+  emit('stageClear', { world, stage, stars: G.clearStars, assisted: G.clearAssisted, cleared: G.cleared.slice(), worldsDone: G.worldsDone, stagesCleared: G.stagesCleared, unlock: G.clearUnlock.slice(), next });
   G.world = next.world; G.stage = next.stage; G.level = 5 * G.worldsDone + G.stage;
 }
 function configureMode(o) {
@@ -408,7 +433,12 @@ function configureMode(o) {
   G.world = 0; G.stage = 0;
   const cleared = typeof o.cleared === 'string' && /^[01]{5}$/.test(o.cleared) ? Array.from(o.cleared, c => c === '1') : o.cleared;
   G.cleared = Array.from({ length: BIOMES.length }, (_, w) => G.mode === 'campaign' && cleared?.[w] === true);
+  G.unlocked = Array.from({ length: BIOMES.length }, (_, w) => G.mode === 'campaign' && Number.isInteger(o.unlocked?.[w]) ? clamp(o.unlocked[w], 0, 4) : 0);
   G.worldsDone = G.cleared.filter(Boolean).length;
+  const derivedCleared = G.mode === 'campaign' ? G.cleared.reduce((a, c, w) => a + (c ? 5 : G.unlocked[w]), 0) : 0;
+  G.stagesCleared = G.mode === 'campaign' && o.stagesCleared !== undefined && o.stagesCleared !== '' ? Math.max(0, Math.trunc(+o.stagesCleared) || 0) : derivedCleared;
+  const rt = resolveTowers(o);
+  G.towersAvail = rt.list; G._towersFixed = rt.fixed; G.clearUnlock = [];
   if (G.mode === 'campaign') {
     G.world = o.world === undefined || o.world === '' ? Math.floor(Math.random() * BIOMES.length) : clamp(Math.trunc(+o.world) || 0, 0, BIOMES.length - 1);
     G.stage = clamp(Math.trunc(+o.stage) || 0, 0, 4);

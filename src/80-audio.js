@@ -153,6 +153,13 @@ const AU = (function () {
     ad(g.gain, t, 0.9, 0.002, 0.14);
     const w = gn(d), wf = flt(w, 'bandpass', 1800, 1.3); noi(t, 0.22, wf); sw(wf.frequency, t, 2400, 700, 0.18); ad(w.gain, t + 0.005, 0.22, 0.02, 0.15);
   };
+  S.ballista = (d, t, p) => {
+    const k = rr(0.92, 1.08) * (1 - 0.12 * p), sh = shape(d, 1.5);
+    const g = gn(sh), o = osc('triangle', 145 * k, t, 0.34, g); sw(o.frequency, t, 175 * k, 68 * k, 0.22); ad(g.gain, t, 0.95, 0.002, 0.26);
+    const g2 = gn(d), bp = flt(g2, 'bandpass', 620 * k, 2.2), o2 = osc('sawtooth', 260 * k, t, 0.22, bp); sw(o2.frequency, t, 310 * k, 135 * k, 0.16); ad(g2.gain, t, 0.45, 0.001, 0.16);
+    const c = gn(d), cf = flt(c, 'bandpass', 1400 * k, 3.5); noi(t, 0.07, cf); ad(c.gain, t, 0.65, 0.001, 0.04);
+    const w = gn(d), wf = flt(w, 'bandpass', 1500, 1.1); noi(t + 0.01, 0.32, wf); sw(wf.frequency, t + 0.01, 2100, 520, 0.26); ad(w.gain, t + 0.01, 0.35, 0.015, 0.24);
+  };
   S.arrowHit = (d, t) => {
     const k = rr(0.85, 1.2);
     const g = gn(d), o = osc('sine', 170 * k, t, 0.12, g); sw(o.frequency, t, 190 * k, 70 * k, 0.07); ad(g.gain, t, 0.55, 0.002, 0.08);
@@ -412,6 +419,7 @@ const AU = (function () {
 
   const DEF = {
     bow: [S.bow, 0.05, 0.18, 1, 0.3, 0.55],
+    ballista: [S.ballista, 0.08, 0.32, 1, 0.55, 0.78],
     arrowHit: [S.arrowHit, 0.045, 0.12, 0, 0.15, 0.5],
     cannon: [S.cannon, 0.09, 0.45, 2, 1.6, 0.9],
     explode: [S.explode, 0.08, 0.5, 2, 1.5, 0.85],

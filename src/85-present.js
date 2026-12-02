@@ -13,7 +13,41 @@ function scaffoldGeo(w, h) {
   S.box(w * 1.2, .05, .34, 0, Math.min(h - .2, 1.95), w + .12, c2, { l: L_WOOD }); S.box(.34, .05, w * 1.2, -w - .12, Math.min(h - .25, .95), 0, c, { l: L_WOOD });
   return S.build();
 }
-function arrowMatrix(x, y, z, dx, dy, dz) { _tq.setFromUnitVectors(_tz, _tv.set(dx, dy, dz).normalize()); return _tm.compose(_tv.set(x, y, z), _tq, _ts.set(1, 1, 1)); }
+function arrowMatrix(x, y, z, dx, dy, dz, sx = 1, sy = 1, sz = 1) { _tq.setFromUnitVectors(_tz, _tv.set(dx, dy, dz).normalize()); return _tm.compose(_tv.set(x, y, z), _tq, _ts.set(sx, sy, sz)); }
+
+function makeBallista(t, v) {
+  const mt = t.mounts, L = mt.gunLen, sp = mt.armSpan, lvl = t.lvl, w = COL.wood, wd = COL.woodD, wl = COL.woodL, iron = COL.iron, met = lvl >= 2 ? COL.brass : COL.ironL;
+  const S = new Soup();
+  S.cyl(.44, .12, 0, .06, 0, wd, { n: 8, l: L_WOOD });
+  for (const sg of [-1, 1]) S.box(.1, .34, .46, sg * .24, .22, -.04, w, { l: L_WOOD });
+  v.carriage = new THREE.Mesh(S.build(), MAT.world); v.carriage.castShadow = v.carriage.receiveShadow = true; v.carriage.position.set(mt.gun[0], mt.gun[1], mt.gun[2]); v.group.add(v.carriage);
+  const Bq = new Soup();
+  Bq.box(.18, .12, L, 0, 0, .1, wd, { l: L_WOOD });
+  Bq.box(.24, .06, L * .92, 0, .07, .12, wl, { l: L_WOOD });
+  Bq.box(.52, .18, .22, 0, .02, L * .36, wd, { l: L_WOOD });
+  for (const sg of [-1, 1]) {
+    Bq.cyl(.11, .34, sg * .26, .04, L * .36, COL.rope, { n: 8, l: L_CLOTH });
+    Bq.cyl(.13, .06, sg * .26, .22, L * .36, met, { n: 8, l: L_METAL, rough: .42 });
+    Bq.cyl(.13, .06, sg * .26, -.14, L * .36, met, { n: 8, l: L_METAL, rough: .42 });
+  }
+  Bq.cyl(.12, .28, 0, .06, -L * .38, iron, { n: 8, r: [0, 0, HPI], l: L_METAL, rough: .48 });
+  for (const sg of [-1, 1]) Bq.box(.04, .34, .04, sg * .18, .06, -L * .38, met, { l: L_METAL, rough: .4 });
+  v.barrel = new THREE.Mesh(Bq.build(), MAT.world); v.barrel.castShadow = v.barrel.receiveShadow = true; v.barrel.position.set(0, BALLISTA_GUN.y, 0); v.carriage.add(v.barrel);
+  const mkArm = sg => {
+    const A = new Soup();
+    A.seg([0, 0, 0], [sg * sp * .52, .03, -.08], .075, .056, w, { l: L_WOOD, n: 5 });
+    A.seg([sg * sp * .52, .03, -.08], [sg * sp, .05, -.28], .056, .034, wl, { l: L_WOOD, n: 5 });
+    A.cyl(.065, .1, sg * sp, .05, -.28, met, { n: 6, l: L_METAL, rough: .42 });
+    const m = new THREE.Mesh(A.build(), MAT.world); m.castShadow = true; m.position.set(sg * .26, .08, L * .36); return m;
+  };
+  v.armL = mkArm(-1); v.armR = mkArm(1); v.barrel.add(v.armL); v.barrel.add(v.armR);
+  const Bt = new Soup();
+  Bt.box(.065, .065, L * 1.02, 0, 0, .08, wl, { l: L_WOOD, jit: 0 });
+  Bt.cone(.11, .28, 0, 0, L * .62, COL.steel, { n: 4, r: [HPI, 0, 0], l: L_METAL, rough: .28, jit: 0 });
+  for (const r of [0, HPI]) Bt.box(.18, .016, .24, 0, 0, -L * .32, COL.bone, { r: [0, 0, r], jit: 0 });
+  v.boltMesh = new THREE.Mesh(Bt.build(), MAT.world); v.boltMesh.position.set(0, .16, -.08); v.barrel.add(v.boltMesh);
+  v.em.x = t.x; v.em.y = t.y + mt.gun[1] + .5; v.em.z = t.z; v.em.r = .95; v.em.g = .88; v.em.b = .72;
+}
 
 function makeGun(t, v) {
   const mt = t.mounts, L = mt.gunLen, r = mt.gunR, S = new Soup(), br = t.lvl >= 2 ? COL.iron : COL.bronze;
@@ -42,7 +76,7 @@ function getTowerVis(t) {
   const group = new THREE.Group(); group.position.set(t.x, t.y, t.z); group.rotation.y = t.yaw; R.scene.add(group);
   const em = { x: t.x, y: t.y + 3, z: t.z, r: 1, g: .56, b: .26, I: 0, range: 13, on: 0, alive: true, seed: vrnd() * 50, spot: t.def.fire, dx: t.sn, dz: t.cs, fl: 1, _spot: 0, _wantSpot: false, _tlit: 0 };
   LT.emitters[t.idx] = em;
-  v = { group, pieces: [], staticMesh: null, scaf: null, carriage: null, barrel: null, crystal: null, cmat: null, core: null, shards: null, ringG: null, flame: null, flame2: null, em, spin: vrnd() * 6 };
+  v = { group, pieces: [], staticMesh: null, scaf: null, carriage: null, barrel: null, armL: null, armR: null, boltMesh: null, crystal: null, cmat: null, core: null, shards: null, ringG: null, flame: null, flame2: null, em, spin: vrnd() * 6 };
   TOWER_V.set(t, v);
   return v;
 }
@@ -50,7 +84,7 @@ function clearTowerModel(v, keepLights) {
   for (const p of v.pieces) { v.group.remove(p.mesh); p.mesh.geometry.dispose(); } v.pieces.length = 0;
   for (const k of ['staticMesh', 'scaf', 'carriage', 'crystal']) if (v[k]) { v.group.remove(v[k]); v[k].traverse(o => { if (o.geometry) o.geometry.dispose(); }); v[k] = null; }
   if (v.cmat) { v.cmat.dispose(); v.cmat = null; }
-  v.barrel = null; v.shards = null; v.ringG = null; v.core = null;
+  v.barrel = null; v.armL = null; v.armR = null; v.boltMesh = null; v.shards = null; v.ringG = null; v.core = null;
   removeFlame(v.flame); removeFlame(v.flame2); v.flame = v.flame2 = null; v.em.on = keepLights ? v.em.on * .4 : 0;
 }
 function disposeTowerVis(t) {
@@ -113,6 +147,35 @@ const TOWER_VIS = {
       FX.add.push(cp.x, cp.y, cp.z, 1.5 + c, 1.5 + c, 0, 0, .25, .55, 1.0, (.1 + .22 * c) * pulse, 2, 0, 0, 0);
     },
   },
+  brazier: {
+    update(t, v, dt) {
+      if (v.flame && vrnd() < dt * (7 + t.lvl * 3)) fxPart(v.flame.x + vrr(-.28, .28), v.flame.y + vrr(.05, .3), v.flame.z + vrr(-.28, .28), vrr(-.3, .3), vrr(.7, 1.8), vrr(-.3, .3), vrr(.5, 1.1), .055, 2.8, 1.4, .35, { drag: .6, wob: 1, rise: .4 });
+      if (vrnd() < dt * 6) {
+        const r2 = t.range * t.range;
+        for (const o of G.towers) if (o !== t && o.alive && o.state === 'active' && !o.def.ai.blocker && !o.def.haste && dist2(o.x, o.z, t.x, t.z) <= r2 && vrnd() < .4) {
+          fxPart(o.x + vrr(-.65, .65), o.y + vrr(.5, (o.mounts ? o.mounts.top : 2) * .85), o.z + vrr(-.65, .65), vrr(-.12, .12), vrr(.45, 1.0), vrr(-.12, .12), vrr(.45, .85), .05, 2.4, 1.5, .45, { drag: .8 });
+        }
+      }
+    },
+    draw(t) {
+      const r = t.range, y = t.y + .18, pu = .86 + .14 * Math.sin(G.t * 3.2 + t.idx), w = (G.t * .26 + t.idx * .31) % 1;
+      FX.add.push(t.x, y, t.z, r * 2.55, -r * 2.55, 0, 0, 2.1, 1.05, .28, .48 * pu * t.appear, 4, 0, .52, 1);
+      FX.add.push(t.x, y + .01, t.z, r * 2.15, -r * 2.15, 0, 0, 1.8, .9, .24, .32 * t.appear, 4, 0, w, 1);
+      FX.add.push(t.x, y - .02, t.z, r * 1.45, -r * 1.45, 0, 0, 1.2, .52, .14, .16 * pu * t.appear, 2, 0, 0, 1);
+    },
+  },
+  ballista: {
+    onFinish: makeBallista,
+    update(t, v) {
+      if (!v.carriage) return;
+      v.carriage.rotation.y = t.gunYaw - t.yaw;
+      const k = t.recoil, draw = 1 - sat(t.cool / t.def.rate[t.lvl]);
+      v.barrel.position.z = BALLISTA_GUN.rz * k * k;
+      v.barrel.rotation.x = t.gunPitch - .08 * k * k;
+      if (v.armL && v.armR) { const flex = .14 + draw * .38; v.armL.rotation.y = flex; v.armR.rotation.y = -flex; }
+      if (v.boltMesh) { v.boltMesh.visible = draw > .22; v.boltMesh.position.z = lerp(.18, -.26, sat((draw - .22) / .78)); }
+    },
+  },
 };
 
 function presentTowers(dt) {
@@ -161,12 +224,16 @@ function drawTowers() {
 function presentProjectiles(dt) {
   for (const a of G.arrows) {
     if (a.lseed === undefined) { a.lseed = vrnd() * 9; a.ember = 0; }
+    if (a.heavy) {
+      a.ember += dt * 18; while (a.ember > 1) { a.ember -= 1; fxPart(a.x, a.y, a.z, vrr(-.25, .25), vrr(-.15, .25), vrr(-.25, .25), vrr(.18, .38), .045, 1.8, 2.0, 2.4, { drag: 2.0 }); }
+      continue;
+    }
     const hx = a.x + a.dx * .25, hy = a.y + a.dy * .25, hz = a.z + a.dz * .25;
     a.ember += dt * 26; while (a.ember > 1) { a.ember -= 1; fxPart(hx, hy, hz, vrr(-.4, .4), vrr(-.1, .6), vrr(-.4, .4), vrr(.25, .6), .05, 2.6, 1.1, .2, { drag: 1.5, rise: .6 }); }
   }
   for (let i = STUCK.length - 1; i >= 0; i--) {
     const s = STUCK[i]; s.life -= dt; if (s.life <= 0) { swapRemove(STUCK, i); continue; }
-    if (s.life > 1.4 && vrnd() < dt * 5) fxPart(s.x, s.y + .1, s.z, vrr(-.1, .1), vrr(.4, .9), vrr(-.1, .1), .6, .045, 2.4, 1, .2, { drag: .5, wob: 1 });
+    if (!s.heavy && s.life > 1.4 && vrnd() < dt * 5) fxPart(s.x, s.y + .1, s.z, vrr(-.1, .1), vrr(.4, .9), vrr(-.1, .1), .6, .045, 2.4, 1, .2, { drag: .5, wob: 1 });
   }
   for (const s of G.shells) {
     if (s.sm === undefined) s.sm = 0;
@@ -175,13 +242,22 @@ function presentProjectiles(dt) {
 }
 function drawProjectiles() {
   for (const a of G.arrows) {
+    if (a.heavy) {
+      KIT.arrow.put(arrowMatrix(a.x, a.y, a.z, a.dx, a.dy, a.dz, 1.85, 1.85, 2.35), 0, [.85, .92, 1.15]);
+      const hx = a.x + a.dx * .55, hy = a.y + a.dy * .55, hz = a.z + a.dz * .55;
+      FX.segs.push(hx, hy, hz, .085, hx - a.dx * 1.9, hy - a.dy * 1.9, hz - a.dz * 1.9, .0, 2.0, 2.2, 2.6, .92);
+      FX.add.push(hx, hy, hz, .45, .45, 0, 0, 2.6, 2.4, 1.8, .9, 0, 0, 0, 0);
+      continue;
+    }
     KIT.arrow.put(arrowMatrix(a.x, a.y, a.z, a.dx, a.dy, a.dz), 0, null);
     const hx = a.x + a.dx * .25, hy = a.y + a.dy * .25, hz = a.z + a.dz * .25;
     FX.segs.push(hx, hy, hz, .055, hx - a.dx * .95, hy - a.dy * .95, hz - a.dz * .95, .0, 2.6, 1.05, .25, .85);
     FX.add.push(hx, hy, hz, .3, .3, 0, 0, 3.6, 1.9, .5, 1, 0, 0, 0, 0); FX.add.push(hx, hy, hz, 1.0, 1.0, 0, 0, 1, .45, .12, .22, 2, 0, 0, 0);
   }
   for (const s of STUCK) {
-    KIT.arrow.put(arrowMatrix(s.x, s.y - Math.max(0, .5 - s.life) * .5, s.z, s.dx, s.dy, s.dz), 0, null);
+    const sy = s.y - Math.max(0, .5 - s.life) * .5;
+    if (s.heavy) { KIT.arrow.put(arrowMatrix(s.x, sy, s.z, s.dx, s.dy, s.dz, 1.8, 1.8, 2.2), 0, [.85, .92, 1.15]); continue; }
+    KIT.arrow.put(arrowMatrix(s.x, sy, s.z, s.dx, s.dy, s.dz), 0, null);
     if (s.life > 1.4) FX.add.push(s.x - s.dx * .25, s.y - s.dy * .25 + .04, s.z - s.dz * .25, .2, .2, 0, 0, 3, 1.4, .3, Math.min(1, s.life - 1.4), 0, 0, 0, 0);
   }
   for (const s of G.shells) {
@@ -409,13 +485,25 @@ const EV_HANDLERS = {
     disposeTowerVis(t);
   },
   arrowShoot(e) { sfx('bow', e.x, e.z, .6, vrnd()); },
+  ballistaShoot(e) {
+    fxSparks(e.x, e.y, e.z, 5, 3.2, 2.2, 2.1, 1.6, { size: .05, grav: 4 });
+    fxDust(e.x, e.y, e.z, 2, .35, { speed: 1.2, a: .32 });
+    sfx('ballista', e.x, e.z, .95, (e.lvl || 0) / 3);
+  },
+  boltHit(e) {
+    const cr = !!e.crit;
+    fxSparks(e.x, e.y, e.z, cr ? 12 : 7, cr ? 4.8 : 3.6, cr ? 3.2 : 2.2, cr ? 2.6 : 2.3, cr ? 1.2 : 2.6, { size: cr ? .068 : .055, grav: 5 });
+    fxTimed(5, e.x, e.y, e.z, cr ? 2.0 : 1.2, cr ? 2.0 : 1.2, cr ? 3.0 : 2.0, cr ? 2.3 : 2.2, cr ? 1.0 : 2.6, .9, cr ? .22 : .14);
+    if (cr) lightFlash(e.x, e.y + .2, e.z, 0xffe090, 240, .14, 10);
+    sfx(cr ? 'clash' : 'arrowHit', e.x, e.z, cr ? .85 : .7, vrnd());
+  },
   arrowHit(e) {
     fxSparks(e.x, e.y, e.z, 5, 3, 3, 1.5, .4, { size: .055, grav: 6 }); fxTimed(2, e.x, e.y, e.z, .9, .9, 1.6, .8, .25, .8, .12);
     sfx('arrowHit', e.x, e.z, .55, vrnd());
   },
   arrowStick(e) {
-    STUCK.push({ x: e.x, y: e.y, z: e.z, dx: e.dx, dy: e.dy, dz: e.dz, life: 3.2 });
-    fxSparks(e.x, e.gy + .1, e.z, 3, 2, 3, 1.5, .4, { size: .05 });
+    STUCK.push({ x: e.x, y: e.y, z: e.z, dx: e.dx, dy: e.dy, dz: e.dz, life: 3.2, heavy: !!e.heavy });
+    if (!e.heavy) fxSparks(e.x, e.gy + .1, e.z, 3, 2, 3, 1.5, .4, { size: .05 });
   },
   shellShoot(e) {
     const { t, x, y, z, dx, dz, lvl } = e;
@@ -763,7 +851,7 @@ function presentDraw(dt) {
   _ptorch.length = 0;
   for (const m of G.mons) if ((m.torch || m.glowL) && !m.dead && m.vis) _ptorch.push(m);
   for (const f of G.men) if (f.torch && !f.dead) _ptorch.push(f);
-  for (const a of G.arrows) _ptorch.push(a);
+  for (const a of G.arrows) if (a.lI > 0) _ptorch.push(a);
   updateTorchLights(dt, _ptorch, CAM.x, CAM.z);
   collectMistLights(CAM.x, CAM.z);
   endParts(); endFX();

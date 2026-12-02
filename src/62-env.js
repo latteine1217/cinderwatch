@@ -82,10 +82,10 @@ function envSpd(m) {
 function envManHurt(f) { return f.onRoad && envInMud(f.s, f.pi) ? G.env.cfg.hurt : 1; }
 function envArchDmg() { return envIs('wet') ? G.env.cfg.arch : 1; }
 function envSpireJump() { return envIs('wet') ? G.env.cfg.jump : 3.0; }
-function envWarm(t) { for (const o of G.towers) if (o !== t && o.alive && o.def.fire && o.state === 'active' && dist2(o.x, o.z, t.x, t.z) < 5.6 * 5.6) return o; return null; }
-// 冷卻推進倍率；擋路塔（步兵）不吃射速修正
+function envWarm(t) { for (const o of G.towers) if (o !== t && o.alive && o.def.fire && o.state === 'active') { const r = o.def.haste ? Math.max(5.6, o.def.range[o.lvl]) : 5.6; if (dist2(o.x, o.z, t.x, t.z) < r * r) return o; } return null; }
+// 冷卻推進倍率；擋路塔（步兵）與光環塔不吃射速修正
 function envRate(t) {
-  const E = G.env; if (!E || !E.on || t.def.ai.blocker) return 1;
+  const E = G.env; if (!E || !E.on || t.def.ai.blocker || t.def.haste) return 1;
   if (E.kind === 'blizzard') return !t.def.fire && !envWarm(t) ? E.cfg.rate : 1;
   if (E.kind === 'vents') return t.pad.hot ? E.cfg.rate : 1;
   return 1;
