@@ -104,6 +104,7 @@ const checks = [
   { name: 's5b-layout', slow: true, run: () => runScript('tests/s5b-layout.mjs') },
   { name: 's5c-layout', slow: true, run: () => runScript('tests/s5c-layout.mjs') },
   { name: 's6-towers', slow: false, run: () => runScript('tests/s6-towers.mjs') },
+  { name: 's7-econ', slow: false, run: () => runScript('tests/s7-econ.mjs') },
   { name: 'digest', slow: true, run: () => runDigest({ update }).ok },
 ];
 if (withBrowser) {

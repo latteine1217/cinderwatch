@@ -12,6 +12,10 @@ const PRESS_BOUNDS = {
   endless: { easy: [.6, 2], normal: [.6, 3], hard: [1, 3] },
 };
 function clampPress(press) { return clamp(press, ...PRESS_BOUNDS[G.mode][G.diff]); }
+// 戰役經濟曲線（endless 恆為 1）：後期全塔滿級仍屯上萬金，以 L² 項讓增幅集中在 level 10 以後。
+// 血量另乘 1+.0006L²；賞金與波次獎勵的 level 成長項乘 1/(1+.0012L²)。開局金不減：前兩波布塔不足會雪球式崩盤
+function campHp(L) { return G.mode === 'campaign' ? 1 + .0006 * L * L : 1; }
+function campGold(L) { return G.mode === 'campaign' ? 1 / (1 + .0012 * L * L) : 1; }
 function waveNumber() { return G.level * 5 + (G.phase === 'rise' ? 1 : Math.max(1, G.k)); }
 const ROSTER = {
   skel: [4, 3, 6, .5, 1, 5], rat: [1.7, 5, 9, .2, 2, 3], bat: [4.2, 3, 5, .35, 2, 1.3], ghoul: [5.5, 2, 4, .4, 2, 2],
@@ -53,11 +57,11 @@ const STAGE_SPECS = [
 function buildWave(k, level, maxK = 5) {
   const q = [], boss = k === maxK, lv = 1 + .25 * level;
   let budget = (34 + 25 * (k - 1)) * lv * G.press * (boss ? .7 : 1) * .9, heavy = 0, air = budget * .42;
-  const hpMul = (1 + .13 * (k - 1)) * (1 + .27 * level) * (.85 + .15 * G.press);
+  const hpMul = (1 + .13 * (k - 1)) * (1 + .27 * level) * (.85 + .15 * G.press) * campHp(level);
   const menu = waveMenu(k, level), tot = menu.reduce((a, b) => a + b[1], 0);
   let t = .6, bi = 0;
   const np = G.B.paths.length, dual = G.B.caves.length > 1;
-  if (boss) { const ty = bossType(), ex = bossExtra(ty); q.push({ t: 2.2, type: ty, hpMul: (1 + .4 * level) * Math.pow(G.press, .4), extra: ex, pi: 0 }); }
+  if (boss) { const ty = bossType(), ex = bossExtra(ty); q.push({ t: 2.2, type: ty, hpMul: (1 + .4 * level) * Math.pow(G.press, .4) * campHp(level), extra: ex, pi: 0 }); }
   while (budget > 0) {
     let r = rnd() * tot, type = 'skel'; for (const [ty, w] of menu) { r -= w; if (r <= 0) { type = ty; break; } }
     let R = ROSTER[type];
@@ -84,7 +88,7 @@ function endWave() {
   if (l === 0) G.press *= 1.17; else if (l >= 6) G.press *= .8; else if (l >= 3) G.press *= .9;
   if (G.lives <= 6) G.press *= .9;
   G.press = clampPress(G.press);
-  G.gold += 24 + 9 * G.k + 10 * G.level;
+  G.gold += 24 + 9 * G.k + Math.round(10 * G.level * campGold(G.level));
 }
 function updateWaves(dt) {
   if (G.phase !== 'play') return;
@@ -99,7 +103,7 @@ function updateWaves(dt) {
       G.bossAlive = G.mons.some(m => m.def.boss && !m.dead);
       if (G.bossWave && G.bossAlive) {
         G.trickle -= dt;
-        if (G.trickle <= 0 && G.trickleN < 9) { G.trickleN++; G.trickle = rr(3.2, 4.6); const tm = waveMenu(G.maxK, G.level).filter(e => ROSTER[e[0]][0] < 13), ty = tm[Math.floor(rnd() * tm.length)][0], n = Math.max(1, Math.min(5, Math.round(8 / ROSTER[ty][0]))), hpMul = (1 + .5) * (1 + .22 * G.level); for (let i = 0; i < n; i++) G.queue.push({ t: G.waveT + i * .4, type: ty, hpMul }); }
+        if (G.trickle <= 0 && G.trickleN < 9) { G.trickleN++; G.trickle = rr(3.2, 4.6); const tm = waveMenu(G.maxK, G.level).filter(e => ROSTER[e[0]][0] < 13), ty = tm[Math.floor(rnd() * tm.length)][0], n = Math.max(1, Math.min(5, Math.round(8 / ROSTER[ty][0]))), hpMul = (1 + .5) * (1 + .22 * G.level) * campHp(G.level); for (let i = 0; i < n; i++) G.queue.push({ t: G.waveT + i * .4, type: ty, hpMul }); }
       } else { G.spawning = false; endWave(); G.nextIn = G.bossWave ? -1 : 6.5; G.clearT = 0; }
     }
   } else if (G.bossWave) {
@@ -358,11 +362,11 @@ function startRise(nextB) {
 }
 function beginBattle(first) {
   const B = G.B;
-  G.lives = G.maxLives; G.gold = 300 + 80 * G.level; G.bountyMul = 1 + .18 * G.level; G.dmgMul = 1; G.press = clampPress(lerp(G.press, 1, .5));
+  G.lives = G.maxLives; G.gold = 300 + 80 * G.level; G.bountyMul = 1 + .18 * G.level * campGold(G.level); G.dmgMul = 1; G.press = clampPress(lerp(G.press, 1, .5));
   G.aiAssisted = false; G.clearStars = 0; G.clearAssisted = false; G.clearUnlock = [];
   for (const k of SPELL_KINDS) G.spellCd[k] = 0; G.zones.length = 0; G.k = 0; G.maxK = G.mode === 'campaign' && G.stage === 4 ? 6 : 5; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
   const n = 4 + Math.min(3, G.level);
-  for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.caves[0].s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
+  for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.caves[0].s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: (1 + .22 * G.level) * campHp(G.level) });
   envBegin();
   G.phase = 'play'; G.phaseT = 0;
   emit('phase', { phase: 'battleStart', first, gold: G.gold, B });
