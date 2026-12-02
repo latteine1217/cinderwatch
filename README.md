@@ -38,7 +38,7 @@ Upstream is an endless run on a 36×36 battlefield that the AI fights on its own
 - **A campaign of five lands with five stages each.** Each stage has a fixed battlefield, so losing replays the same ground. Pressing Start opens a stage map of every unlocked stage, with a Random pick. Within a land the stages tighten: the first has the longest road and the most tower pads spread evenly, later ones have shorter roads and fewer pads bunched toward the cave, the third splits its road into a long and a short branch that meet again before the gate, with monster groups taking them in turn, the fourth and fifth open a second cave in the cliff beside the keep, with every third group coming from it and the cave mouth glowing just before, and the fifth stage has a sixth wave with the boss at the end. Clearing a stage unlocks the next, clearing the fifth moves on to the next unfinished land, and your progress is saved in the browser. Later lands grow harder with the number already cleared. Each clear earns up to three stars: one for holding, two with 12 or more lives left, three with no leaks. A stage where the AI commander built, upgraded or cast anything earns one star less. Losing a stage you command offers Retry or the stage map; under the AI commander it retries on its own.
 - **Endless mode**, the original run: battlefield after battlefield until the beacon goes out.
 - **A title screen** with an intro, and options for sound, AI assist, difficulty (easy, normal or hard) and mode. With AI assist on, the commander plays each battle until you take over.
-- **Four towers, four levels each**, raised piece by piece inside scaffolding: archer tower, bombard, storm spire and guard post. The fourth level is a costly masterwork, marked by a gold plinth and banner, that soaks up late-board gold.
+- **Four towers, four levels each**, raised piece by piece inside scaffolding: archer tower, bombard, storm spire and guard post. The fourth level is a costly masterwork, marked by a gold plinth and banner, that soaks up late-board gold. The campaign unlocks two more as you clear stages, counted across all lands: after 7 clears the beacon brazier, a fire altar that speeds up nearby towers (14–34%, the strongest brazier counts, they do not add up), keeps them warm in a blizzard and stops ghosts and burrowers from vanishing inside its reach; after 13 clears the siege ballista, a long-range crossbow (range 9.2–11.4, hits flyers) whose slow bolts ignore armor and deal 1.4 times damage to bosses and shielded monsters. Endless keeps the original four.
 - **Twenty kinds of monster in endless, thirty in the campaign**, each with its own model and trick. Skeletons, giant rats, slimes that split, shield-bearing knights and bats are joined by:
   - ghouls that run faster as they are hurt, dire wolves, and cave spiders and scarabs that slip past the guards
   - sappers whose powder keg blows up friend and foe, and wraiths that arrows and swords pass through while they fade
@@ -68,7 +68,7 @@ On the title screen, click or tap Start or Options (in campaign mode Start opens
 | Hover a pad or tower | Highlight it and show its range |
 | Click or tap an empty pad | Open the build menu |
 | Click or tap a tower | Upgrade or sell |
-| `1` to `4` | Pick a tower kind |
+| `1` to `6` | Pick a tower kind (`5` and `6` once the campaign unlocks them) |
 | `U` | Upgrade the hovered or selected tower |
 | `X` | Sell the selected tower (press twice, or click Sell twice, to confirm) |
 | `Space` | Call the next wave early |
@@ -136,7 +136,7 @@ This joins `src/*.js` into `index.html` and inlines three.js from `vendor/`.
 | `src/40-fx.js`, `41-weather.js` | Lights, particles, lightning, decals, snow, ash, dust and fireflies |
 | `src/50-rig.js`, `51-bestiary.js` | Characters built from instanced parts, debris, the models of the later monsters |
 | `src/60-towers.js`, `61-monsters.js`, `62-game.js` | Battle simulation: game state, the event queue, the tower framework and projectiles, monsters and their abilities, waves, the AI commander and board transitions |
-| `src/63-tower-archer.js` … `66-tower-guard.js` | One file per tower kind: stats, model, behaviour, AI weights and menu text |
+| `src/63-tower-archer.js` … `68-tower-ballista.js` | One file per tower kind: stats, model, behaviour, AI weights and menu text |
 | `src/70-pixelfont.js`, `72-ui.js` | Pixel font, HUD, menus, input |
 | `src/80-audio.js` | Synthesized sound |
 | `src/85-present.js` | Battle presentation: turns simulation events into models, effects, lights, sound and HUD messages, and draws characters once per frame |
