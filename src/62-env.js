@@ -113,7 +113,7 @@ function envStep(dt) {
     if (G.k !== E.k) { E.k = G.k; E.riftAt = G.spawning && E.waves.includes(G.k) ? (G.queue.length ? G.queue[G.queue.length - 1].t : 6) * .5 : -1; }
     if (E.riftAt >= 0 && G.spawning && G.waveT >= E.riftAt) {
       E.riftAt = -1; E.rifts++;
-      const B = G.B, pi = (E.rifts - 1) % B.paths.length, rt = B.paths[pi], c = E.cfg, n = c.n[0] + Math.floor(rnd() * (c.n[1] - c.n[0] + 1)), s0 = rt.L * (.56 + rnd() * .16), hpMul = (1 + .13 * (G.k - 1)) * (1 + .27 * G.level) * c.hp, kids = [];
+      const B = G.B, pi = (E.rifts - 1) % B.paths.length, rt = B.paths[pi], c = E.cfg, n = c.n[0] + Math.floor(rnd() * (c.n[1] - c.n[0] + 1)), s0 = rt.L * (.56 + rnd() * .16), hpMul = (1 + .13 * (G.k - 1)) * (1 + .27 * G.level) * c.hp * campHp(G.level), kids = [];
       for (let i = 0; i < n && G.mons.length < 84; i++) kids.push(spawnMonster('skel', { pi, s: s0 + (i - (n - 1) / 2) * .55, lat: rr(-.75, .75), hpMul, pop: 1 }));
       emit('envRift', { s: s0, pi, kids, t: E.t });
     }
